@@ -58,7 +58,12 @@ export interface SchemaHere {
 /** What can go on a new line, and where it starts. */
 export type SchemaOptions = { column: number } & (
     | { kind: 'options'; options: Schema }
-    | { kind: 'list'; element: SchemaElement }
+    | {
+          kind: 'list';
+          element: SchemaElement;
+          /** The options that can go there too, where the dashes are in the column of their key. */
+          siblings?: Schema;
+      }
     | { kind: 'map'; element: SchemaElement }
 );
 
@@ -332,27 +337,49 @@ export function findOptions(
         top = limit;
     }
     const frame = stack[top];
-    if (!frame.offered) {
-        return undefined;
-    }
     const indent = options.indent ?? INDENT;
+    const inside = () => whatGoesIn(frame, frame.childColumn ?? frame.column + indent, frame);
+    const beside = () => whatGoesIn(stack[top - 1], frame.column, frame);
     // Below a key with no options, its siblings can go.
-    const [holder, at] = frame.scope
-        ? [frame, frame.childColumn ?? frame.column + indent]
-        : [stack[top - 1], frame.column];
-    const scope = holder?.scope;
+    if (!frame.scope) {
+        return beside();
+    }
+    // A key in the column of the new line takes it only while it has no rows: what goes in it
+    // is written deeper, as its rows are.
+    const firstRow = frame.column === column ? stack[top + 1] : undefined;
+    if (!firstRow) {
+        return inside();
+    }
+    if (frame.scope.kind !== 'list' || firstRow.column !== column) {
+        return beside();
+    }
+    // The dashes of a list can be in the column of its key: both can go there.
+    const dash = inside();
+    const siblings = beside();
+    return dash?.kind === 'list' && siblings?.kind === 'options'
+        ? { ...dash, siblings: siblings.options }
+        : (dash ?? siblings);
+}
+
+/** What can go at a column in the scope of `holder`, below the last frame before it, `above`. */
+function whatGoesIn(
+    holder: Frame | undefined,
+    column: number,
+    above: Frame
+): SchemaOptions | undefined {
+    const scope = holder?.offered ? holder.scope : undefined;
     switch (scope?.kind) {
         case 'options':
-            return { kind: 'options', options: offeredOptions(scope.schema()), column: at };
+            return { kind: 'options', options: offeredOptions(scope.schema()), column };
         case 'list':
             // A new dash goes in the column of the dashes before it, or of the key.
             return {
                 kind: 'list',
                 element: scope.element,
-                column: frame.entry ? frame.column : holder.column,
+                column: above.entry ? above.column : holder!.column,
             };
         case 'map':
-            return { kind: 'map', element: scope.element, column: at };
+            return { kind: 'map', element: scope.element, column };
         default:
             return undefined;
     }

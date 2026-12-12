@@ -193,6 +193,19 @@ suite('Schema completions', () => {
             assertOffered(mob('  Drops:\n  |'), mobSchema, [again('-', '- $0')]);
         });
 
+        test('after the rows of a section or a map, each option in the column of its key', () => {
+            assertOffered(mob('  Options:\n    Inner: x\n  |'), mobSchema, OPTIONS, '\n');
+            assertOffered(mob('  Variables:\n    duration: int/100\n  |'), mobSchema, OPTIONS);
+            assertOffered(mob('  Options:\n    Inner: x\n|'), mobSchema, []);
+        });
+
+        test('after a list in the column of its key, a dash and each option', () => {
+            const DASH = again('-', '- $0');
+            assertOffered(mob('  Skills:\n  - a\n  |'), mobSchema, [DASH, ...OPTIONS]);
+            assertOffered(mob('  Skills:\n    - a\n    |'), mobSchema, [DASH]);
+            assertOffered(mob('  Skills:\n    - a\n  |'), mobSchema, OPTIONS);
+        });
+
         test('below a section, its options; below one with none, nothing', () => {
             assertOffered(mob('  Options:\n    |'), mobSchema, [
                 again('Deep', 'Deep:\n  $0'),

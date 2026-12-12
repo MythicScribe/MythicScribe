@@ -115,6 +115,7 @@ ExampleMetaskill:
 - The `Check Changelogs` link of the update message pointing to a page that does not exist
 - Hover, value completions and new-line completions not working inside the entries of a list, such as the `Bonuses` of an equipment set, also on the line of the dash
 - No completions on a new line below a key whose name comes from a list of names, such as an attribute in an item's `Attributes`
+- On a new line at the indent of a section that already has options, such as a mob's `LevelModifiers`, completions offering more options of that section, and those of the mob only at the start of the line. They now follow the indent of the line. After a list whose dashes are at the indent of its key, both a new `-` and the options beside the key are offered
 - Completions being offered after a `#` in the first column of a line
 - The variables offered below a mob's `Variables` coming from the file open in the editor instead of the one being asked about
 - The variables offered below a mob's `Variables` coming from another file that defines a mob of the same name, and leaving out the changes not yet saved

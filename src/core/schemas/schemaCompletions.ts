@@ -63,7 +63,10 @@ function newRowCompletions(
     const indentation = ' '.repeat(Math.max(0, found.column - column));
     switch (found.kind) {
         case 'list':
-            return [snippet('-', `${indentation}- $0`, CompletionItemKind.Snippet, true)];
+            return [
+                snippet('-', `${indentation}- $0`, CompletionItemKind.Snippet, true),
+                ...optionCompletions(found.siblings ?? {}, indentation),
+            ];
         case 'map':
             return [snippet('New Key', `${indentation}$1: $2`, CompletionItemKind.Snippet, true)];
         case 'options':

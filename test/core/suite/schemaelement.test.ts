@@ -218,6 +218,43 @@ suite('The Schema element of a place', () => {
             ]);
         });
 
+        test('in the column of a key that has rows, its siblings', () => {
+            const all = options('mob:\n  |');
+            assert.deepStrictEqual(options('mob:\n  BossBar:\n    Title: x\n  |'), all);
+            assert.deepStrictEqual(options('mob:\n  Drops:\n    a: 1\n\n  # b\n  |'), all);
+            assert.deepStrictEqual(options('boss:\n  Variables:\n    a: 1\n  |'), all);
+            assert.deepStrictEqual(options('mob:\n  Extra:\n    Inner: x\n  |'), all);
+            const trade = 'mob:\n  Trades:\n    first:\n      MaxUses: 1\n';
+            assert.deepStrictEqual(options(trade + '      |'), [['MaxUses'], 6]);
+            assert.deepStrictEqual(options(trade + '    |'), [
+                [SchemaElementSpecialKeys.WILDKEY],
+                4,
+            ]);
+            assert.deepStrictEqual(options(trade + '  |'), all);
+            // The next name of the file is the user's to choose.
+            assert.strictEqual(options(trade + '|'), undefined);
+        });
+
+        test('in the column of a key whose list is deeper, its siblings', () => {
+            const set = 'set:\n  Bonuses:\n    - Pieces: 2\n';
+            assert.deepStrictEqual(options(set + '    |')?.[0], '-');
+            assert.deepStrictEqual(options(set + '  |'), options('set:\n  |'));
+        });
+
+        test('in the column of a key and of its dashes, a dash or the siblings of the key', () => {
+            const at = place('set:\n  Bonuses:\n  - Pieces: 2\n  |');
+            const found = findOptions(at.text, at.line, at.character, schema);
+            assert.ok(found?.kind === 'list' && found.siblings);
+            assert.deepStrictEqual(Object.keys(found.siblings), options('set:\n  |')?.[0]);
+            // With no dash yet, what goes next is the first one.
+            const empty = findOptions('set:\n  Bonuses:\n  ', 2, 2, schema);
+            assert.ok(empty?.kind === 'list' && !empty.siblings);
+        });
+
+        test('below an option of a plugin that is off, its siblings', () => {
+            assert.deepStrictEqual(options('mob:\n  Pets:\n    Hidden: x\n    |'), [['Shown'], 4]);
+        });
+
         test('at the top, nothing, except in a whole-file Schema', () => {
             assert.strictEqual(options('|'), undefined);
             const whole = options('|', { wholeFile: true });
