@@ -191,18 +191,25 @@ const EARLIER_KEYS = [
     'savedCommitHash',
 ];
 
+/** The Downloaded copy of earlier versions, of a shape that this one does not read. */
+const EARLIER_COPY = 'datasets-v3.json';
+
 /**
  * Deletes what is left in the storage: what earlier versions stored to download Datasets file by
- * file, and the downloads that a crash left half written.
+ * file, their Downloaded copy, and the downloads that a crash left half written.
  */
 export async function deleteLeftoverStorage(host: DatasetHost): Promise<void> {
     const { files, kept, storageFolder } = host;
     await Promise.all([
-        deleteLeftoverParts(files, storageFolder, `${PUBLISHED_DATASETS_FILE}.`),
+        ...[PUBLISHED_DATASETS_FILE, EARLIER_COPY].map((copy) =>
+            deleteLeftoverParts(files, storageFolder, `${copy}.`)
+        ),
         ...EARLIER_KEYS.filter((key) => kept.get(key) !== undefined).map((key) =>
             kept.update(key, undefined)
         ),
-        files.delete(inFolder(storageFolder, 'extensionDatasetsClonedStorage')),
+        ...['extensionDatasetsClonedStorage', EARLIER_COPY].map((name) =>
+            files.delete(inFolder(storageFolder, name))
+        ),
     ]);
 }
 
