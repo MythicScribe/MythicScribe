@@ -47,7 +47,7 @@ interface StoredDocument {
     marks: NodeMark[];
     /** The rows that line comments cover, and the Checks they silence there. */
     silenced: SilencedRows;
-    /** The Findings of its Links: of those that name nothing, or a name in another case. */
+    /** The Findings of its Links and templates: {@link NodeStore.checkLinks}. */
     linkFindings: Finding[];
 }
 
@@ -99,20 +99,24 @@ function takeFrom<T>(map: Map<string, T[]>, key: string, value: T): void {
 }
 
 /**
- * The Finding of a Link whose name is written with other capital letters than in each file that
- * defines it, if it is: `defined` are the Nodes it names, the one that Go to Definition lists first
- * at the start. Only a kind whose names ignore capital letters has such a Link.
+ * The Finding of a Link or a template whose name is written with other capital letters than in each
+ * file that defines it, if it is: `defined` are the Nodes it names, the one that Go to Definition
+ * lists first at the start. Only a kind whose names ignore capital letters has such a name.
  */
-function nameCaseFinding({ link, range }: NodeLink, defined: MythicNode[]): Finding | undefined {
+function nameCaseFinding(
+    written: string,
+    range: Range,
+    defined: MythicNode[]
+): Finding | undefined {
     const [first] = defined;
-    if (!first || defined.some(({ name }) => name.text === link.name)) {
+    if (!first || defined.some(({ name }) => name.text === written)) {
         return undefined;
     }
     const kind = first.type.charAt(0).toUpperCase() + first.type.slice(1);
     return {
         check: 'name-case',
         range,
-        message: `${kind} \`${link.name}\` is written \`${first.name.text}\` where it is defined`,
+        message: `${kind} \`${written}\` is written \`${first.name.text}\` where it is defined`,
     };
 }
 
@@ -578,18 +582,28 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     }
 
     /**
-     * Finds each Link to a Node that no file defines, unless it is a Built-in name, and each whose
-     * name is written in another case than where it is defined.
+     * Finds each Link to a Node that no file defines, unless it is a Built-in name, and each Link
+     * and template whose name is written in another case than where it is defined. A template that
+     * no file defines has no Finding.
      */
     private checkLinks(document: StoredDocument): void {
-        document.linkFindings = document.nodes.flatMap((node) =>
-            this.linksOf(node).flatMap((nodeLink) => this.findingOfLink(node, nodeLink) ?? [])
+        document.linkFindings = document.nodes.flatMap((node) => [
+            ...this.linksOf(node).flatMap((nodeLink) => this.findingOfLink(node, nodeLink) ?? []),
+            ...this.findingsOfTemplates(node),
+        ]);
+    }
+
+    /** The `name-case` Findings of the templates of a Node, which are of its own kind. */
+    private findingsOfTemplates(node: MythicNode): Finding[] {
+        return [...node.templates].flatMap(([name, ranges]) =>
+            ranges.flatMap(
+                (range) => nameCaseFinding(name, range, this.getNodes(node.type, name)) ?? []
+            )
         );
     }
 
     /** The one Finding of a Link of a Node, if it has one. */
-    private findingOfLink(node: MythicNode, nodeLink: NodeLink): Finding | undefined {
-        const { link, range } = nodeLink;
+    private findingOfLink(node: MythicNode, { link, range }: NodeLink): Finding | undefined {
         if (!isNamed(link, this)) {
             return {
                 check: 'missing-node',
@@ -598,12 +612,13 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
             };
         }
         return nameCaseFinding(
-            nodeLink,
+            link.name,
+            range,
             link.nodeKinds.flatMap((kind) => this.getNodes(kind, link.name))
         );
     }
 
-    /** Checks again the other documents whose Links name one of the names. */
+    /** Checks again the other documents whose Links or templates name one of the names. */
     private recheckLinksTo(names: Set<string>, except: string): void {
         if (names.size === 0) {
             return;
@@ -613,10 +628,12 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
             if (key === exceptKey) {
                 continue;
             }
-            const linksToName = document.nodes.some((node) =>
-                node.links.some(({ link }) =>
-                    link.nodeKinds.some((type) => names.has(nameKey(type, link.name)))
-                )
+            const linksToName = document.nodes.some(
+                (node) =>
+                    node.links.some(({ link }) =>
+                        link.nodeKinds.some((type) => names.has(nameKey(type, link.name)))
+                    ) ||
+                    [...node.templates.keys()].some((name) => names.has(nameKey(node.type, name)))
             );
             if (linksToName) {
                 this.checkLinks(document);

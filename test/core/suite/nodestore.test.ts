@@ -700,6 +700,49 @@ suite('The document store', () => {
             assert.deepStrictEqual(findings(a), [written('HEALTH', 'health')]);
         });
 
+        suite('of a template', () => {
+            const templated = nodeFileType('reagent', {
+                Template: { type: 'csv', of: 'reagent', template: true, description },
+            });
+            const fury = (templates: string) => `Fury:\n  Template: ${templates}\n`;
+
+            test('in another case it has a `name-case` Finding, on the name alone', () => {
+                store.replaceDocument(b, reagent, 'rage:\n  Display: x\nmana:\n  Display: x\n');
+                store.replaceDocument(a, templated, fury('mana, RAGE, NoSuchReagent'));
+
+                assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+                assert.deepStrictEqual(reported.get(a)?.[0].range, {
+                    start: { line: 1, character: '  Template: mana, '.length },
+                    end: { line: 1, character: '  Template: mana, RAGE'.length },
+                });
+            });
+
+            test('it follows the spelling of the file that defines it, and goes with that file', () => {
+                store.replaceDocument(a, templated, fury('RAGE'));
+                assert.deepStrictEqual(findings(a), []);
+
+                store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+                assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+
+                store.replaceDocument(b, reagent, 'Rage:\n  Display: x\n');
+                assert.deepStrictEqual(findings(a), [written('RAGE', 'Rage')]);
+
+                store.replaceDocument(b, reagent, 'RAGE:\n  Display: x\n');
+                assert.deepStrictEqual(findings(a), []);
+
+                store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+                store.forgetDocument(b);
+                assert.deepStrictEqual(findings(a), []);
+            });
+
+            test('of a mob, whose exact name counts, it has none', () => {
+                store.replaceDocument(b, mobType, 'Zed:\n  Health: 1\n');
+                store.replaceDocument(a, mobType, 'Rider:\n  Template: zed\n');
+
+                assert.deepStrictEqual(findings(a), []);
+            });
+        });
+
         for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
             test(`the exact name of a ${kind} counts: in another case it is a missing Node`, () => {
                 const type = nodeFileType(kind);
