@@ -385,9 +385,16 @@ function wordsOf(identifier: string | undefined, words: Word[]): EnumWord[] {
 
 // --- Mechanic lines ---
 
-/** `summon{mob=Zed}`: the value of an attribute whose Enum names Nodes. */
+/**
+ * `summon{mob=Zed}`, `randomskill{skills=Foo 1,Bar 2}`: the first word of each entry of the value
+ * of an attribute whose Enum names Nodes, not the weight or amount after it. A word that is no name,
+ * such as `Boss_<caster.var.x>` or a lone `-`, gives none.
+ */
 function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
-    const values = [...text.matchAll(/=\s*([\w-]+)(?=\s*[;}])/g)].map((match) => ({
+    // The regex finds the words after a `=` or a `,`; the reader says which start an entry of a
+    // value, not a part of a quote. A lone `-` is not asked: the reader reads its list from the
+    // start again for each one.
+    const values = [...text.matchAll(/[=,]\s*(?!-[\s,;}])([\w-]+)(?=[\s,;}])/g)].map((match) => ({
         name: match[1],
         start: match.index + match[0].length - match[1].length,
     }));
@@ -402,7 +409,7 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
             text: name,
             start,
         });
-        return here?.on === 'value' && named ? [enumLink('attribute', named)] : [];
+        return here?.valueWordStart === start && named ? [enumLink('attribute', named)] : [];
     });
 }
 
