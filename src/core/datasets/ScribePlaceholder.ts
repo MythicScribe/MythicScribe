@@ -252,32 +252,36 @@ function parsePlaceholder(placeholder: string): Placeholder {
     return new Placeholder(...args);
 }
 
-/** Says whether a written segment can be the name of a Node, defined or not. */
-type IsNodeName = (segment: string) => boolean;
+/** The child of a node that a written segment is, if it is one. */
+type FindChild = (node: PlaceholderNode, segment: string) => PlaceholderNode | undefined;
+
+/** Whether a node is a case that holds a written segment now. */
+function holdsNow({ value }: PlaceholderNode, segment: string): boolean {
+    return value instanceof ScriptedPlaceholderSegment && value.isOwnValue(segment);
+}
+
+/** The child written out, else a case that holds the segment now. */
+function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode | undefined {
+    return (
+        node.children[segment] ??
+        Object.values(node.children).find((child) => holdsNow(child, segment))
+    );
+}
 
 /**
- * The child of a node that a written segment is: the one written out, else a case that holds it
- * now. With `isNodeName`, a case whose Enum draws from Nodes does not ask which Nodes were read:
- * it takes any name of a Node that no other child takes.
+ * As {@link childThatHolds}, whatever Nodes were read: a case whose Enum draws from Nodes takes any
+ * segment that can be the name of one and that no other child takes.
  */
-function findMatchingChildNodeByValue(
+function childThatCanName(
     node: PlaceholderNode,
-    value: string,
-    isNodeName?: IsNodeName
+    segment: string,
+    canBeNodeName: (segment: string) => boolean
 ): PlaceholderNode | undefined {
-    const foundNode = node.children[value];
-    if (foundNode) {
-        return foundNode;
-    }
     const children = Object.values(node.children);
-    const holdsNow = (child: PlaceholderNode) =>
-        child.value instanceof ScriptedPlaceholderSegment && child.value.isOwnValue(value);
-    if (!isNodeName) {
-        return children.find(holdsNow);
-    }
     return (
-        children.find((child) => !drawsFromNodes(child) && holdsNow(child)) ??
-        (isNodeName(value) ? children.find(drawsFromNodes) : undefined)
+        node.children[segment] ??
+        children.find((child) => !drawsFromNodes(child) && holdsNow(child, segment)) ??
+        (canBeNodeName(segment) ? children.find(drawsFromNodes) : undefined)
     );
 }
 
@@ -325,24 +329,16 @@ export interface PlaceholderSegmentAt {
     end: number;
 }
 
-/**
- * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
- * with its node and place, up to the first that is not known; `parsed` says whether every segment
- * is known. The one parser of placeholders. With `isNodeName`, as the Links ask, a name of a Node
- * is known where one can be, whether or not a file defines it.
- */
-export function parseWrittenPlaceholder(
+/** The segments of a written placeholder up to the first that is no child of the one before it. */
+function knownSegments(
     text: string,
-    isNodeName?: IsNodeName
-): {
-    segments: PlaceholderSegmentAt[];
-    parsed: boolean;
-} {
+    findChild: FindChild
+): { segments: PlaceholderSegmentAt[]; parsed: boolean } {
     const segments: PlaceholderSegmentAt[] = [];
     let currentNode = ScribePlaceholderRoot;
     for (const { start, end } of writtenSegments(text)) {
         const name = withoutAttributes(text.slice(start, end));
-        const node = findMatchingChildNodeByValue(currentNode, name, isNodeName);
+        const node = findChild(currentNode, name);
         if (!node) {
             return { segments, parsed: false };
         }
@@ -350,6 +346,39 @@ export function parseWrittenPlaceholder(
         currentNode = node;
     }
     return { segments, parsed: true };
+}
+
+/**
+ * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
+ * with its node and place, up to the first that is not known; `parsed` says whether every segment
+ * is known. A name of a Node is known once a file that defines it is read.
+ */
+export function parseWrittenPlaceholder(text: string): {
+    segments: PlaceholderSegmentAt[];
+    parsed: boolean;
+} {
+    return knownSegments(text, childThatHolds);
+}
+
+/**
+ * The segments of a written placeholder that name a Node, whether or not a file defines it: each
+ * whose case is an Enum of Nodes and that `canBeNodeName` takes. Such a segment names one only where
+ * a known segment follows it, or where a placeholder can end. So `<caster.stat.Name.round>`, with a
+ * Meta keyword, names a stat, while `<mythicitem.Name>` is unfinished and names no item, whatever
+ * unknown segment follows. MythicMobs reads the first segment that no placeholder goes on with as
+ * a Meta keyword.
+ */
+export function nodeNamesInPlaceholder(
+    text: string,
+    canBeNodeName: (segment: string) => boolean
+): PlaceholderSegmentAt[] {
+    const { segments } = knownSegments(text, (node, segment) =>
+        childThatCanName(node, segment, canBeNodeName)
+    );
+    const lastKnown = segments.at(-1);
+    return segments.filter(
+        (segment) => drawsFromNodes(segment.node) && (segment !== lastKnown || segment.node.isEnd)
+    );
 }
 
 /**

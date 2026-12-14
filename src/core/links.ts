@@ -9,7 +9,7 @@ import {
     nodeSourcesOf,
 } from '@core/datasets/composedEnums';
 import { getArgumentEnum, getConditionActions } from '@core/datasets/conditionActions';
-import { parseWrittenPlaceholder } from '@core/datasets/ScribePlaceholder';
+import { nodeNamesInPlaceholder } from '@core/datasets/ScribePlaceholder';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@core/fileType';
 import {
@@ -449,30 +449,17 @@ function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 // --- Placeholders and comments ---
 
-/**
- * `<caster.stat.Name>`: each segment whose case is an Enum of Nodes, whether or not a file defines
- * its name. The last segment is none where no placeholder ends: with `skill.[metaskill].charges`,
- * `<skill.Name>` is a parameter of a metaskill.
- */
+/** `<caster.stat.Name>`: each segment that names a Node, whether or not a file defines it. */
 function findPlaceholderLinks(text: string): Link[] {
-    const links: Link[] = [];
-    for (const match of text.matchAll(/<([\w\-.]+)>/g)) {
-        const written = match[1];
-        const { segments } = parseWrittenPlaceholder(written, (name) => NAME.test(name));
-        for (const { node, name, start, end } of segments) {
-            if (end === written.length && !node.isEnd) {
-                continue;
+    return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
+        nodeNamesInPlaceholder(match[1], (name) => NAME.test(name)).flatMap(
+            ({ node, name, start }) => {
+                const word = { text: name, start: match.index + 1 + start };
+                const named = nameInEnum(node.caseName, word);
+                return named ? [enumLink('placeholder', named)] : [];
             }
-            const named = nameInEnum(node.caseName, {
-                text: name,
-                start: match.index + 1 + start,
-            });
-            if (named) {
-                links.push(enumLink('placeholder', named));
-            }
-        }
-    }
-    return links;
+        )
+    );
 }
 
 /**

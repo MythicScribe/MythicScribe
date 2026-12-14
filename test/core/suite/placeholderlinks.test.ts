@@ -5,6 +5,10 @@ import * as path from 'path';
 
 import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
+import {
+    initializeMetaKeywords,
+    initializePlaceholders,
+} from '../../../src/core/datasets/ScribePlaceholder';
 import { getNodeFileType } from '../../../src/core/fileType';
 import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
@@ -134,6 +138,53 @@ suite('Links in placeholders', () => {
         test('the stat `HEALTH`, which MythicMobs registers with no file, has no Finding', () => {
             read(naming('<caster.stat.HEALTH>'));
             assert.deepStrictEqual(findings(skills), []);
+        });
+
+        test('have the same Finding with a meta keyword after the name', () => {
+            read(naming('<caster.stat.NOPE.round>'));
+            assert.deepStrictEqual(findings(skills), [
+                'missing-node NOPE: Unresolved stat at X -> NOPE',
+            ]);
+        });
+    });
+
+    suite('where a placeholder has a metaskill after `skill.`', () => {
+        const skills = 'skills/a.yml';
+        const reading = (placeholder: string) =>
+            read(file(skills, `X:\n  Skills:\n  - message{m=${placeholder}}\n`));
+
+        suiteSetup(() => {
+            initializePlaceholders({
+                'skill.[Metaskill].charges': {
+                    aliases: [],
+                    description: '',
+                    returnType: 'INTEGER',
+                },
+            });
+            initializeMetaKeywords([]);
+        });
+        suiteTeardown(async function () {
+            this.timeout(60000);
+            await readAndUseDatasets(nodeDatasetHost(storage));
+        });
+
+        for (const placeholder of ['<skill.damage.uppercase>', '<skill.damage.toDouble.round>']) {
+            test(`the parameter of ${placeholder} is no metaskill, whether or not one has its name`, () => {
+                reading(placeholder);
+                assert.deepStrictEqual(links('metaskill', 'X'), []);
+                assert.deepStrictEqual(findings(skills), []);
+
+                read(file('skills/b.yml', 'damage:\n  Skills:\n  - message{m=x}\n'));
+                assert.deepStrictEqual(links('metaskill', 'X'), []);
+            });
+        }
+
+        test('a name that the placeholder goes on after is a metaskill', () => {
+            reading('<skill.Foo.charges>');
+            assert.deepStrictEqual(links('metaskill', 'X'), ['metaskill Foo']);
+            assert.deepStrictEqual(findings(skills), [
+                'missing-node Foo: Unresolved metaskill at X -> Foo',
+            ]);
         });
     });
 });

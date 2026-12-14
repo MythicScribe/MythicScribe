@@ -7,7 +7,10 @@ import { setConditionActions } from '../../../src/core/datasets/conditionActions
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
+import {
+    initializeMetaKeywords,
+    initializePlaceholders,
+} from '../../../src/core/datasets/ScribePlaceholder';
 import type { Enum } from '../../../src/core/datasets/types/Enum';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
@@ -619,8 +622,18 @@ suite('Links', () => {
                     'caster.reagent.[Side]': placeholder,
                     'caster.reagent.max': placeholder,
                     'skill.[Metaskill].charges': placeholder,
+                    'mythicitem.[Item].lore': placeholder,
                 });
+                initializeMetaKeywords(
+                    ['abs', 'round', 'toDouble', 'uppercase'].map((keyword) => ({
+                        keyword,
+                        originType: 'ALL',
+                        returnType: 'ALL',
+                        returnValue: '',
+                    }))
+                );
             });
+            suiteTeardown(() => initializeMetaKeywords([]));
 
             const named = (...placeholders: string[]) =>
                 links(fileType('mob'), 'a:', `  Display: ${placeholders.join(' ')}`);
@@ -641,6 +654,30 @@ suite('Links', () => {
                 assert.deepStrictEqual(named('<skill.Foo.charges>'), ['placeholder metaskill Foo']);
                 // A parameter of the metaskill that holds the line.
                 assert.deepStrictEqual(named('<skill.Foo>'), []);
+            });
+
+            test('a parameter of a metaskill with meta keywords after it is none', () => {
+                assert.deepStrictEqual(
+                    named('<skill.damage.uppercase>', '<skill.damage.toDouble.round>'),
+                    []
+                );
+            });
+
+            test('a name with a known segment after it is one, and so is one where a placeholder can end, with meta keywords after it', () => {
+                assert.deepStrictEqual(named('<skill.Foo.charges>', '<skill.Foo.charges.abs>'), [
+                    'placeholder metaskill Foo',
+                    'placeholder metaskill Foo',
+                ]);
+                assert.deepStrictEqual(named('<caster.stat.ZPOWER.round>'), [
+                    'placeholder stat ZPOWER',
+                ]);
+            });
+
+            test('a name before a misspelled segment is none where no placeholder can end at the name', () => {
+                assert.deepStrictEqual(named('<mythicitem.ZSword.lroe>'), []);
+                assert.deepStrictEqual(named('<mythicitem.ZSword.lore>'), [
+                    'placeholder item ZSword',
+                ]);
             });
         });
     });
