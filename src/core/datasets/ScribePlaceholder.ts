@@ -149,7 +149,7 @@ export class PlaceholderNode {
     /** What a whole placeholder or Meta keyword that ends here returns. */
     public description?: string;
     public attributes: MythicAttribute[] = [];
-    public children: Record<string, PlaceholderNode> = {};
+    public readonly children = new Map<string, PlaceholderNode>();
     constructor(value: PlaceholderSegment, returnType?: string) {
         this.value = value;
         this.returnType = returnType;
@@ -171,34 +171,34 @@ export class PlaceholderNode {
         const headNode = nodes.shift();
         if (headNode) {
             const headNodeHash = headNode.toString();
-            const existingNode = this.children[headNodeHash];
+            const existingNode = this.children.get(headNodeHash);
             if (existingNode) {
                 existingNode.addNodes(nodes);
             } else {
-                this.children[headNodeHash] = headNode;
+                this.children.set(headNodeHash, headNode);
                 headNode.addNodes(nodes);
             }
         }
     }
 
     mergeNode(node: PlaceholderNode) {
-        Object.values(node.children).forEach((child) => {
-            const existingChild = this.children[child.toString()];
+        node.children.forEach((child) => {
+            const existingChild = this.children.get(child.toString());
             if (existingChild) {
                 existingChild.mergeNode(child);
             } else {
-                this.children[child.toString()] = child;
+                this.children.set(child.toString(), child);
             }
         });
     }
 
     getChild(key: string): PlaceholderNode | undefined {
-        return this.children[key];
+        return this.children.get(key);
     }
 
     printTree(indent = 0): string {
         let output = ' '.repeat(indent) + this.toString() + ' -> ' + this.value.get() + '\n';
-        Object.values(this.children).forEach((child) => {
+        this.children.forEach((child) => {
             output += child.printTree(indent + 2);
         });
         return output;
@@ -207,9 +207,9 @@ export class PlaceholderNode {
     generateCompletions(): CompletionItem[] {
         const completions: CompletionItem[] = [];
 
-        Object.values(this.children).forEach((child) => {
+        this.children.forEach((child) => {
             child.value.get().forEach((value) => {
-                if (Object.keys(child.children).length > 0) {
+                if (child.children.size > 0) {
                     if (child.isEnd) {
                         completions.push(child.newCompletion(value + '>'));
                     }
@@ -263,8 +263,8 @@ function holdsNow({ value }: PlaceholderNode, segment: string): boolean {
 /** The child written out, else a case that holds the segment now. */
 function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode | undefined {
     return (
-        node.children[segment] ??
-        Object.values(node.children).find((child) => holdsNow(child, segment))
+        node.children.get(segment) ??
+        [...node.children.values()].find((child) => holdsNow(child, segment))
     );
 }
 
@@ -277,9 +277,9 @@ function childThatCanName(
     segment: string,
     canBeNodeName: (segment: string) => boolean
 ): PlaceholderNode | undefined {
-    const children = Object.values(node.children);
+    const children = [...node.children.values()];
     return (
-        node.children[segment] ??
+        node.children.get(segment) ??
         children.find((child) => !drawsFromNodes(child) && holdsNow(child, segment)) ??
         (canBeNodeName(segment) ? children.find(drawsFromNodes) : undefined)
     );
@@ -417,7 +417,7 @@ export function placeholderCompletionsAt(
 /** Replaces the placeholders with those of the Placeholder Datasets, merged into one. */
 export function initializePlaceholders(placeholderDataset: PlaceholderDataset) {
     ScriptedPlaceholderSegmentHandler.clearSegments();
-    ScribePlaceholderRoot.children = {};
+    ScribePlaceholderRoot.children.clear();
 
     // Generate scripted placeholder segments from enums
     getScribeEnumHandler().enums.forEach((enumNode) => {
@@ -563,7 +563,7 @@ function variableNameNodes(): PlaceholderNode[] {
     const visited = new WeakSet<PlaceholderNode>();
 
     function visitScopes(node: PlaceholderNode) {
-        for (const scope of Object.values(node.children)) {
+        for (const scope of node.children.values()) {
             if (visited.has(scope)) {
                 continue;
             }
@@ -598,7 +598,7 @@ function linkReturnTypesToMetaKeywords() {
             });
         }
 
-        Object.values(node.children).forEach(stampNode);
+        node.children.forEach(stampNode);
     }
 
     stampNode(ScribePlaceholderRoot);

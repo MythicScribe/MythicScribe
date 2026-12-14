@@ -611,6 +611,16 @@ suite('Links', () => {
             );
         });
 
+        for (const written of [
+            '<constructor.x>',
+            '<caster.constructor.x>',
+            '<caster.toString.x>',
+        ]) {
+            test(`${written}, where a segment is a name that every object of JavaScript has, is none`, () => {
+                assert.deepStrictEqual(links(fileType('mob'), 'a:', `  Display: ${written}`), []);
+            });
+        }
+
         suite('whether or not a file defines the name', () => {
             // Each segment finds its Enum now: after the Composed Enums.
             setup(() => {
