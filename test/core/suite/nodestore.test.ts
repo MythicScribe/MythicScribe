@@ -9,7 +9,7 @@ import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceho
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import { setFileTypes } from '../../../src/core/fileType';
+import { builtInNamesOf, setFileTypes } from '../../../src/core/fileType';
 import type { CheckLevel } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -761,6 +761,11 @@ suite('The document store', () => {
 
         for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
             test(`the exact name of a ${kind} counts: in another case it is a missing Node`, () => {
+                // A kind has missing Nodes only once its list of Built-in names, if any, is loaded.
+                const builtInNames = builtInNamesOf(kind);
+                if (builtInNames) {
+                    getScribeEnumHandler().addLambdaEnum(builtInNames, []);
+                }
                 const type = nodeFileType(kind);
                 store.replaceDocument(b, type, 'Zed:\n  Health: 1\n');
                 store.replaceDocument(c, type, `Walker:\n  # @${kind}: zed, Zed\n  Health: 1\n`);
