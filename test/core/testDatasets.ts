@@ -51,9 +51,11 @@ export function customDatasetFile(datasets: Datasets, shape = 4): object {
 
 /** How many names lead to a Dataset below its section: none to one that is the whole section. */
 const NAMES_OF_SECTION: Record<string, number> = {
+    objectTypes: 1,
     objects: 2,
-    enums: 1,
     schemas: 1,
+    fileTypes: 1,
+    enums: 1,
     placeholders: 1,
 };
 

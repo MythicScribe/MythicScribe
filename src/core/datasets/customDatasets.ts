@@ -28,16 +28,11 @@ import { getLogger } from '../log';
 import { CustomDatasetElementType, CustomDatasetSource } from '../packageData';
 import { type CustomDataset, getSettings } from '../settings';
 import { datasetName } from './legacyDatasets';
-import {
-    type BuiltInDatasets,
-    DATASET_SHAPE,
-    type Datasets,
-    isObject,
-    sectionsOfFile,
-} from './publishedDatasets';
+import { DATASET_SHAPE, type Datasets, isObject, sectionsOfFile } from './publishedDatasets';
 import { type NamedSchema } from './schemaDatasets';
 import { type FileType } from '../fileTypes';
 import { type Enum } from './types/Enum';
+import { type ObjectType } from './types/generated';
 import { type Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
@@ -65,8 +60,8 @@ export type DatasetOfCustom = DatasetOrigin &
         | { kind: 'mechanics'; objectType: string; mechanics: Mechanic[] }
         | { kind: 'enum'; name: string; data: Enum }
         | { kind: 'schema'; name: string; data: SchemaDataset }
-        | { kind: 'file types'; fileTypes: Record<string, FileType> }
-        | { kind: 'object types'; objectTypes: BuiltInDatasets['objectTypes'] }
+        | { kind: 'file type'; key: string; fileType: FileType }
+        | { kind: 'object type'; id: string; objectType: ObjectType }
         | { kind: 'metakeywords'; metaKeywords: MetaKeyword[] }
         | { kind: 'placeholders'; plugin: string; placeholders: PlaceholderDataset }
     );
@@ -234,9 +229,9 @@ function datasetsOfFile(
         const origin = { source, place: section };
         switch (section) {
             case 'objectTypes':
-                readAt(section, () => {
-                    const objectTypes = readObjectTypeDataset(data);
-                    content.push({ kind: 'object types', ...origin, objectTypes });
+                readEach(section, data, (dataset, id, from) => {
+                    const objectType = readObjectTypeDataset(dataset);
+                    content.push({ kind: 'object type', ...from, id, objectType });
                 });
                 break;
             case 'objects':
@@ -258,9 +253,9 @@ function datasetsOfFile(
                 );
                 break;
             case 'fileTypes':
-                readAt(section, () => {
-                    const fileTypes = readFileTypeDataset(data);
-                    content.push({ kind: 'file types', ...origin, fileTypes });
+                readEach(section, data, (dataset, key, from) => {
+                    const fileType = readFileTypeDataset(dataset);
+                    content.push({ kind: 'file type', ...from, key, fileType });
                 });
                 break;
             case 'enums':
@@ -376,9 +371,9 @@ export function addCustomMechanics(files: DatasetOfCustom[]) {
 
 /** The Object types of the Custom datasets, in their order, with what logs what is left out. */
 export function customObjectTypes(files: DatasetOfCustom[]): CustomObjectTypes[] {
-    return ofKind(files, 'object types').map(({ source, place, objectTypes }) => ({
-        objectTypes,
-        leaveOut: (below, why) => logLeftOut({ source, place: `${place}${below}` }, why),
+    return ofKind(files, 'object type').map(({ source, id, objectType }) => ({
+        objectTypes: { [id]: objectType },
+        leaveOut: (below, why) => logLeftOut({ source, place: `objectTypes${below}` }, why),
     }));
 }
 
@@ -391,10 +386,9 @@ export function customSchemas(files: DatasetOfCustom[]): NamedSchema[] {
  * The File types of the Custom datasets, by key: of two at the same key, the later one, whole.
  */
 export function customFileTypes(files: DatasetOfCustom[]): Record<string, FileType> {
-    return Object.assign(
-        {},
-        ...ofKind(files, 'file types').map(({ fileTypes }) => fileTypes)
-    ) as Record<string, FileType>;
+    return Object.fromEntries(
+        ofKind(files, 'file type').map(({ key, fileType }) => [key, fileType])
+    );
 }
 
 /**

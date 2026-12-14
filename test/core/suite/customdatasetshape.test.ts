@@ -14,7 +14,7 @@ import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
-import { isNodeKind } from '../../../src/core/fileType';
+import { getFileType, isNodeKind } from '../../../src/core/fileType';
 import { setLogger } from '../../../src/core/log';
 import { quiet } from '../quietLogger';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
@@ -426,6 +426,41 @@ suite('Custom datasets in the Dataset shape', () => {
         }
         assert.deepStrictEqual(shownWarnings, []);
         assert.deepStrictEqual(errors, []);
+    });
+
+    test('an Object type or a File type that cannot be read is left out, with an error that names it, and the others of its section load', async function () {
+        this.timeout(60000);
+        const fileType = (folder: string) => ({ title: folder, plugin: 'Zzz', folder });
+        const datasets = {
+            objectTypes: {
+                zzzbefore: {},
+                zzzlist: { signs: ['$'] },
+                zzznull: null,
+                zzzafter: {},
+            },
+            fileTypes: {
+                zzzfirst: fileType('ZzzFirst'),
+                zzzuntitled: { folder: 'ZzzUntitled' },
+                zzzlast: fileType('ZzzLast'),
+            },
+        } as unknown as Datasets;
+        await load(entryOf('entries.json', customDatasetFile(datasets)));
+
+        const { registry } = ScribeMechanicHandler;
+        assert.deepStrictEqual(
+            Object.keys(registry).filter((id) => id.startsWith('zzz')),
+            ['zzzbefore', 'zzzafter']
+        );
+        const typeIn = (folder: string) => getFileType(`file:///w/MythicMobs/${folder}/a.yml`)?.key;
+        assert.deepStrictEqual(['ZzzFirst', 'ZzzUntitled', 'ZzzLast'].map(typeIn), [
+            'zzzfirst',
+            undefined,
+            'zzzlast',
+        ]);
+        assert.deepStrictEqual(
+            errors.map((error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]),
+            ['objectTypes.zzzlist', 'objectTypes.zzznull', 'fileTypes.zzzuntitled']
+        );
     });
 
     test('a Custom Enum `conditionaction` adds a condition action', async function () {

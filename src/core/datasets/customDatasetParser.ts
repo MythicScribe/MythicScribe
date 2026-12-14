@@ -13,10 +13,11 @@ import {
     type EnumValues,
 } from './types/Enum';
 import { type Attribute } from './types/Attribute';
+import { type ObjectType } from './types/generated';
 import { Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type Placeholder, type PlaceholderDataset } from './types/Placeholder';
-import { type BuiltInDatasets, isObject, mapValues } from './publishedDatasets';
+import { isObject, mapValues } from './publishedDatasets';
 
 const VERSION = 2;
 
@@ -204,14 +205,14 @@ function isVersioned(content: unknown): content is { version: unknown; data?: un
     );
 }
 
-/** An object of objects by key, such as the options of a Schema. It throws for anything else. */
-function readObjectsByKey(data: unknown, what: string): Record<string, Record<string, unknown>> {
+/** The options of a Schema or a section, by their keys. It throws when one is no object. */
+function readOptions(data: unknown): Record<string, Record<string, unknown>> {
     if (!isObject(data)) {
-        throw new Error(`It is not a set of ${what}`);
+        throw new Error('It is not a set of options');
     }
     for (const [key, value] of Object.entries(data)) {
         if (!isObject(value)) {
-            throw new Error(`Its ${key} is not one of ${what}`);
+            throw new Error(`Its ${key} is not one of options`);
         }
     }
     return data as Record<string, Record<string, unknown>>;
@@ -222,7 +223,7 @@ function readObjectsByKey(data: unknown, what: string): Record<string, Record<st
  * one of its section or its parts, lacks what the Schemas read of it.
  */
 export function readSchemaDataset(data: unknown): SchemaDataset {
-    return checkOptions(readObjectsByKey(data, 'options'), 'The Schema');
+    return checkOptions(readOptions(data), 'The Schema');
 }
 
 /** The Options of a Schema or a section, once each has what the Schemas read of it. */
@@ -254,7 +255,7 @@ function checkOption(option: unknown, about: string): void {
         parts: [Array.isArray, 'a list of options'],
     });
     if (option.keys !== undefined) {
-        checkOptions(readObjectsByKey(option.keys, 'options'), about);
+        checkOptions(readOptions(option.keys), about);
     }
     for (const [index, part] of ((option.parts as unknown[] | undefined) ?? []).entries()) {
         checkOption(part, `Part ${index + 1} of ${about.replace(/^The /, 'the ')}`);
@@ -262,42 +263,42 @@ function checkOption(option: unknown, about: string): void {
 }
 
 /**
- * The File types of a Dataset of File types. It throws when one of them has no title, or lacks
- * what the File types read of it: the places of its files, its Schema and its sections.
+ * A File type. It throws when it has no title, or lacks what the File types read of it: the places
+ * of its files, its Schema and its sections.
  */
-export function readFileTypeDataset(data: unknown): Record<string, FileType> {
-    const fileTypes = readObjectsByKey(data, 'File types');
-    for (const [key, fileType] of Object.entries(fileTypes)) {
-        checkFields(fileType, `The File type ${key}`, {
-            title: [isText, 'text', true],
-            folder: [isText, 'text'],
-            file: [isText, 'text'],
-            identifiers: [isListOfText, 'a list of names'],
-            schema: [isText, 'text'],
-            sections: [isObjectOfText, 'a set of Schema names'],
-            namesIgnoreCase: [isTrueOrFalse, 'true or false'],
-            builtInNames: [isText, 'text'],
-        });
+export function readFileTypeDataset(data: unknown): FileType {
+    if (!isObject(data)) {
+        throw new Error('It is not a File type');
     }
-    return fileTypes as unknown as Record<string, FileType>;
+    checkFields(data, 'The File type', {
+        title: [isText, 'text', true],
+        folder: [isText, 'text'],
+        file: [isText, 'text'],
+        identifiers: [isListOfText, 'a list of names'],
+        schema: [isText, 'text'],
+        sections: [isObjectOfText, 'a set of Schema names'],
+        namesIgnoreCase: [isTrueOrFalse, 'true or false'],
+        builtInNames: [isText, 'text'],
+    });
+    return data as unknown as FileType;
 }
 
 /**
- * The Object types of a Dataset of them, by their ids: one that only adds to a built-in type can
- * be without a title. It throws when one has a field of another kind than the Dataset shape says.
+ * An Object type: one that only adds to a built-in type can be without a title. It throws when it
+ * has a field of another kind than the Dataset shape says.
  */
-export function readObjectTypeDataset(data: unknown): BuiltInDatasets['objectTypes'] {
-    const objectTypes = readObjectsByKey(data, 'Object types');
-    for (const [id, objectType] of Object.entries(objectTypes)) {
-        checkFields(objectType, `The Object type ${id}`, {
-            title: [isText, 'text'],
-            signs: [isObjectOfText, 'a set of signs'],
-            followedBy: [isListOfText, 'a list of names'],
-            once: [isTrueOrFalse, 'true or false'],
-            inValues: [isTrueOrFalse, 'true or false'],
-        });
+export function readObjectTypeDataset(data: unknown): ObjectType {
+    if (!isObject(data)) {
+        throw new Error('It is not an Object type');
     }
-    return objectTypes;
+    checkFields(data, 'The Object type', {
+        title: [isText, 'text'],
+        signs: [isObjectOfText, 'a set of signs'],
+        followedBy: [isListOfText, 'a list of names'],
+        once: [isTrueOrFalse, 'true or false'],
+        inValues: [isTrueOrFalse, 'true or false'],
+    });
+    return data;
 }
 
 /**
