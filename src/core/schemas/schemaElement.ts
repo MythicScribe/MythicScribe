@@ -108,6 +108,25 @@ export function keyOfLine(line: string): { name: string; start: number; end: num
     return readLine(line)?.key;
 }
 
+/**
+ * What `readLine` reads, and a key that it does not read: one with a `:`, a blank or a quote in it,
+ * such as `minecraft:sharpness`. Text with a brace or a bracket is no key: it is a Mechanic line,
+ * whose values can have a `: ` in them.
+ */
+function readLineOfAnyKey(text: string): YamlLine | undefined {
+    const read = readLine(text);
+    if (!read || read.key) {
+        return read;
+    }
+    const content = blankComments(text).substring(read.content);
+    const colon = content.search(/:(?:\s|$)/);
+    const name = content.substring(0, colon).trimEnd();
+    if (name === '' || /^['"]|[{}[\]]/.test(name)) {
+        return read;
+    }
+    return { ...read, key: { name, start: read.content, end: read.content + colon } };
+}
+
 // --- The plugin rule ---
 
 /** Whether completion offers an option: not if it is of a plugin that is off. */
@@ -237,17 +256,21 @@ function entryFrame(parent: Frame, line: number, column: number, content: number
     };
 }
 
-/** Walks the lines, and calls `visit` on each line with the frames it ends with. */
+/**
+ * Walks the lines, and calls `visit` on each line with the frames it ends with. `readOf` says which
+ * keys it reads.
+ */
 function walk(
     lines: string[],
     root: Frame,
     until: number,
-    visit?: (line: number, read: YamlLine, stack: Frame[]) => void
+    visit?: (line: number, read: YamlLine, stack: Frame[]) => void,
+    readOf = readLine
 ): Frame[] {
     const stack = [root];
     const top = () => stack[stack.length - 1];
     for (let i = 0; i < until && i < lines.length; i++) {
-        const read = readLine(lines[i]);
+        const read = readOf(lines[i]);
         if (!read) {
             continue;
         }
@@ -337,21 +360,20 @@ export interface RepeatedKey {
  * Each key of a text that its section has already: the second of a name and each after it, the
  * top-level keys too, whatever the Schema. Each element of a list of sections is a section of its
  * own. Left out are the rows that only look like keys, in a value over several rows such as the
- * text of `|` or a Mechanic line, and those under a key that this module does not read, such as
- * `minecraft:sharpness` or one with a space.
+ * text of `|` or a Mechanic line, and those under a row that is no key.
  */
 export function findRepeatedKeys(text: string): RepeatedKey[] {
     const lines = rowsOf(text);
     const parents = parentRows(lines);
     const namesIn = new Map<Frame, Set<string>>();
     const repeated: RepeatedKey[] = [];
-    walk(lines, rootFrame({}, { wholeFile: true }, text), Infinity, (line, { key }, stack) => {
+    const visit = (line: number, { key }: YamlLine, stack: Frame[]) => {
         const holders = stack.slice(0, -1);
         const section = holders[holders.length - 1];
         if (
             !key ||
             (section.line !== line && section.line !== parents[line]) ||
-            holders.some((holder) => hasValue(lines, holder))
+            holders.some((holder) => hasValue(lines, holder, readLineOfAnyKey))
         ) {
             return;
         }
@@ -365,7 +387,8 @@ export function findRepeatedKeys(text: string): RepeatedKey[] {
             });
         }
         names.add(key.name);
-    });
+    };
+    walk(lines, rootFrame({}, { wholeFile: true }, text), Infinity, visit, readLineOfAnyKey);
     return repeated;
 }
 
@@ -497,14 +520,19 @@ function nextRow(lines: string[], from: number, until = lines.length): YamlLine 
 /**
  * Whether the key or the dash of a frame has its value on its own line, such as `Skills: []` or
  * `- a`, so that no rows can go below it. An anchor (`&name`) and a tag (`!name`) come before a
- * value, and are none; a key after a dash is the first row of its entry.
+ * value, and are none; a key after a dash is the first row of its entry. `readOf` is what the walk
+ * that made the frame reads the lines with.
  */
-function hasValue(lines: string[], { line, entry, childColumn }: Frame): boolean {
+function hasValue(
+    lines: string[],
+    { line, entry, childColumn }: Frame,
+    readOf = readLine
+): boolean {
     if (line < 0) {
         return false;
     }
     const row = blankComments(lines[line]);
-    const key = keyOfLine(row);
+    const key = readOf(row)?.key;
     if (entry && key) {
         return false;
     }

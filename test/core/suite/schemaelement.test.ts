@@ -510,6 +510,46 @@ suite('The keys that a section repeats', () => {
         );
     });
 
+    test('a key with a `:`, a space or a quote in it, and the keys in its section', () => {
+        assert.deepStrictEqual(
+            repeated([
+                'Some name:',
+                '  minecraft:sharpness: 1',
+                '  minecraft:unbreaking: 1',
+                '  minecraft:sharpness: 2 # more: sharp',
+                "  Bob's house: 1",
+                "  Bob's house : 2",
+                '  X: 1',
+                '  Some list:',
+                '    X: 1',
+                '    X: 2',
+                '    Z: 3',
+                'Some name:',
+                '  X: 1',
+            ]),
+            [
+                'Some name.minecraft:sharpness 3:2',
+                "Some name.Bob's house 5:2",
+                'Some list.X 9:4',
+                '.Some name 11:0',
+            ]
+        );
+    });
+
+    test('a Mechanic line with a `: ` in it is no key', () => {
+        assert.deepStrictEqual(
+            repeated([
+                'A:',
+                '  Skills:',
+                '  - message{m="Note: a"}',
+                '    message{m="Note: a"}',
+                '    message{m="Note: a"}',
+                '  - [ a: 1 ]',
+            ]),
+            []
+        );
+    });
+
     test('what looks like a key in a value over several rows is none', () => {
         assert.deepStrictEqual(
             repeated([
@@ -522,6 +562,9 @@ suite('The keys that a section repeats', () => {
                 '      "text": "a"',
                 '      "text": "b"',
                 '      ]"}',
+                '  - say hello to',
+                '      my friend: a',
+                '      my friend: b',
             ]),
             []
         );
