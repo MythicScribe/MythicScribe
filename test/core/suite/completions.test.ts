@@ -533,20 +533,18 @@ suite('Completions', () => {
             ]);
         });
 
-        test('after the `=[` of an attribute that holds conditions, an inline metacondition', () => {
+        test('after the `=[` of an attribute that holds conditions, a list of them', () => {
             assertOffered(skills('skill{conditions=['), { trigger: '[' }, [
-                again('Inline Metacondition', '\n  - $0\n  '),
+                again('Conditions', '\n  - $0\n  '),
             ]);
-            assertOffered(skills('skill{conditions=['), {}, [
-                again('Inline Metacondition', '\n  - $0\n  '),
-            ]);
+            assertOffered(skills('skill{conditions=['), {}, [again('Conditions', '\n  - $0\n  ')]);
         });
 
-        test('after the `=[` of an attribute that holds aura components, an inline aura component', () => {
+        test('after the `=[` of an attribute that holds aura components, a list of them', () => {
             useRegistries(object('aura', [{ name: ['components'], enum: 'auracomponents' }]));
             try {
                 assertOffered(skills('aura{components=['), { trigger: '[' }, [
-                    again('Inline Aura Component', '\n  - $0\n  '),
+                    again('Aura Components', '\n  - $0\n  '),
                 ]);
             } finally {
                 useRegistries();
@@ -563,7 +561,7 @@ suite('Completions', () => {
             );
             try {
                 assertOffered(goals('flee{mobconditions=['), { trigger: '[' }, [
-                    again('Inline Metacondition', '\n  - $0\n  '),
+                    again('Conditions', '\n  - $0\n  '),
                 ]);
                 assertOffered(goals('flee{types=['), { trigger: '[' }, []);
             } finally {
