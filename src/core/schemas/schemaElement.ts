@@ -327,24 +327,11 @@ export function findOptions(
     options: SearchOptions & { indent?: number } = {}
 ): SchemaOptions | undefined {
     const lines = rowsOf(text);
-    const stack = walk(lines, rootFrame(schema, options, text), line);
-    // The deepest key in a column before or at the new line. An entry of a list holds
-    // the line only if it is to the right of the dash.
-    let top = stack.length - 1;
-    while (stack[top].column > column || (stack[top].entry && stack[top].column >= column)) {
-        top--;
-    }
-    // Below a section with maxDepth, only its own options can go.
-    const limit = stack.findIndex(
-        ({ element }) => element?.type === SchemaElementTypes.KEY && element.maxDepth
-    );
-    if (limit !== -1 && limit < top) {
-        top = limit;
-    }
-    const frame = stack[top];
+    const holders = holdersAt(walk(lines, rootFrame(schema, options, text), line), column);
+    const frame = holders[holders.length - 1];
     const indent = options.indent ?? INDENT;
     const inside = () => whatGoesIn(frame, frame.childColumn ?? frame.column + indent, frame);
-    const beside = () => whatGoesIn(stack[top - 1], frame.column, frame);
+    const beside = () => whatGoesIn(holders[holders.length - 2], frame.column, frame);
     // Below a key with no options, or with its value on its own line, its siblings can go.
     if (!frame.scope || hasValue(lines, frame)) {
         return beside();
@@ -363,11 +350,31 @@ export function findOptions(
     }
     // The dashes of a list can be in the column of its key: both can go there, but between two
     // dashes an option would end the list.
-    const dash = inside();
-    if (nextRow(lines, line + 1)?.dash === column) {
-        return dash;
+    const betweenDashes = nextRow(lines, line + 1)?.dash === column;
+    return betweenDashes ? inside() : withSiblings(inside(), beside());
+}
+
+/**
+ * The frames that a new line at `column` is below, the one it belongs to last: the deepest key in a
+ * column before or at it. An entry of a list holds the line only if it is to the right of the dash.
+ */
+function holdersAt(stack: Frame[], column: number): Frame[] {
+    let top = stack.length - 1;
+    while (stack[top].column > column || (stack[top].entry && stack[top].column >= column)) {
+        top--;
     }
-    const siblings = beside();
+    // Below a section with maxDepth, only its own options can go.
+    const limit = stack.findIndex(
+        ({ element }) => element?.type === SchemaElementTypes.KEY && element.maxDepth
+    );
+    return stack.slice(0, (limit === -1 ? top : Math.min(limit, top)) + 1);
+}
+
+/** A dash, with the options that can go in its column too; or the one of the two that can go. */
+function withSiblings(
+    dash: SchemaOptions | undefined,
+    siblings: SchemaOptions | undefined
+): SchemaOptions | undefined {
     return dash?.kind === 'list' && siblings?.kind === 'options'
         ? { ...dash, siblings: siblings.options }
         : (dash ?? siblings);
