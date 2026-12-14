@@ -108,15 +108,15 @@ jobs:
           VSIX: ${{ steps.package.outputs.file }}
         run: |
           files="$(unzip -Z1 "$VSIX")"
-          if ! grep -qx "extension/datasets-v3.json" <<< "$files"; then
-            echo "::error::$VSIX has no extension/datasets-v3.json"
+          if ! grep -qx "extension/datasets-v4.json" <<< "$files"; then
+            echo "::error::$VSIX has no extension/datasets-v4.json"
             exit 1
           fi
           if grep -qE "^extension/data/" <<< "$files"; then
             echo "::error::$VSIX has files of data/"
             exit 1
           fi
-          echo "$VSIX has datasets-v3.json, and not the data folder"
+          echo "$VSIX has datasets-v4.json, and not the data folder"
 
       - name: Create the GitHub release with the .vsix
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5

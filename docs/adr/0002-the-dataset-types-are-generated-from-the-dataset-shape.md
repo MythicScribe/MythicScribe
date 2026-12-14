@@ -1,6 +1,6 @@
 # The Dataset types are generated from the Dataset shape
 
-MythicChecker decides the **Dataset shape** in its `dataset_contract.py` (its ADR 0004), and its repo stays private because it reads the Plugins' private code (its ADR 0005). The two repos stay apart. MythicChecker exports the shape as a JSON Schema, `datasets-v3.shape.json`, which it writes at the root of this repo, where it is committed; the Dataset types in `src/core/datasets/types/` are generated from it, and CI fails when the newest **Published datasets** do not fit it. We did this because the types were a hand copy of the contract that drifted (the `sounds` of the `sound` Enum, the `type` of an Enum's `argument`), and each change of the shape took a pair of branches, one in each repo.
+MythicChecker decides the **Dataset shape** in its `dataset_contract.py` (its ADR 0004), and its repo stays private because it reads the Plugins' private code (its ADR 0005). The two repos stay apart. MythicChecker exports the shape as a JSON Schema, `json-schemas/datasets-v4.shape.json`, which it writes there, in this repo, where it is committed; the Dataset types in `src/core/datasets/types/` are generated from it, and CI fails when the newest **Published datasets** do not fit it. We did this because the types were a hand copy of the contract that drifted (the `sounds` of the `sound` Enum, the `type` of an Enum's `argument`), and each change of the shape took a pair of branches, one in each repo.
 
 Decided on 2026-12-08.
 
@@ -14,5 +14,5 @@ Decided on 2026-12-08.
 ## Consequences
 
 - What neither JSON Schema nor TypeScript can say, such as the contract's rule that a `section` has `keys`, stays in MythicChecker, where it fails a run.
-- When MythicChecker adds a field, CI here fails on every pull request until MythicChecker writes the new `datasets-v3.shape.json` here and the types are generated again. Only someone with a MythicChecker checkout can do that.
+- When MythicChecker adds a field, CI here fails on every pull request until MythicChecker writes the new `json-schemas/datasets-v4.shape.json` here and the types are generated again. Only someone with a MythicChecker checkout can do that.
 - **Custom datasets** are not checked against the shape when the extension runs.
