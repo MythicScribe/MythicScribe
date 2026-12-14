@@ -131,9 +131,7 @@ export class ScribeMechanicRegistry {
     addCustomMechanic(...mechanic: Mechanic[]): void {
         for (const { class: name, extends: parent } of mechanic) {
             if (parent && !extendsKnownRegistry(parent)) {
-                throw new Error(
-                    `${name} extends ${parent}, but no registry is called ${registryNameOf(parent)}`
-                );
+                throw unknownRegistryError(name, parent);
             }
         }
         this.add(mechanic, true);
@@ -387,30 +385,57 @@ export class MythicMechanic {
         if (this.hasAlreadyInheritedAttributes) {
             return;
         }
-        if (!this.extends) {
-            this.finalizeAttributes();
-            return;
+        const parent = this.parent();
+        if (parent && !this.extendsItself()) {
+            const inherited = parent.getAttributes().filter((attr) => attr.inheritable !== false);
+            this.attributes = this.attributes.concat(inherited);
         }
-
-        let parentMechanic: MythicMechanic | undefined;
-        if (this.extends.includes(':')) {
-            const extendKeys = this.extends.split(':');
-            const parentRegistry = ScribeMechanicHandler.registry[extendKeys[0].toLowerCase()];
-            parentMechanic = parentRegistry.getMechanicByClass(extendKeys[1]);
-        } else {
-            parentMechanic = this.registry.getMechanicByClass(this.extends);
-        }
-
-        if (!parentMechanic) {
-            this.finalizeAttributes();
-            return;
-        }
-        let parentMechanicAttributes = parentMechanic.getAttributes();
-        parentMechanicAttributes = parentMechanicAttributes.filter(
-            (attr) => attr.inheritable !== false
-        );
-        this.attributes = this.attributes.concat(parentMechanicAttributes);
         this.finalizeAttributes();
+    }
+
+    /**
+     * The Mechanic that it extends: none also when no Mechanic in use is of that class. It throws for
+     * a registry that does not exist, which only a built-in Mechanic can name by now.
+     */
+    private parent(): MythicMechanic | undefined {
+        if (!this.extends) {
+            return undefined;
+        }
+        if (!this.extends.includes(':')) {
+            return this.registry.getMechanicByClass(this.extends);
+        }
+        const registry = registryOf(registryNameOf(this.extends));
+        if (!registry) {
+            throw unknownRegistryError(this.class, this.extends);
+        }
+        return registry.getMechanicByClass(this.extends.split(':')[1]);
+    }
+
+    /**
+     * Whether what it extends leads back to its own class, as an override of a built-in Mechanic
+     * that extends what it replaces does: the log says so. Each Mechanic of such a loop inherits
+     * nothing, so that it does not matter which of them is asked first.
+     */
+    private extendsItself(): boolean {
+        const path: MythicMechanic[] = [this];
+        const isSame = (a: MythicMechanic, b: MythicMechanic) =>
+            a.registry === b.registry && a.class.toLowerCase() === b.class.toLowerCase();
+        for (let next = this.parent(); next; next = next.parent()) {
+            const mechanic = next;
+            if (isSame(this, mechanic)) {
+                const loop = [...path, mechanic].map((each) => each.class).join(' -> ');
+                getLogger().warn(
+                    `${this.class} of ${this.plugin} extends itself (${loop}): it inherits no attributes`,
+                    { silent: true }
+                );
+                return true;
+            }
+            if (path.some((other) => isSame(other, mechanic))) {
+                return false;
+            }
+            path.push(mechanic);
+        }
+        return false;
     }
 
     private finalizeAttributes() {
@@ -596,6 +621,12 @@ export function registryOf(objectType: string): ScribeMechanicRegistry | undefin
  */
 function extendsKnownRegistry(parent: string): boolean {
     return !parent.includes(':') || registryOf(registryNameOf(parent)) !== undefined;
+}
+
+function unknownRegistryError(name: string, parent: string): Error {
+    return new Error(
+        `${name} extends ${parent}, but no registry is called ${registryNameOf(parent)}`
+    );
 }
 
 /** The registry that an `extends` with one names, as `targeter:Foo`. */

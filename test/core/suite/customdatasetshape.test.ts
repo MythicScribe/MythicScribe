@@ -260,6 +260,64 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(errors, []);
     });
 
+    /** The first names of the attributes of a Mechanic in use, its own and inherited alike. */
+    function attributesOf(name: string): string[] | undefined {
+        return ScribeMechanicHandler.registry.mechanic
+            .getMechanicByName(name)
+            ?.getAttributes()
+            .map((attribute) => attribute.name[0]);
+    }
+
+    /** A Mechanic of this class that extends another, with one attribute of its own. */
+    const extending = (name: string, className: string, parent: string, attribute: string) => ({
+        ...mechanic(name),
+        class: className,
+        extends: parent,
+        attributes: [{ name: [attribute], description: '', default_value: null }],
+    });
+
+    test('a Mechanic that extends its own class, as an override of a built-in one can, has its own attributes alone, and the log names it', async function () {
+        this.timeout(60000);
+        const builtIn = Object.values(shippedDatasets().objects.mechanic)
+            .flat()
+            .find(({ attributes }) => attributes.length > 0)!;
+        const [name] = builtIn.name;
+        const override = extending(name, builtIn.class, builtIn.class, 'zzzown');
+        await load(
+            entryOf('self.json', customDatasetFile({ objects: { mechanic: { Zzz: [override] } } }))
+        );
+
+        assert.deepStrictEqual(attributesOf(name), ['zzzown']);
+        assert.ok(isNodeKind('mob'), 'the rest of the Datasets is in use');
+        assert.deepStrictEqual(errors, []);
+        assert.strictEqual(warnings.length, 1, warnings.join('\n'));
+        assert.ok(warnings[0].startsWith(`${builtIn.class} of Zzz extends itself`), warnings[0]);
+    });
+
+    test('of Mechanics that extend each other in a loop, each has its own attributes alone, and one that extends them inherits those of its parent', async function () {
+        this.timeout(60000);
+        const datasets: Datasets = {
+            objects: {
+                mechanic: {
+                    Zzz: [
+                        extending('zzza', 'ZzzA', 'targeter:ZzzB', 'ofa'),
+                        extending('zzzc', 'ZzzC', 'ZzzA', 'ofc'),
+                    ],
+                },
+                targeter: { Zzz: [extending('zzzb', 'ZzzB', 'mechanic:ZzzA', 'ofb')] },
+            },
+        };
+        await load(entryOf('loop.json', customDatasetFile(datasets)));
+
+        assert.deepStrictEqual(attributesOf('zzza'), ['ofa']);
+        assert.deepStrictEqual(attributesOf('zzzc'), ['ofc', 'ofa']);
+        assert.deepStrictEqual(errors, []);
+        assert.deepStrictEqual(
+            warnings.map((warning) => warning.split(' extends itself')[0]).sort(),
+            ['ZzzA of Zzz', 'ZzzB of Zzz']
+        );
+    });
+
     test('an Enum value of a built-in Enum is replaced, and the others stay', async function () {
         this.timeout(60000);
         const [identifier, values] = Object.entries(shippedDatasets().enums)
