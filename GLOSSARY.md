@@ -57,7 +57,7 @@ An enum whose values the extension gathers from the user's files and the other *
 _Avoid_: scripted enum, special enum
 
 **Custom dataset**:
-A file or URL that the user adds, which holds one or more **Datasets** in the **Dataset shape**. Where it and a built-in **Dataset** at the same place both define a name or value, its own is used.
+A file or URL that the user adds, which holds one or more **Datasets** in the **Dataset shape**. Where it and a built-in **Dataset** of the same kind and name both define something, such as a value of an enum or a mechanic, its own is used.
 _Avoid_: user dataset, link (a **Link** is a place in a config file)
 
 **Bundle**:
