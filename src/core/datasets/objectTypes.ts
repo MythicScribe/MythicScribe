@@ -208,7 +208,7 @@ export function signsInEntry(type: ObjectTypeId | undefined): readonly Sign[] {
     return signs;
 }
 
-/** The signs that count in the value of an option, the longest first. */
+/** The signs that count in the value of an attribute, the longest first. */
 export function signsInValues(): readonly Sign[] {
     return inUse.inValues;
 }
