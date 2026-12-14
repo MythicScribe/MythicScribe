@@ -7,22 +7,29 @@ export type { FileType };
 const SEPARATOR = '[\\\\\\/]';
 const EXTENSION = '\\.(yaml|yml|txt)$';
 
-/** The regex that the path of a file of this type matches. */
+/**
+ * The regex that the path of a file of this type matches. What the type says of its files are names,
+ * so a character of theirs that means something in a regex stands for itself.
+ */
 export function getFileRegex({ folder, file, identifiers }: FileType): string {
     const places: string[] = [];
     if (folder) {
-        places.push(SEPARATOR + anyCase(folder) + SEPARATOR);
+        places.push(SEPARATOR + anyCase(escaped(folder)) + SEPARATOR);
     }
     if (file) {
-        const path = file.replace(/\.\w+$/, '').replaceAll('/', SEPARATOR);
+        const path = escaped(file.replace(/\.\w+$/, '')).replaceAll('/', SEPARATOR);
         places.push(SEPARATOR + path + EXTENSION);
     }
     if (identifiers) {
-        places.push(
-            `${SEPARATOR}[Ff]iles${SEPARATOR}.*\\.(${identifiers.map(ignoreCase).join('|')})${EXTENSION}`
-        );
+        const names = identifiers.map((name) => ignoreCase(escaped(name))).join('|');
+        places.push(`${SEPARATOR}[Ff]iles${SEPARATOR}.*\\.(${names})${EXTENSION}`);
     }
     return places.join('|');
+}
+
+/** A name as a regex that matches it alone. */
+function escaped(name: string): string {
+    return name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 }
 
 /** A name in any case. */

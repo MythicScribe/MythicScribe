@@ -189,7 +189,9 @@ suite('The sync of the store with the workspace', () => {
             const settings = defaultSettings();
             setSettings({
                 ...settings,
-                fileRegex: (name) => (name === 'Mob' ? '(' : settings.fileRegex(name)),
+                fileRegex: () => {
+                    throw new Error('No pattern can be read');
+                },
             });
             workspace.save(mobFile('a.yml'), mob('AMob'));
             workspace.save('file:///w/MythicMobs/Skills/s.yml', 'Skill:\n  Skills:\n  - delay 1\n');
