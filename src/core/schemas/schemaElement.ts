@@ -121,7 +121,7 @@ function readLineOfAnyKey(text: string): YamlLine | undefined {
     const content = blankComments(text).substring(read.content);
     const colon = content.search(/:(?:\s|$)/);
     const name = content.substring(0, colon).trimEnd();
-    if (name === '' || /^['"]|[{}[\]]/.test(name)) {
+    if (name === '' || /^['"]/.test(name) || /[{}[\]]/.test(name)) {
         return read;
     }
     return { ...read, key: { name, start: read.content, end: read.content + colon } };
