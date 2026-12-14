@@ -3,11 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import {
-    addComposedEnums,
-    type ComposedEnumFile,
-    setNodesInFiles,
-} from '../../../src/core/datasets/composedEnums';
+import { addEnumDataset, setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
@@ -201,17 +197,12 @@ suite('Composed Enums', () => {
     });
 
     test('a Composed Enum that no code names completes and links, its prefix taken off', () => {
-        addComposedEnums(getScribeEnumHandler(), [
-            {
-                name: 'Gadget',
-                recipe: {
-                    parts: [
-                        { source: 'nodes', fileType: 'mob', prefix: 'g:' },
-                        { source: 'values', values: ['none'] },
-                    ],
-                },
-            },
-        ]);
+        addEnumDataset(getScribeEnumHandler(), 'Gadget', {
+            parts: [
+                { source: 'nodes', fileType: 'mob', prefix: 'g:' },
+                { source: 'values', values: ['none'] },
+            ],
+        });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
         const gadgets = testFileType('gadgets', {
             Gadget: { type: 'enum', enum: 'gadget', description },
@@ -246,17 +237,12 @@ suite('Composed Enums', () => {
     }
 
     test('an Enum named twice, after two prefixes, gives a Link after each', () => {
-        addComposedEnums(getScribeEnumHandler(), [
-            {
-                name: 'Twice',
-                recipe: {
-                    parts: [
-                        { source: 'enum', enum: 'mob', prefix: 'a:' },
-                        { source: 'enum', enum: 'mob', prefix: 'b:' },
-                    ],
-                },
-            },
-        ]);
+        addEnumDataset(getScribeEnumHandler(), 'Twice', {
+            parts: [
+                { source: 'enum', enum: 'mob', prefix: 'a:' },
+                { source: 'enum', enum: 'mob', prefix: 'b:' },
+            ],
+        });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
 
         assert.deepStrictEqual(linksOfEnum('twice', 'a:Zed', 'b:Zed', 'a:Nope', 'b:Nope'), [
@@ -268,26 +254,18 @@ suite('Composed Enums', () => {
     });
 
     test('two Composed Enums that name each other give their Links, and end', () => {
-        addComposedEnums(getScribeEnumHandler(), [
-            {
-                name: 'Ping',
-                recipe: {
-                    parts: [
-                        { source: 'nodes', fileType: 'mob', prefix: 'p:' },
-                        { source: 'enum', enum: 'pong' },
-                    ],
-                },
-            },
-            {
-                name: 'Pong',
-                recipe: {
-                    parts: [
-                        { source: 'nodes', fileType: 'metaskill' },
-                        { source: 'enum', enum: 'ping', prefix: 'x:' },
-                    ],
-                },
-            },
-        ]);
+        addEnumDataset(getScribeEnumHandler(), 'Ping', {
+            parts: [
+                { source: 'nodes', fileType: 'mob', prefix: 'p:' },
+                { source: 'enum', enum: 'pong' },
+            ],
+        });
+        addEnumDataset(getScribeEnumHandler(), 'Pong', {
+            parts: [
+                { source: 'nodes', fileType: 'metaskill' },
+                { source: 'enum', enum: 'ping', prefix: 'x:' },
+            ],
+        });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
         write('MythicMobs/Skills/a.yml', 'Fire:\n  Skills: []\n');
 
@@ -307,19 +285,17 @@ suite('Composed Enums', () => {
         // Read path by path, the 25 Enums would take 2^25 paths to the Nodes.
         this.timeout(1000);
         const depth = 25;
-        const chain = Array.from({ length: depth }, (_, index): ComposedEnumFile => ({
-            name: `Chain${index}`,
-            recipe: {
+        for (let index = 0; index < depth; index++) {
+            addEnumDataset(getScribeEnumHandler(), `Chain${index}`, {
                 parts: [
                     { source: 'enum', enum: `chain${index + 1}` },
                     { source: 'enum', enum: `chain${index + 1}` },
                 ],
-            },
-        }));
-        addComposedEnums(getScribeEnumHandler(), [
-            ...chain,
-            { name: `Chain${depth}`, recipe: { parts: [{ source: 'nodes', fileType: 'mob' }] } },
-        ]);
+            });
+        }
+        addEnumDataset(getScribeEnumHandler(), `Chain${depth}`, {
+            parts: [{ source: 'nodes', fileType: 'mob' }],
+        });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
 
         assert.deepStrictEqual(linksOfEnum('chain0', 'Zed', 'Nope'), [
@@ -330,9 +306,9 @@ suite('Composed Enums', () => {
 
     test("a Custom dataset's parts add to a built-in Composed Enum", () => {
         write('MythicMobs/Items/a.yml', 'Sword:\n  Id: DIAMOND_SWORD\n');
-        addComposedEnums(getScribeEnumHandler(), [
-            { name: 'item', recipe: { parts: [{ source: 'values', values: ['ADDON_GEM'] }] } },
-        ]);
+        addEnumDataset(getScribeEnumHandler(), 'item', {
+            parts: [{ source: 'values', values: ['ADDON_GEM'] }],
+        });
         const item = values('item');
         assert.strictEqual(item[0], 'Sword');
         assert.ok(item.includes('DIAMOND'));

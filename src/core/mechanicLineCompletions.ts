@@ -153,9 +153,12 @@ function signsHere({ lines, list }: MechanicLineHere): Sign[] {
     return type === undefined ? [] : signsThatFollow(type);
 }
 
-/** Whether the key above the line runs on Triggers, as an option with `triggers` in its Schema. */
-function runsOnTriggers({ here, fileType }: Request): boolean {
-    return here?.key !== undefined && fileType?.triggerTypes.has(here.key) === true;
+/**
+ * The types of the Triggers that the key above the line runs on, by the `triggers` of its Option in
+ * the Schema of the file: none when it runs on no Trigger.
+ */
+function triggerTypesHere({ here, fileType }: Request): string[] | undefined {
+    return here?.key === undefined ? undefined : fileType?.triggerTypes.get(here.key);
 }
 
 /**
@@ -178,7 +181,7 @@ const nextOfLine: Part = {
         const following = objects.flatMap(({ sign }) => sign?.type ?? []);
         const isOffered = (type: ObjectTypeId) =>
             (!isOnce(type) || following.every((other) => isOnce(other) && other !== type)) &&
-            (type !== 'trigger' || runsOnTriggers(request));
+            (type !== 'trigger' || triggerTypesHere(request) !== undefined);
         const signs = signsHere(here).filter(({ type }) => isOffered(type));
         return signs
             .filter(
@@ -286,9 +289,9 @@ function isAfter(request: Request, symbols: string[], depth = 0): boolean {
     return symbols.includes(symbolBefore(request.text, request.offset, request.trigger, depth));
 }
 
-/** The Triggers of the types that the key above runs on, by the Schema of the file. */
-function triggersHere({ here, fileType }: Request): CompletionItem[] | undefined {
-    const types = here?.key === undefined ? undefined : fileType?.triggerTypes.get(here.key);
+/** The Triggers of the types that the key above runs on. */
+function triggersHere(request: Request): CompletionItem[] | undefined {
+    const types = triggerTypesHere(request);
     return (
         types &&
         registryOf('trigger')

@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { addComposedEnums, type ComposedEnumFile } from '../../src/core/datasets/composedEnums';
+import { addEnumDataset } from '../../src/core/datasets/composedEnums';
 import {
     type BuiltInDatasets,
     parsePublishedDatasets,
@@ -11,6 +11,7 @@ import {
 import { setObjectTypes } from '../../src/core/datasets/objectTypes';
 import { getScribeEnumHandler } from '../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../src/core/datasets/ScribeMechanic';
+import { type Enum } from '../../src/core/datasets/types/Enum';
 import { builtInNamesOf, type NodeKind, setFileTypes } from '../../src/core/fileType';
 import { type FileType } from '../../src/core/fileTypes';
 
@@ -78,14 +79,18 @@ export function shippedBuiltInNames(kind: NodeKind): string {
     return names;
 }
 
-/** The Composed Enums that the extension ships, or those of these names. */
-export function shippedComposedEnums(...names: string[]): ComposedEnumFile[] {
-    return Object.entries(shippedDatasets().enums)
-        .filter(([name, { parts }]) => parts && (names.length === 0 || names.includes(name)))
-        .map(([name, { parts }]) => ({ name, recipe: { parts } }));
-}
+/** The parts of each Composed Enum that the extension ships, by its name. */
+let composedEnums: [name: string, Pick<Enum, 'parts'>][] | undefined;
 
-let composedEnums: ComposedEnumFile[] | undefined;
+/** Adds to the Enums in use the parts of each shipped Composed Enum whose name `isAdded` takes. */
+export function addShippedComposedEnums(isAdded: (name: string) => boolean): void {
+    composedEnums ??= Object.entries(shippedDatasets().enums).flatMap(([name, { parts }]) =>
+        parts ? [[name, { parts }]] : []
+    );
+    for (const [name, data] of composedEnums.filter(([name]) => isAdded(name))) {
+        addEnumDataset(getScribeEnumHandler(), name, data);
+    }
+}
 
 /**
  * Call it in a suite: before each test, adds the Composed Enums that the extension ships to the
@@ -94,12 +99,7 @@ let composedEnums: ComposedEnumFile[] | undefined;
  */
 export function useShippedComposedEnums(): void {
     setup(() => {
-        composedEnums ??= shippedComposedEnums();
-        const handler = getScribeEnumHandler();
-        addComposedEnums(
-            handler,
-            composedEnums.filter(({ name }) => !handler.getEnum(name))
-        );
+        addShippedComposedEnums((name) => !getScribeEnumHandler().getEnum(name));
     });
     suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
 }

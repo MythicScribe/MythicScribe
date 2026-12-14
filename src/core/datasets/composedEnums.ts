@@ -55,12 +55,6 @@ export function setNodesInFiles(store: NodesInFiles): void {
     nodesInFiles = store;
 }
 
-/** A Composed Enum of a Dataset, by its name. */
-export interface ComposedEnumFile {
-    name: string;
-    recipe: Pick<Enum, 'parts'>;
-}
-
 /**
  * What `read` gives, with the item on the path while it reads; `onLoop` if the item is already
  * on it. The guard of the walks through the `enum` parts, so that Enums that name each other end.
@@ -141,29 +135,24 @@ class ComposedScribeEnum extends AbstractScribeEnum {
 }
 
 /**
- * Adds the Composed Enums to the Enums. One at a name that an Enum has already adds its parts to
- * it, after the parts and the values it has: an Enum with values alone becomes a Composed Enum. One
- * at the name of an Enum that opens the colour picker throws.
+ * Adds the parts of an Enum to the Enum of its name, after the parts and the values it has, or as a
+ * new one: with parts, an Enum is a Composed Enum. It throws for one that opens the colour picker.
  */
-export function addComposedEnums(handler: ScribeEnumHandlerImpl, files: ComposedEnumFile[]): void {
-    for (const { name, recipe } of files) {
-        const identifier = name.toLowerCase();
-        const parts = Array.isArray(recipe.parts) ? recipe.parts : [];
-        const existing = handler.getEnum(identifier);
-        if (existing instanceof ComposedScribeEnum) {
-            existing.parts.push(...parts);
-        } else if (existing instanceof FormatEnum) {
-            throw new Error(`The Enum ${name} opens the colour picker, and takes no parts`);
-        } else {
-            const listed: Part[] = existing
-                ? [{ source: 'listed', values: existing.getDataset() }]
-                : [];
-            handler.enums.set(
-                identifier,
-                new ComposedScribeEnum(identifier, [...listed, ...parts], handler)
-            );
-        }
+function addParts(handler: ScribeEnumHandlerImpl, name: string, parts: ComposedEnumPart[]): void {
+    const identifier = name.toLowerCase();
+    const existing = handler.getEnum(identifier);
+    if (existing instanceof ComposedScribeEnum) {
+        existing.parts.push(...parts);
+        return;
     }
+    if (existing instanceof FormatEnum) {
+        throw new Error(`The Enum ${name} opens the colour picker, and takes no parts`);
+    }
+    const listed: Part[] = existing ? [{ source: 'listed', values: existing.getDataset() }] : [];
+    handler.enums.set(
+        identifier,
+        new ComposedScribeEnum(identifier, [...listed, ...parts], handler)
+    );
 }
 
 /**
@@ -174,10 +163,10 @@ export function addEnumDataset(
     handler: ScribeEnumHandlerImpl,
     name: string,
     { parts, values }: Enum,
-    minecraftVersion: string | undefined
+    minecraftVersion?: string
 ): void {
     if (parts) {
-        addComposedEnums(handler, [{ name, recipe: { parts } }]);
+        addParts(handler, name, parts);
     }
     if (values || !parts) {
         handler.addEnum(name, valuesInVersion(values, minecraftVersion));

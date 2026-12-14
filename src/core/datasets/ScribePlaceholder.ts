@@ -624,7 +624,7 @@ export function mergePlaceholderDatasets(
 }
 
 /** The Placeholder Datasets of Custom datasets and their Meta keywords, read. */
-export interface CustomPlaceholderFiles {
+export interface CustomPlaceholders {
     metaKeywords: MetaKeyword[];
     /** Each with its Plugin, as `MythicScribe.enabledPlugins` names it. */
     datasets: { plugin: string; dataset: PlaceholderDataset }[];
@@ -641,7 +641,7 @@ export interface CustomPlaceholderFiles {
  */
 export function setPlaceholders(
     builtIn: Pick<BuiltInDatasets, 'placeholders' | 'metaKeywords' | 'plugins'>,
-    custom: CustomPlaceholderFiles
+    custom: CustomPlaceholders
 ): void {
     const enabled = ({ plugin }: { plugin: string }) => getSettings().isPluginEnabled(plugin);
     const builtInDatasets = Object.entries(builtIn.placeholders).map(([plugin, dataset]) => ({

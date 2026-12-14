@@ -4,11 +4,10 @@ import * as vscode from 'vscode';
 
 import { splitCursor } from '../../core/cursorMarker';
 import {
-    shippedComposedEnums,
+    addShippedComposedEnums,
     useShippedFileTypes,
     useShippedObjectTypes,
 } from '../../core/shippedDatasets';
-import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
 import { objectTypeIds, type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
@@ -335,9 +334,7 @@ suite('Reading a mechanic line', () => {
 
     suite('Lists in a value', () => {
         // `ontick` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
-        suiteSetup(() =>
-            addComposedEnums(getScribeEnumHandler(), shippedComposedEnums('metaskill'))
-        );
+        suiteSetup(() => addShippedComposedEnums((name) => name === 'metaskill'));
         suiteTeardown(() => getScribeEnumHandler().enums.delete('metaskill'));
 
         test('a list of conditions holds conditions', () => {

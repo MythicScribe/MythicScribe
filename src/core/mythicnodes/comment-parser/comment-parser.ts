@@ -1,5 +1,5 @@
 import { Mechanic } from '@core/datasets/types/Mechanic';
-import { readEnumText } from '@core/datasets/attributeValues';
+import { readEnumText } from '@core/datasets/legacyDatasets';
 import { URI } from 'vscode-uri';
 import * as commentParser from 'comment-parser';
 

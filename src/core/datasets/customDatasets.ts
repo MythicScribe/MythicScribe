@@ -4,7 +4,7 @@ import { type CustomObjectTypes } from './objectTypes';
 import { registryOf } from './ScribeMechanic';
 import { type ScribeEnumHandlerImpl } from './ScribeEnum';
 import { addEnumDataset } from './composedEnums';
-import { type CustomPlaceholderFiles } from './ScribePlaceholder';
+import { type CustomPlaceholders } from './ScribePlaceholder';
 import {
     parseCustomEnum,
     parseCustomMechanics,
@@ -395,7 +395,7 @@ export function customFileTypes(files: DatasetOfCustom[]): Record<string, FileTy
  * The Placeholder Datasets and the Meta keywords of the Custom datasets, in their order: the
  * placeholders use them after the built-in ones, so that theirs win.
  */
-export function customPlaceholders(files: DatasetOfCustom[]): CustomPlaceholderFiles {
+export function customPlaceholders(files: DatasetOfCustom[]): CustomPlaceholders {
     return {
         datasets: ofKind(files, 'placeholders').map(({ plugin, placeholders }) => ({
             plugin,

@@ -2,7 +2,7 @@ import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
 import { assertQuick, blankRows } from '../quick';
-import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
+import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
 import { setConditionActions } from '../../../src/core/datasets/conditionActions';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
@@ -222,17 +222,12 @@ suite('Links', () => {
         });
 
         test('a word names the kinds of the longest prefix it starts with, whatever the order of the parts', () => {
-            addComposedEnums(getScribeEnumHandler(), [
-                {
-                    name: 'mountorstat',
-                    recipe: {
-                        parts: [
-                            { source: 'nodes', fileType: 'mob' },
-                            { source: 'nodes', fileType: 'stat', prefix: 'stat.' },
-                        ],
-                    },
-                },
-            ]);
+            addEnumDataset(getScribeEnumHandler(), 'mountorstat', {
+                parts: [
+                    { source: 'nodes', fileType: 'mob' },
+                    { source: 'nodes', fileType: 'stat', prefix: 'stat.' },
+                ],
+            });
             const rider = fileType('mob', {
                 Bound: { type: 'list', of: 'mountorstat', description },
             });
@@ -585,17 +580,12 @@ suite('Links', () => {
     suite('Placeholders', () => {
         suiteSetup(async () => {
             // A stat that the Enum holds, as a file defined it.
-            addComposedEnums(getScribeEnumHandler(), [
-                {
-                    name: 'stat',
-                    recipe: {
-                        parts: [
-                            { source: 'nodes', fileType: 'stat' },
-                            { source: 'values', values: ['STR'] },
-                        ],
-                    },
-                },
-            ]);
+            addEnumDataset(getScribeEnumHandler(), 'stat', {
+                parts: [
+                    { source: 'nodes', fileType: 'stat' },
+                    { source: 'values', values: ['STR'] },
+                ],
+            });
             await initializePlaceholders({
                 'caster.stat.[Stat]': { aliases: [], description, returnType: 'ALL' },
                 'caster.name': { aliases: [], description, returnType: 'ALL' },

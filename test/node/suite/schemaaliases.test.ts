@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 
 import { aliasErrors, checkDatasetShape } from '../../../scripts/suite/checkJsons';
 import { getHoverForFileElement } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
-import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
+import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
@@ -126,9 +126,9 @@ suite('Aliases of a Schema option', () => {
     test('the Enum of the options of a file type leaves out Aliases', () => {
         const mob = getSchema('mob');
         mob.TestAlias = { ...schema.Armour };
-        addComposedEnums(getScribeEnumHandler(), [
-            { name: 'testmoboptions', recipe: { parts: [{ source: 'options', schema: 'mob' }] } },
-        ]);
+        addEnumDataset(getScribeEnumHandler(), 'testmoboptions', {
+            parts: [{ source: 'options', schema: 'mob' }],
+        });
         try {
             const options = getScribeEnumHandler().getEnum('testmoboptions')!.getDataset();
             assert.ok(!options.has('TestAlias'));
