@@ -167,12 +167,23 @@ export class PlaceholderNode {
         return this.value.toString();
     }
 
+    /**
+     * Adds the nodes, each below the one before it. A node of a segment that is there already goes
+     * on from that one, which becomes the end of a placeholder when the new node is one, so that
+     * the order of the Placeholders does not matter: `caster.item` can come after
+     * `caster.item.amount`. One that is an end already keeps what it returns.
+     */
     addNodes(nodes: PlaceholderNode[]) {
         const headNode = nodes.shift();
         if (headNode) {
             const headNodeHash = headNode.toString();
             const existingNode = this.children.get(headNodeHash);
             if (existingNode) {
+                if (headNode.isEnd && !existingNode.isEnd) {
+                    existingNode.isEnd = true;
+                    existingNode.returnType = headNode.returnType;
+                    existingNode.description = headNode.description;
+                }
                 existingNode.addNodes(nodes);
             } else {
                 this.children.set(headNodeHash, headNode);

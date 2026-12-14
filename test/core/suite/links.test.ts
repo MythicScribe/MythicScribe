@@ -666,6 +666,19 @@ suite('Links', () => {
                 assert.deepStrictEqual(named('<skill.Foo>'), []);
             });
 
+            test('a placeholder can end at a name whatever the order of the Placeholders', () => {
+                const placeholder = { aliases: [], description, returnType: 'ALL' };
+                const longer = { 'skill.[Metaskill].charges': placeholder };
+                const shorter = { 'skill.[Metaskill]': placeholder };
+                for (const placeholders of [
+                    { ...shorter, ...longer },
+                    { ...longer, ...shorter },
+                ]) {
+                    initializePlaceholders(placeholders);
+                    assert.deepStrictEqual(named('<skill.Foo>'), ['placeholder metaskill Foo']);
+                }
+            });
+
             test('a parameter of a metaskill with meta keywords after it is none', () => {
                 assert.deepStrictEqual(
                     named('<skill.damage.uppercase>', '<skill.damage.toDouble.round>'),
