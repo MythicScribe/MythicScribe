@@ -9,7 +9,7 @@ import {
     nodeSourcesOf,
 } from '@core/datasets/composedEnums';
 import { getArgumentEnum, getConditionActions } from '@core/datasets/conditionActions';
-import { parseWrittenPlaceholder, PlaceholderNode } from '@core/datasets/ScribePlaceholder';
+import { parseWrittenPlaceholder } from '@core/datasets/ScribePlaceholder';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@core/fileType';
 import {
@@ -442,12 +442,21 @@ function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 // --- Placeholders and comments ---
 
-/** `<caster.stat.Name>`: each segment whose case is an Enum of Nodes. */
+/**
+ * `<caster.stat.Name>`: each segment whose case is an Enum of Nodes, whether or not a file defines
+ * its name. The last segment is none where no placeholder ends: with `skill.[metaskill].charges`,
+ * `<skill.Name>` is a parameter of a metaskill.
+ */
 function findPlaceholderLinks(text: string): Link[] {
     const links: Link[] = [];
     for (const match of text.matchAll(/<([\w\-.]+)>/g)) {
-        for (const { node, name, start } of parseWrittenPlaceholder(match[1]).segments) {
-            const named = nameInEnum(enumOfPlaceholder(node), {
+        const written = match[1];
+        const { segments } = parseWrittenPlaceholder(written, (name) => NAME.test(name));
+        for (const { node, name, start, end } of segments) {
+            if (end === written.length && !node.isEnd) {
+                continue;
+            }
+            const named = nameInEnum(node.caseName, {
                 text: name,
                 start: match.index + 1 + start,
             });
@@ -457,14 +466,6 @@ function findPlaceholderLinks(text: string): Link[] {
         }
     }
     return links;
-}
-
-/** A case such as `[Stat]` is an Enum. */
-function enumOfPlaceholder(node: PlaceholderNode): string | undefined {
-    const identifier = node.value.identifier;
-    return identifier.startsWith('[') && identifier.endsWith(']')
-        ? identifier.slice(1, -1)
-        : undefined;
 }
 
 /**

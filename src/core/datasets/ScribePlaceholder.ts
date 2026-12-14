@@ -8,6 +8,7 @@ import {
 import { retriggerCompletionsCommand } from '../completionCommands';
 import { getSettings } from '../settings';
 import { generateNumbersInRange } from '../utils/schemautils';
+import { nodeSourcesOf } from './composedEnums';
 import { MythicAttribute } from './ScribeMechanic';
 import { getScribeEnumHandler } from './ScribeEnum';
 import {
@@ -155,6 +156,13 @@ export class PlaceholderNode {
     }
     public isEnd: boolean = false;
 
+    /** What a case is called, without its brackets: `stat` of `[Stat]`, the name of an Enum. */
+    get caseName(): string | undefined {
+        return this.value instanceof ScriptedPlaceholderSegment
+            ? this.value.identifier.slice(1, -1)
+            : undefined;
+    }
+
     toString(): string {
         return this.value.toString();
     }
@@ -244,20 +252,38 @@ function parsePlaceholder(placeholder: string): Placeholder {
     return new Placeholder(...args);
 }
 
+/** Says whether a written segment can be the name of a Node, defined or not. */
+type IsNodeName = (segment: string) => boolean;
+
+/**
+ * The child of a node that a written segment is: the one written out, else a case that holds it
+ * now. With `isNodeName`, a case whose Enum draws from Nodes does not ask which Nodes were read:
+ * it takes any name of a Node that no other child takes.
+ */
 function findMatchingChildNodeByValue(
     node: PlaceholderNode,
-    value: string
+    value: string,
+    isNodeName?: IsNodeName
 ): PlaceholderNode | undefined {
     const foundNode = node.children[value];
     if (foundNode) {
         return foundNode;
     }
-    return Object.values(node.children).find((child) => {
-        if (child.value instanceof ScriptedPlaceholderSegment) {
-            return child.value.isOwnValue(value);
-        }
-        return false;
-    });
+    const children = Object.values(node.children);
+    const holdsNow = (child: PlaceholderNode) =>
+        child.value instanceof ScriptedPlaceholderSegment && child.value.isOwnValue(value);
+    if (!isNodeName) {
+        return children.find(holdsNow);
+    }
+    return (
+        children.find((child) => !drawsFromNodes(child) && holdsNow(child)) ??
+        (isNodeName(value) ? children.find(drawsFromNodes) : undefined)
+    );
+}
+
+/** Whether a node is a case whose Enum draws from Nodes, such as `[Stat]`. */
+function drawsFromNodes({ caseName }: PlaceholderNode): boolean {
+    return caseName !== undefined && nodeSourcesOf(caseName).length > 0;
 }
 
 /** The place of a segment of a written placeholder: from its first character to its `.` or end. */
@@ -302,9 +328,13 @@ export interface PlaceholderSegmentAt {
 /**
  * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
  * with its node and place, up to the first that is not known; `parsed` says whether every segment
- * is known. The one parser of placeholders.
+ * is known. The one parser of placeholders. With `isNodeName`, as the Links ask, a name of a Node
+ * is known where one can be, whether or not a file defines it.
  */
-export function parseWrittenPlaceholder(text: string): {
+export function parseWrittenPlaceholder(
+    text: string,
+    isNodeName?: IsNodeName
+): {
     segments: PlaceholderSegmentAt[];
     parsed: boolean;
 } {
@@ -312,7 +342,7 @@ export function parseWrittenPlaceholder(text: string): {
     let currentNode = ScribePlaceholderRoot;
     for (const { start, end } of writtenSegments(text)) {
         const name = withoutAttributes(text.slice(start, end));
-        const node = findMatchingChildNodeByValue(currentNode, name);
+        const node = findMatchingChildNodeByValue(currentNode, name, isNodeName);
         if (!node) {
             return { segments, parsed: false };
         }

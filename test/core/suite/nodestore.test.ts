@@ -5,6 +5,7 @@ import { URI } from 'vscode-uri';
 import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
@@ -596,6 +597,21 @@ suite('The document store', () => {
             assert.strictEqual(store.getNode('reagent', 'RAGE')?.name.text, 'rage');
             assert.ok(store.hasNode('reagent', 'Rage'));
             assert.strictEqual(store.linksOf(store.getNode('metaskill', 'Caster')!).length, 1);
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+        });
+
+        test('a name in a placeholder in another case names the Node too', () => {
+            initializePlaceholders({
+                'caster.reagent.[Reagent]': { aliases: [], description, returnType: 'ALL' },
+            });
+            store.replaceDocument(
+                a,
+                caster,
+                'Caster:\n  Skills:\n  - spend{amount=<caster.reagent.RAGE>}\n'
+            );
+            assert.deepStrictEqual(findings(a), [unresolved('RAGE')]);
+
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
             assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
         });
 

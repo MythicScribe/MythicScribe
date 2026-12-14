@@ -496,6 +496,42 @@ suite('Links', () => {
                 'stat STR'
             );
         });
+
+        suite('whether or not a file defines the name', () => {
+            // Each segment finds its Enum now: after the Composed Enums.
+            setup(() => {
+                getScribeEnumHandler().addLambdaEnum('side', ['LEFT']);
+                const placeholder = { aliases: [], description, returnType: 'ALL' };
+                initializePlaceholders({
+                    'caster.stat.[Stat]': placeholder,
+                    'caster.reagent.[Reagent]': placeholder,
+                    'caster.reagent.[Side]': placeholder,
+                    'caster.reagent.max': placeholder,
+                    'skill.[Metaskill].charges': placeholder,
+                });
+            });
+
+            const named = (...placeholders: string[]) =>
+                links(fileType('mob'), 'a:', `  Display: ${placeholders.join(' ')}`);
+
+            test('each name in the place of a Node is a Link', () => {
+                assert.deepStrictEqual(named('<caster.stat.NOPE>', '<caster.reagent.Mana>'), [
+                    'placeholder stat NOPE',
+                    'placeholder reagent Mana',
+                ]);
+                assert.deepStrictEqual(named('<caster.stat.>', '<caster.nothing.NOPE>'), []);
+            });
+
+            test('a segment written out, or one that another Enum holds, is none', () => {
+                assert.deepStrictEqual(named('<caster.reagent.max>', '<caster.reagent.LEFT>'), []);
+            });
+
+            test('the last segment is one only where a placeholder can end', () => {
+                assert.deepStrictEqual(named('<skill.Foo.charges>'), ['placeholder metaskill Foo']);
+                // A parameter of the metaskill that holds the line.
+                assert.deepStrictEqual(named('<skill.Foo>'), []);
+            });
+        });
     });
 
     suite('Comments', () => {
