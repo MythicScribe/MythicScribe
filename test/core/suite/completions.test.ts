@@ -8,6 +8,7 @@ import { defaultSettings } from '../defaultSettings';
 import {
     addShippedComposedEnums,
     shippedDatasets,
+    shippedSigns,
     useShippedFileTypes,
     useShippedObjectTypes,
 } from '../shippedDatasets';
@@ -491,15 +492,16 @@ suite('Completions', () => {
     });
 
     suite('Inline conditions', () => {
+        /** What each longer sign of a condition has after this one. */
+        const restOf = (sign: string) =>
+            shippedSigns('condition')
+                .filter((longer) => longer !== sign && longer.startsWith(sign))
+                .map((longer) => again(longer.substring(sign.length)));
+
         test('after `?`, the conditions and what can follow it', () => {
-            assertOffered(skills('damage ?'), { trigger: '?' }, [
-                again('!'),
-                again('~'),
-                again('~!'),
-                again('@'),
-                again('@!'),
-                ...CONDITIONS,
-            ]);
+            const rest = restOf('?');
+            assert.ok(rest.length > 0);
+            assertOffered(skills('damage ?'), { trigger: '?' }, [...rest, ...CONDITIONS]);
         });
 
         test('each sign that can follow says what it means', () => {
@@ -513,9 +515,9 @@ suite('Completions', () => {
             );
         });
 
-        test('after `?~` or `?@`, the conditions and `!`, and no trigger or targeter', () => {
-            assertOffered(skills('damage ?~'), { trigger: '~' }, [again('!'), ...CONDITIONS]);
-            assertOffered(skills('damage ?@'), { trigger: '@' }, [again('!'), ...CONDITIONS]);
+        test('after `?~` or `?@`, the conditions and what can follow it, and no trigger or targeter', () => {
+            assertOffered(skills('damage ?~'), { trigger: '~' }, [...restOf('?~'), ...CONDITIONS]);
+            assertOffered(skills('damage ?@'), { trigger: '@' }, [...restOf('?@'), ...CONDITIONS]);
         });
 
         test('after `?!`, `?~!` or `?@!`, the conditions', () => {

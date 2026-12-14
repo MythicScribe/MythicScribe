@@ -14,14 +14,14 @@ import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { type FileTypeInfo, getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
 import { setLogger } from '../../../src/core/log';
-import { linesOfKeys, readMechanicLine } from '../../../src/core/mechanicLine';
+import { keysOfLines, linesOfKeys, readMechanicLine } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { quiet } from '../quietLogger';
-import { checkoutRoot } from '../shippedDatasets';
+import { checkoutRoot, shippedDatasets, shippedSigns } from '../shippedDatasets';
 import { customDatasetFile } from '../testDatasets';
 
 const mobs = 'file:///w/MythicMobs/Mobs/a.yml';
@@ -48,6 +48,40 @@ function mechanic(name: string, attributes: string[] = []) {
             default_value: null,
         })),
     };
+}
+
+/** An object of a type that the extension ships, after a sign of the type, as a line has it. */
+interface ShippedObject {
+    /** With no cursor in it. */
+    written: string;
+    /** With the cursor in its name. */
+    withCursor: string;
+    /** What `objectAt` says of it. */
+    known: string;
+}
+
+/** The first object of the type in the shipped Datasets, after this sign, or after its shortest. */
+function shippedObject(type: string, sign?: string): ShippedObject {
+    const [[first]] = Object.values(shippedDatasets().objects[type]);
+    const [name] = first.name;
+    const [shortest] = shippedSigns(type).sort((a, b) => a.length - b.length);
+    const start = sign ?? shortest;
+    return {
+        written: start + name,
+        withCursor: `${start}${name[0]}|${name.substring(1)}`,
+        known: `${type}:${name} known`,
+    };
+}
+
+/** The shipped signs of a type that completions offer for it: those that no shorter one starts. */
+function offeredSigns(type: string): string[] {
+    const signs = shippedSigns(type);
+    return signs.filter((sign) => !signs.some((other) => other !== sign && sign.startsWith(other)));
+}
+
+/** The labels, in the order that the tests compare them in. */
+function sorted(...labels: string[]): string[] {
+    return labels.sort((a, b) => a.localeCompare(b));
 }
 
 // The Object types of the Datasets that the extension ships, and those that Custom datasets add,
@@ -130,6 +164,12 @@ suite('Object types', () => {
 
     /** The object at the `|` of an entry of `Objectives` of a quest. */
     const inObjectives = (line: string) => objectAt(`a:\n  Objectives:\n  - ${line}`, quests);
+    /** The key of a mob that holds lines of AI goals. */
+    function goalsKey(): string {
+        const [key] = keysOfLines(fileTypeOf(mobs), 'aigoal');
+        assert.ok(key, 'a mob has lines of AI goals');
+        return key;
+    }
     /** The object at the `|` of an entry of `Skills` of a mob. */
     const inSkills = (line: string) => objectAt(`a:\n  Skills:\n  - ${line}`);
 
@@ -140,9 +180,8 @@ suite('Object types', () => {
 
     /** The labels of the completions at the end of an entry of `Objectives` of a quest, sorted. */
     function offeredInObjectives(line: string, trigger?: string): string[] {
-        return itemsAt(`a:\n  Objectives:\n  - ${line}|`, trigger, quests)
-            .map(({ label }) => label)
-            .sort((a, b) => a.localeCompare(b));
+        const items = itemsAt(`a:\n  Objectives:\n  - ${line}|`, trigger, quests);
+        return sorted(...items.map(({ label }) => label));
     }
 
     /** The Findings of a text, as `check: message` up to its first stop. */
@@ -163,26 +202,38 @@ suite('Object types', () => {
         });
 
         test('`?@` and `?@!` start a condition, as the other signs of one do', () => {
-            for (const sign of ['?@', '?@!', '?', '?!', '?~', '?~!']) {
-                assert.strictEqual(
-                    inSkills(`damage{a=1} ${sign}heal|th{h=>10}`),
-                    'condition:health known',
-                    sign
-                );
+            const signs = shippedSigns('condition');
+            assert.ok(signs.includes('?@') && signs.includes('?@!'), signs.join(' '));
+            for (const sign of signs) {
+                const { withCursor, known } = shippedObject('condition', sign);
+                assert.strictEqual(inSkills(`damage{a=1} ${withCursor}{h=>10}`), known, sign);
             }
         });
 
         test('in a list that no Schema knows, every sign starts an object', () => {
             const read = (line: string) => objectAt(`a:\n  Zzz:\n  - ${line}`);
-            assert.strictEqual(read('x{a=1} @Se|lf ~onTimer:20'), 'targeter:Self known');
-            assert.strictEqual(read('x{a=1} @Self ~onTi|mer:20'), 'trigger:onTimer known');
-            assert.strictEqual(read('x{a=1} ?~!heal|th{h=>10}'), 'condition:health known');
+            const targeter = shippedObject('targeter');
+            const trigger = shippedObject('trigger');
+            assert.strictEqual(
+                read(`x{a=1} ${targeter.withCursor} ${trigger.written}:20`),
+                targeter.known
+            );
+            assert.strictEqual(
+                read(`x{a=1} ${targeter.written} ${trigger.withCursor}:20`),
+                trigger.known
+            );
+            for (const sign of shippedSigns('condition')) {
+                const { withCursor, known } = shippedObject('condition', sign);
+                assert.strictEqual(read(`x{a=1} ${withCursor}{h=>10}`), known, sign);
+            }
         });
 
         test('in a value, only the sign of a targeter starts an object', () => {
-            assert.strictEqual(inSkills('damage{a=@Se|lf}'), 'targeter:Self known');
-            assert.strictEqual(inSkills('damage{a=~onTi|mer}'), undefined);
-            assert.strictEqual(inSkills('damage{a=?heal|th}'), undefined);
+            const inValue = (type: string) =>
+                inSkills(`damage{a=${shippedObject(type).withCursor}}`);
+            assert.strictEqual(inValue('targeter'), shippedObject('targeter').known);
+            assert.strictEqual(inValue('trigger'), undefined);
+            assert.strictEqual(inValue('condition'), undefined);
         });
     });
 
@@ -195,12 +246,15 @@ suite('Object types', () => {
         test('a line of its Object type is read, with what follows it', () => {
             assert.strictEqual(inObjectives('ki|ll{mob=A} $money{a=50}'), 'objective:kill known');
             assert.strictEqual(inObjectives('kill{mob=A} $mon|ey{a=50}'), 'reward:money known');
-            assert.strictEqual(inObjectives('kill{mob=A} @PI|R{r=20}'), 'targeter:PIR known');
-            assert.strictEqual(inObjectives('kill{mob=A} ?incom|bat'), 'condition:incombat known');
+            for (const type of ['targeter', 'condition']) {
+                const { withCursor, known } = shippedObject(type);
+                assert.strictEqual(inObjectives(`kill{mob=A} ${withCursor}{r=20}`), known);
+            }
         });
 
         test('what does not follow its Object type is no object there', () => {
-            assert.strictEqual(inObjectives('kill{mob=A} ~onTi|mer:20'), undefined);
+            const { withCursor } = shippedObject('trigger');
+            assert.strictEqual(inObjectives(`kill{mob=A} ${withCursor}:20`), undefined);
             assert.strictEqual(inSkills('damage{a=1} $mon|ey'), undefined);
         });
 
@@ -212,18 +266,18 @@ suite('Object types', () => {
         });
 
         test('after an object, the signs of what follows its type, and no second targeter', () => {
+            const conditions = offeredSigns('condition');
             assert.deepStrictEqual(
                 offeredInObjectives('kill{mob=A} ', ' '),
-                ['?', '@', '$'].sort((a, b) => a.localeCompare(b))
+                sorted(...conditions, ...offeredSigns('targeter'), '$')
             );
-            assert.deepStrictEqual(
-                offeredInObjectives('kill{mob=A} @PIR{r=20} ', ' '),
-                ['?', '$'].sort((a, b) => a.localeCompare(b))
-            );
-            assert.deepStrictEqual(
-                offeredInObjectives('kill{mob=A} ?incombat ', ' '),
-                ['?', '$'].sort((a, b) => a.localeCompare(b))
-            );
+            for (const type of ['targeter', 'condition']) {
+                const { written } = shippedObject(type);
+                assert.deepStrictEqual(
+                    offeredInObjectives(`kill{mob=A} ${written}{r=20} `, ' '),
+                    sorted(...conditions, '$')
+                );
+            }
         });
 
         test('the item of a sign says what it adds, and what the sign means', () => {
@@ -253,9 +307,10 @@ suite('Object types', () => {
         });
 
         test('a built-in type that it adds a follower to keeps what it had', () => {
-            const read = (line: string) => objectAt(`a:\n  AIGoalSelectors:\n  - ${line}`);
+            const read = (line: string) => objectAt(`a:\n  ${goalsKey()}:\n  - ${line}`);
+            const { withCursor, known } = shippedObject('targeter');
             assert.strictEqual(read('1 meleeattack $mon|ey'), 'reward:money known');
-            assert.strictEqual(read('1 meleeattack @Se|lf'), 'targeter:Self known');
+            assert.strictEqual(read(`1 meleeattack ${withCursor}`), known);
         });
 
         test('a new set of Datasets without it has none of it', async function () {
@@ -270,13 +325,10 @@ suite('Object types', () => {
                 // Any sign starts an object there, and `$` is none any more.
                 assert.strictEqual(objectAt('a:\n  Zzz:\n  - x $mon|ey'), undefined);
                 assert.strictEqual(
-                    objectAt('a:\n  AIGoalSelectors:\n  - meleeattack $mon|ey'),
+                    objectAt(`a:\n  ${goalsKey()}:\n  - meleeattack $mon|ey`),
                     undefined
                 );
-                assert.deepStrictEqual(
-                    itemsAt('a:\n  AIGoalSelectors:\n  - meleeattack |', ' '),
-                    []
-                );
+                assert.deepStrictEqual(itemsAt(`a:\n  ${goalsKey()}:\n  - meleeattack |`, ' '), []);
             } finally {
                 await load(questDataset);
             }
@@ -296,10 +348,15 @@ suite('Object types', () => {
         this.timeout(60000);
         await load(custom('gift.json', gift({ '+': '' })));
 
-        assert.strictEqual(inSkills('damage{a=1} @Self +co|in{amount=1}'), 'zzzgift:coin known');
-        assert.strictEqual(inSkills('damage{a=1} @Se|lf +coin'), 'targeter:Self known');
+        const { written, withCursor, known } = shippedObject('targeter');
+        assert.strictEqual(
+            inSkills(`damage{a=1} ${written} +co|in{amount=1}`),
+            'zzzgift:coin known'
+        );
+        assert.strictEqual(inSkills(`damage{a=1} ${withCursor} +coin`), known);
         const labels = itemsAt('a:\n  Skills:\n  - damage{a=1} |', ' ').map(({ label }) => label);
-        assert.deepStrictEqual(new Set(labels), new Set(['?', '@', '~', '+']));
+        const builtIn = shippedDatasets().objectTypes.mechanic.followedBy!.flatMap(offeredSigns);
+        assert.deepStrictEqual(sorted(...labels), sorted(...builtIn, '+'));
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
@@ -308,7 +365,8 @@ suite('Object types', () => {
         await load(custom('longest.json', gift({ '?$': '' })));
 
         assert.strictEqual(inSkills('damage ?$co|in'), 'zzzgift:coin known');
-        assert.strictEqual(inSkills('damage ?incom|bat'), 'condition:incombat known');
+        const { withCursor, known } = shippedObject('condition', '?');
+        assert.strictEqual(inSkills(`damage ${withCursor}`), known);
         const labels = itemsAt('a:\n  Skills:\n  - damage ?|', '?').map(({ label }) => label);
         assert.ok(labels.includes('$'), 'the rest of `?$` is offered after `?`');
     });
@@ -322,7 +380,8 @@ suite('Object types', () => {
 
         assertLeftOut('objectTypes.zzzgift.signs.@', /it is a sign of targeter/);
         assertLeftOut('objectTypes.zzzlater.signs.$', /it is a sign of zzzgift/);
-        assert.strictEqual(inSkills('damage @Se|lf'), 'targeter:Self known');
+        const { withCursor, known } = shippedObject('targeter', '@');
+        assert.strictEqual(inSkills(`damage ${withCursor}`), known);
         assert.strictEqual(inSkills('damage $co|in'), 'zzzgift:coin known');
     });
 
@@ -411,14 +470,18 @@ suite('Object types', () => {
             })
         );
 
-        assert.strictEqual(inSkills('damage{a=?heal|th}'), undefined);
+        const { written, withCursor } = shippedObject('condition');
+        assert.strictEqual(inSkills(`damage{a=${withCursor}}`), undefined);
         assert.deepStrictEqual(findings('A:\n  Skills:\n  - damage{a=1} ?zzznosuch\n', mobs), [
             'unknown-name: Unknown condition `zzznosuch`',
         ]);
         const after = (line: string) =>
             itemsAt(`a:\n  Skills:\n  - ${line} |`, ' ').map(({ label }) => label);
-        assert.deepStrictEqual(after('damage ?incombat'), ['?']);
-        assert.ok(!after('damage @Self').includes('@'));
+        assert.deepStrictEqual(after(`damage ${written}`), offeredSigns('condition'));
+        const targeters = offeredSigns('targeter');
+        const afterTargeter = after(`damage ${shippedObject('targeter').written}`);
+        assert.ok(afterTargeter.length > 0);
+        assert.ok(!afterTargeter.some((label) => targeters.includes(label)));
     });
 
     test('the lines of a list that are of no Object type are logged, and are no Mechanic lines', async function () {

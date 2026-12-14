@@ -8,7 +8,7 @@ import {
     parsePublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../src/core/datasets/publishedDatasets';
-import { setObjectTypes } from '../../src/core/datasets/objectTypes';
+import { type ObjectTypeId, setObjectTypes } from '../../src/core/datasets/objectTypes';
 import { getScribeEnumHandler } from '../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../src/core/datasets/ScribeMechanic';
 import { type Enum } from '../../src/core/datasets/types/Enum';
@@ -67,6 +67,13 @@ export function useShippedFileTypes(): void {
 export function useShippedObjectTypes(): void {
     setObjectTypes(shippedDatasets().objectTypes);
     ScribeMechanicHandler.replaceRegistries();
+}
+
+/** Each sign of an Object type that the extension ships: the data can add one. */
+export function shippedSigns(type: ObjectTypeId): string[] {
+    const signs = Object.keys(shippedDatasets().objectTypes[type].signs ?? {});
+    assert.ok(signs.length > 0, `the shipped Object type ${type} has signs`);
+    return signs;
 }
 
 /**
