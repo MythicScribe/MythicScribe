@@ -539,8 +539,10 @@ suite('The document store', () => {
         const reagent = nodeFileType('reagent');
         const c = 'untitled:c.yml';
         const caster = nodeFileType('metaskill');
-        const spends = (name: string) =>
-            `Caster:\n  Skills:\n  - spend{resource=${name};amount=1}\n`;
+        const spends = (...names: string[]) =>
+            ['Caster:', '  Skills:', ...names.map((name) => `  - spend{resource=${name};amount=1}`)]
+                .map((row) => `${row}\n`)
+                .join('');
 
         /** Puts the shipped file types in use, where reagents alone ignore capital letters, or none. */
         function useFileTypes(reagentsIgnoreCase: boolean): void {
@@ -654,7 +656,7 @@ suite('The document store', () => {
                 })
             );
             store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
-            store.replaceDocument(a, caster, spends('RAGE') + spends('rage'));
+            store.replaceDocument(a, caster, spends('RAGE', 'rage'));
 
             assert.deepStrictEqual(findings(a), []);
         });
@@ -673,7 +675,7 @@ suite('The document store', () => {
         test('two spellings that files define are one name: both Nodes have it, and neither spelling has a Finding', () => {
             store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
             store.replaceDocument(c, reagent, 'RAGE:\n  Display: x\n');
-            store.replaceDocument(a, caster, spends('RAGE') + spends('rage'));
+            store.replaceDocument(a, caster, spends('RAGE', 'rage'));
 
             assert.deepStrictEqual(
                 store.getNodes('reagent', 'rage').map(({ uri }) => uri),
@@ -721,12 +723,17 @@ suite('The document store', () => {
                 Template: { type: 'csv', of: 'reagent', template: true, description },
             });
             const fury = (templates: string) => `Fury:\n  Template: ${templates}\n`;
+            const missing = (name: string) =>
+                `missing-node: Unresolved reagent template at Fury -> ${name}`;
 
             test('in another case it has a `name-case` Finding, on the name alone', () => {
                 store.replaceDocument(b, reagent, 'rage:\n  Display: x\nmana:\n  Display: x\n');
                 store.replaceDocument(a, templated, fury('mana, RAGE, NoSuchReagent'));
 
-                assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+                assert.deepStrictEqual(findings(a), [
+                    written('RAGE', 'rage'),
+                    missing('NoSuchReagent'),
+                ]);
                 assert.deepStrictEqual(reported.get(a)?.[0].range, {
                     start: { line: 1, character: '  Template: mana, '.length },
                     end: { line: 1, character: '  Template: mana, RAGE'.length },
@@ -735,7 +742,7 @@ suite('The document store', () => {
 
             test('it follows the spelling of the file that defines it, and goes with that file', () => {
                 store.replaceDocument(a, templated, fury('RAGE'));
-                assert.deepStrictEqual(findings(a), []);
+                assert.deepStrictEqual(findings(a), [missing('RAGE')]);
 
                 store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
                 assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
@@ -748,15 +755,43 @@ suite('The document store', () => {
 
                 store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
                 store.forgetDocument(b);
-                assert.deepStrictEqual(findings(a), []);
+                assert.deepStrictEqual(findings(a), [missing('RAGE')]);
             });
 
-            test('of a mob, whose exact name counts, it has none', () => {
+            test('of a mob, whose exact name counts, it is a missing Node', () => {
                 store.replaceDocument(b, mobType, 'Zed:\n  Health: 1\n');
                 store.replaceDocument(a, mobType, 'Rider:\n  Template: zed\n');
 
-                assert.deepStrictEqual(findings(a), []);
+                assert.deepStrictEqual(findings(a), [
+                    'missing-node: Unresolved mob template at Rider -> zed',
+                ]);
             });
+        });
+
+        test('a template that no file defines is a missing Node, until a file defines it', () => {
+            const missing = ['missing-node: Unresolved mob template at Rider -> Nobody'];
+            store.replaceDocument(b, mobType, 'Zed:\n  Health: 1\n');
+            store.replaceDocument(a, mobType, 'Rider:\n  Template: Zed, Nobody\n');
+            assert.deepStrictEqual(findings(a), missing);
+
+            store.replaceDocument(c, mobType, 'Nobody:\n  Health: 1\n');
+            assert.deepStrictEqual(findings(a), []);
+
+            store.forgetDocument(c);
+            assert.deepStrictEqual(findings(a), missing);
+        });
+
+        // MythicMobs looks a template up among the items of the files alone.
+        test('a Built-in name is no template: a material is a missing Node there', () => {
+            const item = nodeFileType('item', {
+                Template: { type: 'csv', of: 'item', template: true, description: '' },
+            });
+            getScribeEnumHandler().addLambdaEnum(builtInNamesOf('item')!, ['DIAMOND']);
+            store.replaceDocument(a, item, 'Sword:\n  Template: DIAMOND\n');
+
+            assert.deepStrictEqual(findings(a), [
+                'missing-node: Unresolved item template at Sword -> DIAMOND',
+            ]);
         });
 
         for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
@@ -969,7 +1004,7 @@ suite('The document store', () => {
     test('reading all documents at once checks each Link against every file', () => {
         store.replaceAll([
             { uri: a, fileType: mobType, text: 'Rider:\n  Mount: Zed\n  Template: Base\n' },
-            { uri: b, fileType: mobType, text: 'Zed:\n  Health: 1\n' },
+            { uri: b, fileType: mobType, text: 'Zed:\n  Health: 1\nBase:\n  Health: 1\n' },
         ]);
         assert.deepStrictEqual(warnings(a), []);
         assert.deepStrictEqual(warnings(b), []);

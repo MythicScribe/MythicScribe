@@ -1,9 +1,10 @@
 /**
- * The one search of the Schema. It reads plain text, and answers two questions with
+ * The one search of the Schema. It reads plain text, and answers these questions with
  * the same walk from the top of the text down:
  * - what is here: the Schema element of a key, or of the list a line is an element of
  *   (hover, values, Links, the formatter);
- * - what can go here: the options of a new line (completion).
+ * - what can go here: the options of a new line (completion);
+ * - which keys does a section repeat, whatever the Schema (the Check `duplicate-key`).
  */
 import { isWholeFile } from '../datasets/schemaDatasets';
 import {
@@ -131,6 +132,8 @@ type Scope =
     | { kind: 'map'; element: SchemaElement };
 
 interface Frame {
+    /** The name of its key. None for the root, and for the dash of a list entry. */
+    name?: string;
     /** Where its text starts: the key, or the dash of a list entry. */
     column: number;
     entry: boolean;
@@ -194,6 +197,7 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
     if (scope?.kind === 'names') {
         const context = { ...parent.context, node: name };
         return {
+            name,
             column,
             entry: false,
             line,
@@ -204,6 +208,7 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
     }
     const element = scope?.kind === 'options' ? lookup(scope.schema(), name) : undefined;
     return {
+        name,
         column,
         entry: false,
         line,
@@ -315,6 +320,70 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions = 
         }
     });
     return keys;
+}
+
+/** A key that its section has already, on a line above. */
+export interface RepeatedKey {
+    name: string;
+    line: number;
+    /** Where the name starts and ends on its line. */
+    start: number;
+    end: number;
+    /** The name of the key that it is under. None for a top-level key. */
+    section?: string;
+}
+
+/**
+ * Each key of a text that its section has already: the second of a name and each after it, the
+ * top-level keys too, whatever the Schema. Each element of a list of sections is a section of its
+ * own. Left out are the rows that only look like keys, in a value over several rows such as the
+ * text of `|` or a Mechanic line, and those under a key that this module does not read, such as
+ * `minecraft:sharpness` or one with a space.
+ */
+export function findRepeatedKeys(text: string): RepeatedKey[] {
+    const lines = rowsOf(text);
+    const parents = parentRows(lines);
+    const namesIn = new Map<Frame, Set<string>>();
+    const repeated: RepeatedKey[] = [];
+    walk(lines, rootFrame({}, { wholeFile: true }, text), Infinity, (line, { key }, stack) => {
+        const holders = stack.slice(0, -1);
+        const section = holders[holders.length - 1];
+        if (
+            !key ||
+            (section.line !== line && section.line !== parents[line]) ||
+            holders.some((holder) => hasValue(lines, holder))
+        ) {
+            return;
+        }
+        const names = namesIn.get(section) ?? new Set();
+        namesIn.set(section, names);
+        if (names.has(key.name)) {
+            repeated.push({
+                ...key,
+                line,
+                section: holders.flatMap(({ name }) => name ?? []).at(-1),
+            });
+        }
+        names.add(key.name);
+    });
+    return repeated;
+}
+
+/** The row that each row is under: the nearest one above it that starts to its left, or -1. */
+function parentRows(lines: string[]): number[] {
+    const above: { row: number; indent: number }[] = [];
+    return lines.map((line, row) => {
+        const read = readLine(line);
+        if (!read) {
+            return -1;
+        }
+        while (above.length > 0 && above[above.length - 1].indent >= read.indent) {
+            above.pop();
+        }
+        const parent = above.length > 0 ? above[above.length - 1].row : -1;
+        above.push({ row, indent: read.indent });
+        return parent;
+    });
 }
 
 /**

@@ -582,9 +582,9 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     }
 
     /**
-     * Finds each Link to a Node that no file defines, unless it is a Built-in name, and each Link
-     * and template whose name is written in another case than where it is defined. A template that
-     * no file defines has no Finding.
+     * Finds each Link to a Node that no file defines, unless it is a Built-in name, each template
+     * that no file defines, and each Link and template whose name is written in another case than
+     * where it is defined.
      */
     private checkLinks(document: StoredDocument): void {
         document.linkFindings = document.nodes.flatMap((node) => [
@@ -593,13 +593,23 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         ]);
     }
 
-    /** The `name-case` Findings of the templates of a Node, which are of its own kind. */
+    /**
+     * The Findings of the templates of a Node, which are of its own kind. A Built-in name is no
+     * template: the plugin looks for it among the Nodes that the files define.
+     */
     private findingsOfTemplates(node: MythicNode): Finding[] {
-        return [...node.templates].flatMap(([name, ranges]) =>
-            ranges.flatMap(
-                (range) => nameCaseFinding(name, range, this.getNodes(node.type, name)) ?? []
-            )
-        );
+        return [...node.templates].flatMap(([name, ranges]) => {
+            const defined = this.getNodes(node.type, name);
+            return ranges.flatMap((range): Finding | [] =>
+                defined.length === 0
+                    ? {
+                          check: 'missing-node',
+                          range,
+                          message: `Unresolved ${node.type} template at ${node.name.text} -> ${name}`,
+                      }
+                    : (nameCaseFinding(name, range, defined) ?? [])
+            );
+        });
     }
 
     /** The one Finding of a Link of a Node, if it has one. */

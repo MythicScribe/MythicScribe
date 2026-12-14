@@ -757,6 +757,7 @@ suite('Completions', () => {
         const CHECKS = [
             check('disabled-plugin-name'),
             check('duplicate-entry'),
+            check('duplicate-key'),
             check('duplicate-template'),
             check('missing-node'),
             check('name-case'),

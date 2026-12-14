@@ -98,6 +98,21 @@ suite('Reading Nodes', () => {
         );
     });
 
+    test('a key that its section has already is a finding on the key, and names the section', () => {
+        const text =
+            'A:\n  Options:\n    X: 1\n    X: 2\n  Options:\n    Y: 1\nB:\n  Options:\n    X: 1\nA:\n  Health: 1\n';
+        const { findings } = readNodes(text, mobType, uri);
+
+        assert.deepStrictEqual(
+            findings.map(({ check, message, range }) => `${check} ${message} ${span(range)}`),
+            [
+                'duplicate-key Duplicate key X found in Options 3:4-3:5',
+                'duplicate-key Duplicate key Options found in A 4:2-4:9',
+                'duplicate-key Duplicate mob A found in this file 9:0-9:1',
+            ]
+        );
+    });
+
     suite('Stats, as the Bundled copy writes their Schema', () => {
         const stat = () =>
             nodeFileType('stat', shippedDatasets().object<SchemaDataset>('schemas/stat.json'));

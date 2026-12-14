@@ -10,6 +10,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which rows does a line comment cover, and where does the quick fix write it?                  | `textPlaces.ts`                                      |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                      |
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                           |
+| Which keys does a section of a file repeat, whatever the Schema?                              | `findRepeatedKeys` in `schemas/schemaElement.ts`     |
 | What can be written here?                                                                     | `completionsAt` in `completions.ts`                  |
 | What can be written under an Option?                                                          | `schemas/schemaCompletions.ts`                       |
 | What can be written here on a Mechanic line?                                                  | `mechanicLineCompletions.ts`                         |

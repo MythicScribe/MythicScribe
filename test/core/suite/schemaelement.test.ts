@@ -10,6 +10,7 @@ import {
     findElement,
     findKeys,
     findOptions,
+    findRepeatedKeys,
     SearchOptions,
 } from '../../../src/core/schemas/schemaElement';
 import { setSettings } from '../../../src/core/settings';
@@ -432,5 +433,97 @@ suite('The Schema element of a place', () => {
                 ['ARMOR', 4, 'The armor'],
             ]);
         });
+    });
+});
+
+suite('The keys that a section repeats', () => {
+    /** Each repeated key, as `<section>.<name> <line>:<start>`. */
+    function repeated(rows: string[]): string[] {
+        return findRepeatedKeys(rows.join('\n')).map(
+            ({ name, section, line, start }) => `${section ?? ''}.${name} ${line}:${start}`
+        );
+    }
+
+    test('a key in a section that has it already, at any depth, the top-level ones too', () => {
+        assert.deepStrictEqual(
+            repeated([
+                'A:',
+                '  Options:',
+                '    X: 1',
+                '    Y: 1',
+                '    X: 2',
+                '  Options:',
+                '    X: 1',
+                'A:',
+                '  Options:',
+            ]),
+            ['Options.X 4:4', 'A.Options 5:2', '.A 7:0']
+        );
+    });
+
+    test('each key after the first, also in quotes', () => {
+        assert.deepStrictEqual(repeated(['A:', '  X: 1', '  "X": 2', "  'X': 3"]), [
+            'A.X 2:2',
+            'A.X 3:2',
+        ]);
+    });
+
+    test('the same key in other sections, in another case or in a comment is none', () => {
+        assert.deepStrictEqual(
+            repeated(['A:', '  X: 1', '  x: 1', '  # X: 1', '  B:', '    X: 1', 'B:', '  X: 1']),
+            []
+        );
+    });
+
+    test('each element of a list of sections has its own keys', () => {
+        assert.deepStrictEqual(
+            repeated([
+                'A:',
+                '  Drops:',
+                '  - Item: a',
+                '    Amount: 1',
+                '  - Item: b',
+                '    Amount: 1',
+                '    Item: c',
+            ]),
+            ['Drops.Item 6:4']
+        );
+    });
+
+    test('below a key with a `:` or a space in it, the keys are not those of the section above', () => {
+        assert.deepStrictEqual(
+            repeated([
+                'minecraft:a:',
+                '  X: 1',
+                'minecraft:b:',
+                '  X: 1',
+                'A:',
+                '  Some name:',
+                '    X: 1',
+                '  Another name:',
+                '    X: 1',
+                '    Options:',
+                '      Y: 1',
+                '      Y: 1',
+            ]),
+            ['Options.Y 11:6']
+        );
+    });
+
+    test('what looks like a key in a value over several rows is none', () => {
+        assert.deepStrictEqual(
+            repeated([
+                'A:',
+                '  Lore: |',
+                '    Note: a',
+                '    Note: b',
+                '  Skills:',
+                '  - tellraw{m="[',
+                '      "text": "a"',
+                '      "text": "b"',
+                '      ]"}',
+            ]),
+            []
+        );
     });
 });
