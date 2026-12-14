@@ -263,6 +263,11 @@ export interface FileType {
      */
     nodes?: boolean;
     /**
+     * The Plugin finds a Node of this type by its name whatever its capital letters.
+     * Without it, the exact name counts. It has a meaning only with `nodes`.
+     */
+    namesIgnoreCase?: boolean;
+    /**
      * The Enum of its Built-in names: the names that a Plugin or Minecraft already
      * knows, so that no file of this type has to define them, such as `material` for
      * items.
