@@ -8,7 +8,6 @@ import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import { optionsAskedOf } from '@core/datasets/composedEnums';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '@core/datasets/ScribeMechanic';
-import { isSoundValue } from '@core/datasets/types/Enum';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
 import { type LineObjectKind, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
@@ -395,7 +394,7 @@ function readSounds({ node, body, bodyStart, range, reading }: NodeReader): void
         const value = sound
             ? getScribeEnumHandler().getEnum('sound')?.getDataset().get(sound.toLowerCase())
             : undefined;
-        const firstSound = isSoundValue(value) ? value.sounds[0] : undefined;
+        const firstSound = value?.sounds?.[0];
         if (!firstSound) {
             continue;
         }

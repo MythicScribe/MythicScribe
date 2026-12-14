@@ -4,10 +4,10 @@
  * which attribute, and whether it is on a name or a value. It reads unfinished lines too.
  */
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import { attributeSpecialValues } from '@core/datasets/enumSources';
 import {
     MythicAttribute,
     MythicMechanic,
+    registryOf,
     ScribeMechanicHandler,
 } from '@core/datasets/ScribeMechanic';
 import { lineObjectTypes, type LineObjectType } from '@core/datasets/types/Schema';
@@ -17,6 +17,10 @@ import { isCommentRow, rowEnd, rowStart, startsComment, type Word } from '@core/
 
 /** The Object types of what a mechanic line names. */
 export type LineObjectKind = keyof typeof ScribeMechanicHandler.registry;
+
+function isLineObjectKind(objectType: string): objectType is LineObjectKind {
+    return registryOf(objectType) !== undefined;
+}
 
 /** What the lines under a key are, or undefined if they are not mechanic lines. */
 export type LinesOfKey = (key: string) => LineObjectType | undefined;
@@ -559,18 +563,14 @@ class Reader {
         if (!attribute) {
             return 'mechanic';
         }
-        switch (attribute.specialValue) {
-            case attributeSpecialValues.conditions:
-                return 'condition';
-            case attributeSpecialValues.auracomponents:
-                return 'auracomponent';
-            default:
-                // An inline skill is an anonymous metaskill: it goes where any metaskill does,
-                // not where only some do, such as a spell.
-                return attribute.enumName && drawsFromEveryNodeOf(attribute.enumName, 'metaskill')
-                    ? 'mechanic'
-                    : undefined;
+        if (attribute.lines) {
+            return isLineObjectKind(attribute.lines) ? attribute.lines : undefined;
         }
+        // An inline skill is an anonymous metaskill: it goes where any metaskill does, not where
+        // only some do, such as a spell.
+        return attribute.enumName && drawsFromEveryNodeOf(attribute.enumName, 'metaskill')
+            ? 'mechanic'
+            : undefined;
     }
 
     /** Ends the word at the end of the reading, which no space or line break ends. */

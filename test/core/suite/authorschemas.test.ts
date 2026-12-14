@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import bundleSchema from '../../../custom-datasets-bundle.schema.json';
 import packageJson from '../../../package.json';
-import { startedCustomDataset } from '../../../src/core/datasets/publishedDatasets';
+import { startedCustomDataset } from '../../../src/core/datasets/customDatasetsOfShape3';
 import { BUNDLE_ENDING, CUSTOM_DATASET_ENDING } from '../../../src/core/packageData';
 import {
     bundleErrors,
@@ -59,12 +59,7 @@ suite('The schema of a Custom dataset', () => {
     });
 
     // The loader leaves out every list of meta/ in a Custom dataset but the File types.
-    for (const path of [
-        'meta/plugins.json',
-        'meta/minecraftversions.json',
-        'meta/keyaliases.json',
-        'meta/triggertypes.json',
-    ]) {
+    for (const path of ['meta/plugins.json', 'meta/minecraftversions.json']) {
         test(`fails one with ${path}, which the loader leaves out`, () => {
             const errors = customDatasetErrors(customDataset({ [path]: ['MyPlugin'] }));
             assert.deepStrictEqual(errors, [

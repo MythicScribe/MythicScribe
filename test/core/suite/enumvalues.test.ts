@@ -1,0 +1,191 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+import { URI } from 'vscode-uri';
+
+import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
+import {
+    type Datasets,
+    PUBLISHED_DATASETS_FILE,
+} from '../../../src/core/datasets/publishedDatasets';
+import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
+import { setSettings } from '../../../src/core/settings';
+import { defaultSettings } from '../defaultSettings';
+import { nodeDatasetHost } from '../nodeDatasetHost';
+import { publishedText } from '../testDatasets';
+
+// Published datasets of this test alone, read by the loader as the Bundled copy is.
+suite('The values of a built-in Enum', () => {
+    let folder: string;
+
+    setup(() => {
+        folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
+    });
+
+    teardown(async function () {
+        this.timeout(60000);
+        setSettings(defaultSettings());
+        await readAndUseDatasets(nodeDatasetHost(folder));
+        fs.rmSync(folder, { recursive: true });
+    });
+
+    /** Puts these Datasets in use, with this Minecraft version in the settings. */
+    async function load(datasets: Datasets, minecraftVersion?: string) {
+        fs.writeFileSync(path.join(folder, PUBLISHED_DATASETS_FILE), publishedText(datasets));
+        setSettings(defaultSettings({ minecraftVersion: () => minecraftVersion }));
+        const bundledFolder = URI.file(folder).toString();
+        assert.ok(await readAndUseDatasets({ ...nodeDatasetHost(folder), bundledFolder }));
+    }
+
+    /** Each value of the Enum in use of this name, with its description. */
+    function valuesOf(name: string): Record<string, string | undefined> {
+        const values = getScribeEnumHandler().getEnum(name)?.getDataset() ?? new Map();
+        return Object.fromEntries([...values].map(([key, about]) => [key, about.description]));
+    }
+
+    const minecraftVersions = ['3', '2', '1'];
+
+    test('a value with `versions` is there in those Minecraft versions alone, with a gap between them too', async () => {
+        const datasets: Datasets = {
+            minecraftVersions,
+            enums: {
+                zzzenum: {
+                    values: {
+                        ALWAYS: { description: 'in each' },
+                        GAP: { description: 'in two', versions: ['3', '1'] },
+                    },
+                },
+            },
+        };
+
+        await load(datasets, '3');
+        assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: 'in each', GAP: 'in two' });
+        await load(datasets, '2');
+        assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: 'in each' });
+        await load(datasets, '1');
+        assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: 'in each', GAP: 'in two' });
+    });
+
+    test('a value with variants is the variant of the Minecraft version, and is not there when none is of it', async () => {
+        const datasets: Datasets = {
+            minecraftVersions,
+            enums: {
+                zzzenum: {
+                    values: {
+                        BUTTON: [
+                            { description: 'the new one', versions: ['3'] },
+                            { description: 'the old one', versions: ['1'] },
+                        ],
+                    },
+                },
+            },
+        };
+
+        await load(datasets, '3');
+        assert.deepStrictEqual(valuesOf('zzzenum'), { BUTTON: 'the new one' });
+        await load(datasets, '1');
+        assert.deepStrictEqual(valuesOf('zzzenum'), { BUTTON: 'the old one' });
+        await load(datasets, '2');
+        assert.deepStrictEqual(valuesOf('zzzenum'), {});
+    });
+
+    test('in a Minecraft version that the data lacks, and with none, an Enum has the values of every version alone', async () => {
+        const datasets: Datasets = {
+            minecraftVersions,
+            enums: {
+                zzzenum: {
+                    values: {
+                        ALWAYS: { description: '' },
+                        SOME: { description: '', versions: ['3'] },
+                        VARIED: [
+                            { description: 'a', versions: ['3', '2'] },
+                            { description: 'b', versions: ['1'] },
+                        ],
+                    },
+                },
+            },
+        };
+
+        await load(datasets, '99');
+        assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: '' });
+        await load(datasets);
+        assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: '' });
+    });
+
+    test('an Enum with `parts` and `values` has both, and one of its values wins over that of a part', async () => {
+        await load(
+            {
+                minecraftVersions,
+                enums: {
+                    zzzboth: {
+                        parts: [
+                            { source: 'enum', enum: 'zzzother' },
+                            { source: 'values', values: ['WRITTEN'] },
+                        ],
+                        values: {
+                            SHARED: { description: 'its own' },
+                            OWN: { description: 'listed' },
+                            OLD: { description: '', versions: ['1'] },
+                        },
+                    },
+                    zzzother: {
+                        values: {
+                            SHARED: { description: "the part's" },
+                            OTHER: { description: 'of the part' },
+                        },
+                    },
+                },
+            },
+            '3'
+        );
+
+        assert.deepStrictEqual(valuesOf('zzzboth'), {
+            SHARED: 'its own',
+            OTHER: 'of the part',
+            WRITTEN: '',
+            OWN: 'listed',
+        });
+    });
+
+    test('the attributes of the values of an Enum with `parts` are those of a Mechanic with an attribute of it', async () => {
+        const attribute = { description: '', default_value: null };
+        await load(
+            {
+                minecraftVersions,
+                enums: {
+                    zzzboth: {
+                        parts: [{ source: 'values', values: ['WRITTEN'] }],
+                        values: { SPHERE: { attributes: [{ ...attribute, name: ['radius'] }] } },
+                    },
+                },
+                objects: {
+                    mechanic: {
+                        MythicMobs: [
+                            {
+                                class: 'Zzz',
+                                name: ['zzz'],
+                                description: '',
+                                link: '',
+                                attributes: [
+                                    {
+                                        ...attribute,
+                                        name: ['shape'],
+                                        type: 'enum',
+                                        enum: 'zzzboth',
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+            '3'
+        );
+
+        const mechanic = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzz');
+        assert.ok(mechanic?.getAttributeByName('radius'));
+    });
+});

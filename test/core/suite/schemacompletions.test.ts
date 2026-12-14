@@ -128,7 +128,7 @@ const mobSchema = schemaOf({
             Amount: { type: 'integer', description: '' },
         },
     },
-    Skills: { type: 'list', of: 'mechanic', description: '' },
+    Skills: { type: 'list', lines: 'mechanic', description: '' },
 });
 
 const COLORS = [plain('BLUE'), plain('RED')];
@@ -237,7 +237,7 @@ suite('Schema completions', () => {
         test('an option, not its Aliases', () => {
             const schema = schemaOf({
                 Armor: { type: 'section', description: '', aliases: ['Armour'], keys: {} },
-                Skills: { type: 'list', description: '', of: 'mechanic', aliases: ['Skill'] },
+                Skills: { type: 'list', description: '', lines: 'mechanic', aliases: ['Skill'] },
             });
             assert.deepStrictEqual(
                 offered('a:\n  |', schema).map(({ label }) => label),

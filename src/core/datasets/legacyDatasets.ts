@@ -2,8 +2,20 @@
 
 import { readEnumText } from './attributeValues';
 import { Attribute, TypeWord } from './types/Attribute';
-import { Enum, EnumDatasetValue } from './types/Enum';
+import { EnumDatasetValue, EnumValues } from './types/Enum';
 import { Mechanic } from './types/Mechanic';
+
+/**
+ * The name of the Enum that a file of the old format holds, from its path or its link: that of the
+ * file, in lower case, without `.json`.
+ */
+export function datasetName(path: string): string {
+    return path
+        .split('/')
+        .pop()!
+        .replace(/\.json$/, '')
+        .toLowerCase();
+}
 
 interface LegacyAttribute {
     name: string[];
@@ -48,7 +60,7 @@ export function readLegacyMechanics(mechanics: LegacyMechanic[]): Mechanic[] {
     }));
 }
 
-export function readLegacyEnum(values: LegacyEnum): Enum {
+export function readLegacyEnum(values: LegacyEnum): EnumValues {
     return Object.fromEntries(
         Object.entries(values).map(([key, value]) => {
             if (!value?.attributes) {
@@ -72,8 +84,11 @@ function readType(
     codeType: string | null | undefined,
     enumText: string | undefined,
     list: boolean | undefined
-): Pick<Attribute, 'type' | 'enum' | 'of' | 'values'> {
+): Pick<Attribute, 'type' | 'enum' | 'of' | 'lines' | 'values'> {
     const said = readEnumText(enumText ?? '');
+    if (said.lines) {
+        return said;
+    }
     if (list) {
         return said.enum
             ? { type: 'list', of: said.enum }

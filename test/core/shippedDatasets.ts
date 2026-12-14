@@ -2,14 +2,9 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { addComposedEnums, type ComposedEnumFile } from '../../src/core/datasets/composedEnums';
 import {
-    addComposedEnums,
-    type ComposedEnumFile,
-    readComposedEnums,
-} from '../../src/core/datasets/composedEnums';
-import {
-    BuiltInDatasets,
-    META_DATASETS,
+    type BuiltInDatasets,
     parsePublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../src/core/datasets/publishedDatasets';
@@ -44,12 +39,12 @@ export function readShippedFile() {
 
 /** The Datasets that the extension ships. */
 export function shippedDatasets(): BuiltInDatasets {
-    return new BuiltInDatasets(readShippedFile().datasets);
+    return readShippedFile().datasets;
 }
 
 /** The file types that the extension ships. */
 export function shippedFileTypes(): Record<string, FileType> {
-    return shippedDatasets().object(META_DATASETS.fileTypes);
+    return shippedDatasets().fileTypes;
 }
 
 /**
@@ -71,7 +66,14 @@ export function shippedBuiltInNames(kind: NodeKind): string {
     return names;
 }
 
-let shippedComposedEnums: ComposedEnumFile[] | undefined;
+/** The Composed Enums that the extension ships, or those of these names. */
+export function shippedComposedEnums(...names: string[]): ComposedEnumFile[] {
+    return Object.entries(shippedDatasets().enums)
+        .filter(([name, { parts }]) => parts && (names.length === 0 || names.includes(name)))
+        .map(([name, { parts }]) => ({ name, recipe: { parts } }));
+}
+
+let composedEnums: ComposedEnumFile[] | undefined;
 
 /**
  * Call it in a suite: before each test, adds the Composed Enums that the extension ships to the
@@ -80,11 +82,11 @@ let shippedComposedEnums: ComposedEnumFile[] | undefined;
  */
 export function useShippedComposedEnums(): void {
     setup(() => {
-        shippedComposedEnums ??= readComposedEnums(shippedDatasets());
+        composedEnums ??= shippedComposedEnums();
         const handler = getScribeEnumHandler();
         addComposedEnums(
             handler,
-            shippedComposedEnums.filter(({ name }) => !handler.getEnum(name))
+            composedEnums.filter(({ name }) => !handler.getEnum(name))
         );
     });
     suiteTeardown(() => getScribeEnumHandler().emptyDatasets());

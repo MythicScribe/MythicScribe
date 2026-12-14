@@ -14,12 +14,12 @@ import {
     shippedFileTypes,
     shippedNodeFileTypeOfOtherPlugin,
 } from '../shippedDatasets';
+import { customDatasetFile } from '../testDatasets';
 import { completionsAt } from '../../../src/core/completions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { type ComposedEnum } from '../../../src/core/datasets/types/Enum';
 import { type SchemaDataset } from '../../../src/core/datasets/types/Schema';
-import { VERSIONLESS_ENUMS_FOLDER } from '../../../src/core/datasets/publishedDatasets';
+import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import {
     getFileType,
@@ -43,8 +43,11 @@ function fileIn(folder: string, name = 'custom.yml'): string {
 /** A file of mobs. */
 const mobFile = () => fileIn(shippedFileTypes().mob.folder!);
 
-/** The path of the Schema of the shipped mobs. */
-const mobSchemaPath = () => `schemas/${shippedFileTypes().mob.schema}.json`;
+/** The shipped Schema of mobs. */
+const mobSchema = () => shippedDatasets().schemas[shippedFileTypes().mob.schema!];
+
+/** These options, for the Schema of mobs. */
+const ofMobs = (options: SchemaDataset) => ({ [shippedFileTypes().mob.schema!]: options });
 
 /** The labels of the completions at the `|` of the text of a file. */
 function labelsAt(uri: string, textWithCursor: string, trigger?: string): string[] {
@@ -91,9 +94,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
     teardown(() => setLogger(quiet));
 
     /** Loads the shipped Datasets with a Custom dataset of these Datasets, as the extension does. */
-    async function load(datasets: Record<string, unknown>, name = 'custom.json') {
+    async function load(datasets: Datasets, name = 'custom.json') {
         const file = path.join(folder, name);
-        fs.writeFileSync(file, JSON.stringify({ shape: 3, datasets }));
+        fs.writeFileSync(file, JSON.stringify(customDatasetFile(datasets)));
         customDatasets = [{ source: 'File', pathOrUrl: URI.file(file).toString() }];
         assert.ok(await readAndUseDatasets(nodeDatasetHost(folder)));
     }
@@ -101,9 +104,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
     suite('Schemas merge by Option', () => {
         test('one option in a Custom Schema of mobs is offered in a mob, next to the built-in options', async function () {
             this.timeout(60000);
-            const [builtIn] = Object.keys(shippedDatasets().object<SchemaDataset>(mobSchemaPath()));
+            const [builtIn] = Object.keys(mobSchema());
             await load({
-                [mobSchemaPath()]: { ZzzOption: { type: 'string', description } },
+                schemas: ofMobs({ ZzzOption: { type: 'string', description } }),
             });
 
             const offered = labelsAt(mobFile(), 'a:\n  |');
@@ -114,7 +117,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
         /** The built-in options of mobs that have Aliases, with them. */
         function optionsWithAliases(): [string, string[]][] {
-            return Object.entries(shippedDatasets().object<SchemaDataset>(mobSchemaPath())).flatMap(
+            return Object.entries(mobSchema()).flatMap(
                 ([key, { aliases }]): [string, string[]][] =>
                     aliases?.length ? [[key, aliases]] : []
             );
@@ -124,7 +127,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             this.timeout(60000);
             const [, [replaced, aliases]] = optionsWithAliases();
             await load({
-                [mobSchemaPath()]: { [replaced]: { type: 'string', description: 'zzz custom' } },
+                schemas: ofMobs({ [replaced]: { type: 'string', description: 'zzz custom' } }),
             });
 
             const mob = getSchema(shippedFileTypes().mob.schema!);
@@ -141,7 +144,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             this.timeout(60000);
             const [[option, [alias, ...otherAliases]]] = optionsWithAliases();
             await load({
-                [mobSchemaPath()]: { [alias]: { type: 'string', description: 'zzz its own' } },
+                schemas: ofMobs({ [alias]: { type: 'string', description: 'zzz its own' } }),
             });
 
             const mob = getSchema(shippedFileTypes().mob.schema!);
@@ -160,9 +163,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         test('a Custom Option with template: true holds the names of templates', async function () {
             this.timeout(60000);
             await load({
-                [mobSchemaPath()]: {
+                schemas: ofMobs({
                     ZzzParents: { type: 'csv', of: 'mob', template: true, description },
-                },
+                }),
             });
 
             const mob = getFileType(mobFile())!;
@@ -178,7 +181,6 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         test('a Custom Schema option with triggers offers the Triggers that implement its type, a Custom one among them', async function () {
             this.timeout(60000);
             const trigger = (name: string, types: string[]) => ({
-                plugin: 'MythicMobs',
                 class: name,
                 name: [name],
                 description,
@@ -187,13 +189,22 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 implements: types,
             });
             await load({
-                [mobSchemaPath()]: {
-                    ZzzSkills: { type: 'list', of: 'mechanic', triggers: ['ZzzType'], description },
+                schemas: ofMobs({
+                    ZzzSkills: {
+                        type: 'list',
+                        lines: 'mechanic',
+                        triggers: ['ZzzType'],
+                        description,
+                    },
+                }),
+                objects: {
+                    trigger: {
+                        ZzzPlugin: [
+                            trigger('onZzz', ['ZzzType']),
+                            trigger('onZzzOther', ['ZzzOtherType']),
+                        ],
+                    },
                 },
-                'triggers/ZzzPlugin.json': [
-                    trigger('onZzz', ['ZzzType']),
-                    trigger('onZzzOther', ['ZzzOtherType']),
-                ],
             });
 
             assert.deepStrictEqual(labelsAt(mobFile(), 'a:\n  ZzzSkills:\n  - message ~|', '~'), [
@@ -209,17 +220,14 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             return [...(getScribeEnumHandler().getEnum(name)?.getDataset().keys() ?? [])];
         }
 
-        test('a Custom composed/item.json adds its parts after those of the built-in item', async function () {
+        test('a Custom Composed Enum `item` adds its parts after those of the built-in one', async function () {
             this.timeout(60000);
-            const recipe = shippedDatasets().object<ComposedEnum>('composed/item.json');
-            const enumPart = recipe.parts.find((part) => part.source === 'enum');
+            const { parts } = shippedDatasets().enums.item;
+            const enumPart = parts?.find((part) => part.source === 'enum');
             assert.ok(enumPart?.source === 'enum', 'the built-in item has a part of an Enum');
             const [builtInValue] = valuesOf(enumPart.enum);
             await load({
-                'composed/item.json': {
-                    description,
-                    parts: [{ source: 'values', values: ['ZZZADDED'] }],
-                },
+                enums: { item: { parts: [{ source: 'values', values: ['ZZZADDED'] }] } },
             });
 
             const values = valuesOf('item');
@@ -228,14 +236,13 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('one at a new path adds an Enum that an Option of a Custom Schema can name', async function () {
+        test('one of a new name adds an Enum that an Option of a Custom Schema can name', async function () {
             this.timeout(60000);
             await load({
-                'composed/zzzcomposed.json': {
-                    description,
-                    parts: [{ source: 'values', values: ['ZZZONE', 'ZZZTWO'] }],
+                enums: {
+                    zzzcomposed: { parts: [{ source: 'values', values: ['ZZZONE', 'ZZZTWO'] }] },
                 },
-                [mobSchemaPath()]: { ZzzPick: { type: 'enum', enum: 'zzzcomposed', description } },
+                schemas: ofMobs({ ZzzPick: { type: 'enum', enum: 'zzzcomposed', description } }),
             });
 
             assert.deepStrictEqual(valuesOf('zzzcomposed'), ['ZZZONE', 'ZZZTWO']);
@@ -246,14 +253,10 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
         test('one at the name of an Enum that is not composed is left out and logged', async function () {
             this.timeout(60000);
-            const [enumPath] = shippedDatasets().pathsIn(VERSIONLESS_ENUMS_FOLDER);
-            const name = path.basename(enumPath, '.json');
+            const [name] = Object.entries(shippedDatasets().enums).find(([, { parts }]) => !parts)!;
             const before = valuesOf(name);
             await load({
-                [`composed/${name}.json`]: {
-                    description,
-                    parts: [{ source: 'values', values: ['ZZZNOT'] }],
-                },
+                enums: { [name]: { parts: [{ source: 'values', values: ['ZZZNOT'] }] } },
             });
 
             assert.deepStrictEqual(valuesOf(name), before);
@@ -275,16 +278,17 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         };
         /** A File type of widgets, whose Nodes name each other, with its Schema and Enums. */
         const widgets = {
-            'meta/filetypes.json': { zzzwidget: widget },
-            'schemas/zzzwidget.json': {
-                Parent: { type: 'enum', enum: 'zzzwidget', description: 'the parent' },
+            fileTypes: { zzzwidget: widget },
+            schemas: {
+                zzzwidget: {
+                    Parent: { type: 'enum', enum: 'zzzwidget', description: 'the parent' },
+                },
             },
-            'composed/zzzwidget.json': {
-                description,
-                parts: [{ source: 'nodes', fileType: 'zzzwidget' }],
+            enums: {
+                zzzwidget: { parts: [{ source: 'nodes', fileType: 'zzzwidget' }] },
+                zzzwidgetnames: { values: { BUILTIN: { description } } },
             },
-            'mythic/zzzwidgetnames.json': { BUILTIN: { description } },
-        };
+        } satisfies Datasets;
 
         teardown(() =>
             setSettings(defaultSettings({ customDatasets: () => Promise.resolve(customDatasets) }))
@@ -360,7 +364,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 );
                 await load({
                     ...widgets,
-                    'meta/filetypes.json': {
+                    fileTypes: {
                         zzzwidget: { ...widget, ...(namesIgnoreCase && { namesIgnoreCase }) },
                     },
                 });
@@ -384,7 +388,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             this.timeout(60000);
             const { nodes, ...withoutNodes } = shippedFileTypes().mob;
             assert.strictEqual(nodes, true);
-            await load({ 'meta/filetypes.json': { mob: withoutNodes } });
+            await load({ fileTypes: { mob: withoutNodes } });
 
             assert.strictEqual(getFileType(mobFile())?.key, 'mob');
             assert.strictEqual(getNodeFileType(mobFile()), undefined);
@@ -395,7 +399,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
     suite('File types follow MythicScribe.enabledPlugins', () => {
         /** A File type of widgets, with nodes, of a Plugin of its own. */
         const widgets = {
-            'meta/filetypes.json': {
+            fileTypes: {
                 zzzwidget: {
                     title: 'ZzzWidget',
                     plugin: 'ZzzPlugin',
@@ -410,7 +414,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         );
 
         /** Loads these Datasets with the Plugins `off` turned off, and every other one on. */
-        async function loadWithPluginsOff(datasets: Record<string, unknown>, ...off: string[]) {
+        async function loadWithPluginsOff(datasets: Datasets, ...off: string[]) {
             setSettings(
                 defaultSettings({
                     customDatasets: () => Promise.resolve(customDatasets),
@@ -481,28 +485,5 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.strictEqual(getFileType(file), undefined);
             assert.deepStrictEqual(errors, []);
         });
-    });
-
-    test('a Custom meta/keyaliases.json or meta/triggertypes.json is logged as not read, and the rest of the file loads', async function () {
-        this.timeout(60000);
-        const notRead = ['meta/keyaliases.json', 'meta/triggertypes.json'];
-        await load({
-            ...Object.fromEntries(notRead.map((path) => [path, {}])),
-            [mobSchemaPath()]: { ZzzWithMeta: { type: 'string', description } },
-        });
-
-        assert.ok(labelsAt(mobFile(), 'a:\n  |').includes('ZzzWithMeta'));
-        for (const path of notRead) {
-            assert.ok(
-                warnings.some(
-                    (warning) =>
-                        warning.includes(path) &&
-                        warning.includes('custom.json') &&
-                        warning.includes('nothing reads it')
-                ),
-                `${path} in ${warnings.join('\n')}`
-            );
-        }
-        assert.deepStrictEqual(errors, []);
     });
 });

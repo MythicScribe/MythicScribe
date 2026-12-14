@@ -11,16 +11,8 @@ import { generateNumbersInRange } from '../utils/schemautils';
 import { drawsFromNodes } from './composedEnums';
 import { MythicAttribute } from './ScribeMechanic';
 import { getScribeEnumHandler } from './ScribeEnum';
-import {
-    type BuiltInDatasets,
-    META_DATASETS,
-    META_KEYWORDS_DATASET,
-    PLACEHOLDERS_FOLDER,
-    placeholdersPlugin,
-} from './publishedDatasets';
+import { type BuiltInDatasets } from './publishedDatasets';
 import { MetaKeyword, PlaceholderDataset } from './types/Placeholder';
-
-/** The folder of the Placeholder Datasets and of the Meta keyword Dataset. */
 
 /**
  * `text` without its attributes: each `{...}` group, from a `{` to the next `}`, so the text
@@ -614,7 +606,7 @@ function linkReturnTypesToMetaKeywords() {
 }
 
 /**
- * The Placeholder Datasets of the Plugins as one, the Plugins in the order of `meta/plugins.json`
+ * The Placeholder Datasets of the Plugins as one, the Plugins in the order of the list of Plugins
  * and those it lacks last, as the old data merges them: a later Plugin's placeholder of the same
  * name replaces the earlier one's, in its place.
  */
@@ -634,27 +626,8 @@ export function mergePlaceholderDatasets(
 /** The Placeholder Datasets of Custom datasets and their Meta keywords, read. */
 export interface CustomPlaceholderFiles {
     metaKeywords: MetaKeyword[];
-    /** Each under its Plugin, the name of its file as written. */
+    /** Each with its Plugin, as `MythicScribe.enabledPlugins` names it. */
     datasets: { plugin: string; dataset: PlaceholderDataset }[];
-}
-
-/** The Placeholder Datasets and the Meta keyword Dataset, read. */
-export interface PlaceholderFiles extends CustomPlaceholderFiles {
-    plugins: string[];
-}
-
-export function readPlaceholders(datasets: BuiltInDatasets): PlaceholderFiles {
-    return {
-        metaKeywords: datasets.list<MetaKeyword>(META_KEYWORDS_DATASET),
-        plugins: datasets.list<string>(META_DATASETS.plugins),
-        datasets: datasets
-            .pathsIn(PLACEHOLDERS_FOLDER)
-            .filter((path) => path !== META_KEYWORDS_DATASET)
-            .map((path) => ({
-                plugin: placeholdersPlugin(path),
-                dataset: datasets.object<PlaceholderDataset>(path),
-            })),
-    };
 }
 
 /**
@@ -666,9 +639,16 @@ export function readPlaceholders(datasets: BuiltInDatasets): PlaceholderFiles {
  * built-in ones, and the Custom Meta keywords over the built-in ones of their keyword, a later one
  * winning.
  */
-export function setPlaceholders(builtIn: PlaceholderFiles, custom: CustomPlaceholderFiles): void {
+export function setPlaceholders(
+    builtIn: Pick<BuiltInDatasets, 'placeholders' | 'metaKeywords' | 'plugins'>,
+    custom: CustomPlaceholderFiles
+): void {
     const enabled = ({ plugin }: { plugin: string }) => getSettings().isPluginEnabled(plugin);
-    const merged = mergePlaceholderDatasets(builtIn.datasets.filter(enabled), builtIn.plugins);
+    const builtInDatasets = Object.entries(builtIn.placeholders).map(([plugin, dataset]) => ({
+        plugin,
+        dataset,
+    }));
+    const merged = mergePlaceholderDatasets(builtInDatasets.filter(enabled), builtIn.plugins);
     const customMerged: PlaceholderDataset = Object.assign(
         {},
         ...custom.datasets.filter(enabled).map(({ dataset }) => dataset)

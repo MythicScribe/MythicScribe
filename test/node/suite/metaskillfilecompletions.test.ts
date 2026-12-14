@@ -46,9 +46,7 @@ suite('Metaskill File Completions', () => {
             );
 
             assert.ok(completions);
-            const expectedCompletions = Object.keys(
-                shippedDatasets().object('schemas/metaskill.json')
-            );
+            const expectedCompletions = Object.keys(shippedDatasets().schemas.metaskill);
             const actualCompletions = completions.items.map((item) => item.label);
             assert.deepStrictEqual(actualCompletions.sort(), expectedCompletions.sort());
         });

@@ -19,6 +19,7 @@ import {
     shippedNodeFileTypeOfOtherPlugin,
     useShippedFileTypes,
 } from '../shippedDatasets';
+import { customDatasetFile } from '../testDatasets';
 
 const mobs = 'file:///w/MythicMobs/Mobs';
 
@@ -1616,6 +1617,19 @@ suite('The sync of the store with the workspace', () => {
             }
         });
 
+        /** A Custom dataset that adds the File type `zzzwidget`, with nodes. */
+        function widgetDataset(): CustomDataset {
+            const file = path.join(storage, 'widgets.json');
+            const zzzwidget = {
+                title: 'ZzzWidget',
+                plugin: 'MythicMobs',
+                folder: 'ZzzWidgets',
+                nodes: true,
+            };
+            fs.writeFileSync(file, JSON.stringify(customDatasetFile({ fileTypes: { zzzwidget } })));
+            return { source: 'File', pathOrUrl: URI.file(file).toString() };
+        }
+
         /** Loads the shipped Datasets, with these Custom datasets, and waits for the sync. */
         async function load(...entries: CustomDataset[]): Promise<void> {
             customDatasets = entries;
@@ -1635,19 +1649,8 @@ suite('The sync of the store with the workspace', () => {
             workspace.save(mobFile('m.yml'), mob('AMob'));
             await sync.scan();
             assert.deepStrictEqual(store.nodesOf('zzzwidget'), []);
-            const file = path.join(storage, 'widgets.json');
-            const zzzwidget = { title: 'ZzzWidget', plugin: 'MythicMobs', folder: 'ZzzWidgets' };
-            fs.writeFileSync(
-                file,
-                JSON.stringify({
-                    shape: 3,
-                    datasets: {
-                        'meta/filetypes.json': { zzzwidget: { ...zzzwidget, nodes: true } },
-                    },
-                })
-            );
 
-            await load({ source: 'File', pathOrUrl: URI.file(file).toString() });
+            await load(widgetDataset());
 
             assert.deepStrictEqual(
                 store.nodesOf('zzzwidget').map(({ name, uri }) => `${name.text} ${uri}`),
@@ -1661,24 +1664,7 @@ suite('The sync of the store with the workspace', () => {
             const widgets = 'file:///w/MythicMobs/ZzzWidgets/w.yml';
             workspace.save(widgets, 'Gear:\n  Size: 1\n');
             await sync.scan();
-            const file = path.join(storage, 'searchfails.json');
-            fs.writeFileSync(
-                file,
-                JSON.stringify({
-                    shape: 3,
-                    datasets: {
-                        'meta/filetypes.json': {
-                            zzzwidget: {
-                                title: 'ZzzWidget',
-                                plugin: 'MythicMobs',
-                                folder: 'ZzzWidgets',
-                                nodes: true,
-                            },
-                        },
-                    },
-                })
-            );
-            const entry: CustomDataset = { source: 'File', pathOrUrl: URI.file(file).toString() };
+            const entry = widgetDataset();
             workspace.failNextSearch();
             customDatasets = [entry];
             setSettings(defaultSettings({ customDatasets: () => Promise.resolve(customDatasets) }));
@@ -1721,24 +1707,7 @@ suite('The sync of the store with the workspace', () => {
             const widgets = 'file:///w/MythicMobs/ZzzWidgets/w.yml';
             workspace.save(widgets, 'Gear:\n  Size: 1\n');
             await sync.scan();
-            const file = path.join(storage, 'takenout.json');
-            fs.writeFileSync(
-                file,
-                JSON.stringify({
-                    shape: 3,
-                    datasets: {
-                        'meta/filetypes.json': {
-                            zzzwidget: {
-                                title: 'ZzzWidget',
-                                plugin: 'MythicMobs',
-                                folder: 'ZzzWidgets',
-                                nodes: true,
-                            },
-                        },
-                    },
-                })
-            );
-            const entry: CustomDataset = { source: 'File', pathOrUrl: URI.file(file).toString() };
+            const entry = widgetDataset();
             const releaseSearch = workspace.holdNextSearch();
             customDatasets = [entry];
             setSettings(defaultSettings({ customDatasets: () => Promise.resolve(customDatasets) }));
@@ -1759,25 +1728,8 @@ suite('The sync of the store with the workspace', () => {
         test('a set that adds a File type with nodes reads no disk when no scan ran', async function () {
             this.timeout(60000);
             workspace.save('file:///w/MythicMobs/ZzzWidgets/w.yml', 'Gear:\n  Size: 1\n');
-            const file = path.join(storage, 'unscanned.json');
-            fs.writeFileSync(
-                file,
-                JSON.stringify({
-                    shape: 3,
-                    datasets: {
-                        'meta/filetypes.json': {
-                            zzzwidget: {
-                                title: 'ZzzWidget',
-                                plugin: 'MythicMobs',
-                                folder: 'ZzzWidgets',
-                                nodes: true,
-                            },
-                        },
-                    },
-                })
-            );
 
-            await load({ source: 'File', pathOrUrl: URI.file(file).toString() });
+            await load(widgetDataset());
 
             assert.deepStrictEqual(store.nodesOf('zzzwidget'), []);
         });
@@ -1790,28 +1742,6 @@ suite('The sync of the store with the workspace', () => {
                 setSettings(defaultSettings({ isPluginEnabled: (named) => named !== plugin }));
                 assert.ok(await readAndUseDatasets(nodeDatasetHost(storage)));
                 await readingAgain;
-            }
-
-            /** A Custom dataset that adds the File type `zzzwidget`, with nodes. */
-            function widgetDataset(): CustomDataset {
-                const file = path.join(storage, 'keptwidgets.json');
-                fs.writeFileSync(
-                    file,
-                    JSON.stringify({
-                        shape: 3,
-                        datasets: {
-                            'meta/filetypes.json': {
-                                zzzwidget: {
-                                    title: 'ZzzWidget',
-                                    plugin: 'MythicMobs',
-                                    folder: 'ZzzWidgets',
-                                    nodes: true,
-                                },
-                            },
-                        },
-                    })
-                );
-                return { source: 'File', pathOrUrl: URI.file(file).toString() };
             }
 
             test('a saved file whose Plugin is turned off and on again has its Nodes again, with no disk read', async function () {

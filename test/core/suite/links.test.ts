@@ -11,7 +11,7 @@ import {
     initializeMetaKeywords,
     initializePlaceholders,
 } from '../../../src/core/datasets/ScribePlaceholder';
-import type { Enum } from '../../../src/core/datasets/types/Enum';
+import type { EnumValues } from '../../../src/core/datasets/types/Enum';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { setFileTypes } from '../../../src/core/fileType';
@@ -261,8 +261,7 @@ suite('Links', () => {
     });
 
     suite('Options, as the Bundled copy writes their Schemas', () => {
-        const shipped = (key: string) =>
-            fileType(key, shippedDatasets().object<SchemaDataset>(`schemas/${key}.json`));
+        const shipped = (key: string) => fileType(key, shippedDatasets().schemas[key]);
 
         test('the first word of an entry of `Drops` names an item or a droptable', () => {
             const drops = ['option item|droptable exp', 'option item|droptable MyTable'];
@@ -364,7 +363,7 @@ suite('Links', () => {
             setConditionActions({
                 cast: { description, argument: { type: 'enum', enum: 'metaskill' } },
                 power: { description, argument: { type: 'float' } },
-            } as unknown as Enum);
+            } as unknown as EnumValues);
         });
         suiteTeardown(() => {
             ScribeMechanicHandler.emptyDatasets();
@@ -804,10 +803,7 @@ suite('Links', () => {
         test('a word of `drop` names something when the Enum holds it: an item, a droptable, a material or a drop type', () => {
             getScribeEnumHandler().addLambdaEnum('material', ['STONE']);
             getScribeEnumHandler().addLambdaEnum('droptype', ['EXPERIENCE', 'EXP']);
-            const mob = fileType(
-                'mob',
-                shippedDatasets().object<SchemaDataset>('schemas/mob.json')
-            );
+            const mob = fileType('mob', shippedDatasets().schemas.mob);
             const store = new NodeStore();
             store.replaceDocument(
                 'untitled:t.yml',

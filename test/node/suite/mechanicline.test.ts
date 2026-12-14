@@ -3,10 +3,11 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 
 import { splitCursor } from '../../core/cursorMarker';
-import { shippedDatasets, useShippedFileTypes } from '../../core/shippedDatasets';
-import { addComposedEnums, readComposedEnums } from '../../../src/core/datasets/composedEnums';
+import { shippedComposedEnums, useShippedFileTypes } from '../../core/shippedDatasets';
+import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { CursorLocationAction } from '../../../src/common/cursorLocationActions/cursorLocationAction';
 import {
@@ -54,7 +55,10 @@ function read(textWithCursor: string): string {
     }
 }
 
-/** An object of the registry, with attributes by their names. An attribute `x:enum` has that Enum. */
+/**
+ * An object of the registry, with attributes by their names. An attribute `x:enum` has that Enum,
+ * and one `x=condition` a list of lines of that Object type.
+ */
 function addObject(registry: Registry, names: string[], attributes: string[] = []) {
     const object: Mechanic = {
         plugin: 'MythicMobs',
@@ -63,12 +67,13 @@ function addObject(registry: Registry, names: string[], attributes: string[] = [
         description: '',
         link: '',
         attributes: attributes.map((attribute) => {
-            const [name, enumName] = attribute.split(':');
+            const [, name, enumName, lines] = /^([^:=]+)(?::(.+)|=(.+))?$/.exec(attribute)!;
             return {
                 name: name.split('|'),
                 description: '',
                 default_value: '',
                 ...(enumName ? { type: 'enum' as const, enum: enumName } : {}),
+                ...(lines ? { type: 'list' as const, lines: lines as Attribute['lines'] } : {}),
             };
         }),
     };
@@ -78,9 +83,9 @@ function addObject(registry: Registry, names: string[], attributes: string[] = [
 async function addObjects() {
     ScribeMechanicHandler.emptyDatasets();
     await addObject('mechanic', ['damage'], ['amount|a']);
-    await addObject('mechanic', ['skill'], ['skill|s', 'conditions:conditions']);
-    await addObject('mechanic', ['aura'], ['components:auracomponents', 'ontick:metaskill']);
-    await addObject('targeter', ['PlayersInRadius', 'PIR'], ['radius|r', 'conditions:conditions']);
+    await addObject('mechanic', ['skill'], ['skill|s', 'conditions=condition']);
+    await addObject('mechanic', ['aura'], ['components=auracomponent', 'ontick:metaskill']);
+    await addObject('targeter', ['PlayersInRadius', 'PIR'], ['radius|r', 'conditions=condition']);
     await addObject('targeter', ['Self']);
     await addObject('trigger', ['onTimer']);
     await addObject('condition', ['incombat']);
@@ -329,10 +334,7 @@ suite('Reading a mechanic line', () => {
     suite('Lists in a value', () => {
         // `ontick` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
         suiteSetup(() =>
-            addComposedEnums(
-                getScribeEnumHandler(),
-                readComposedEnums(shippedDatasets()).filter(({ name }) => name === 'metaskill')
-            )
+            addComposedEnums(getScribeEnumHandler(), shippedComposedEnums('metaskill'))
         );
         suiteTeardown(() => getScribeEnumHandler().enums.delete('metaskill'));
 

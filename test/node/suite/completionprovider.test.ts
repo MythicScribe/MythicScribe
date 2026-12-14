@@ -133,7 +133,7 @@ suite('The completion provider', () => {
                 name: 'mob',
                 data: {
                     Flag: { type: 'boolean', description: '' },
-                    Skills: { type: 'list', of: 'mechanic', description: '' },
+                    Skills: { type: 'list', lines: 'mechanic', description: '' },
                 },
             },
         ]);

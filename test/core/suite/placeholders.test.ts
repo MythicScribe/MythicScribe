@@ -225,7 +225,7 @@ suite('Placeholders', () => {
 });
 
 suite('The Placeholder Datasets of the Plugins', () => {
-    test('a later Plugin of meta/plugins.json replaces the text of a placeholder of the same name', () => {
+    test('a later Plugin of the list of Plugins replaces the text of a placeholder of the same name', () => {
         const merged = mergePlaceholderDatasets(
             [
                 {

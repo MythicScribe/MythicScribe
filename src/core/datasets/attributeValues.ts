@@ -49,15 +49,33 @@ function writeRangeOut(range: Range, isVector: boolean): string[] {
 }
 
 /**
- * Reads an Enum written as text: its name, or the values with commas between them.
- * The old Datasets and the comments of Metaskills write it so.
+ * The Object type of the lines that a value holds, by the words that the old Datasets and the
+ * comments of Metaskills write in place of an Enum's name.
  */
-export function readEnumText(text: string): Pick<Attribute, 'type' | 'enum' | 'values'> {
+const LINES_BY_WORD = new Map([
+    ['conditions', 'condition'],
+    ['auracomponents', 'auracomponent'],
+]);
+
+/** An Attribute whose Enum is a word for lines, as the list of those lines; any other as it is. */
+export function withLinesOfWord<T extends Pick<Attribute, 'type' | 'enum' | 'of' | 'lines'>>(
+    attribute: T
+): T {
+    const { enum: named, of, ...rest } = attribute;
+    const lines = LINES_BY_WORD.get((named ?? of ?? '').toLowerCase());
+    return lines ? ({ ...rest, type: 'list', lines } as T) : attribute;
+}
+
+/**
+ * Reads an Enum written as text: its name, or the values with commas between them, or a word for
+ * lines, such as `conditions`. The old Datasets and the comments of Metaskills write it so.
+ */
+export function readEnumText(text: string): Pick<Attribute, 'type' | 'enum' | 'lines' | 'values'> {
     if (!text) {
         return {};
     }
     if (text.includes(',')) {
         return { type: 'enum', values: [...new Set(text.split(','))] };
     }
-    return { type: 'enum', enum: text.toLowerCase() };
+    return withLinesOfWord({ type: 'enum', enum: text.toLowerCase() });
 }

@@ -21,14 +21,19 @@ import { datasetHostOf } from '../../../src/common/datasets/extensionDatasetHost
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getSchema, mobVariables } from '../../../src/core/datasets/schemaDatasets';
-import { PUBLISHED_DATASETS_URL } from '../../../src/core/datasets/publishedDatasets';
+import {
+    type Datasets,
+    PUBLISHED_DATASETS_FILE,
+    PUBLISHED_DATASETS_URL,
+} from '../../../src/core/datasets/publishedDatasets';
 import { getFileType } from '../../../src/core/fileType';
 import { ConfigProvider, extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { getLogger } from '../../../src/core/log';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
-import { readShippedFile, shippedDatasets, shippedFileTypes } from '../../core/shippedDatasets';
+import { readShippedFile, shippedDatasets } from '../../core/shippedDatasets';
+import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
 // The built-in Datasets are those the extension ships with; the Custom datasets are written here.
@@ -286,15 +291,18 @@ suite('Loading the Datasets', () => {
     function withPublishedDatasets(text: string): vscode.ExtensionContext {
         const root = path.join(folder, 'extension');
         fs.mkdirSync(root, { recursive: true });
-        fs.writeFileSync(path.join(root, 'datasets-v3.json'), text);
+        fs.writeFileSync(path.join(root, PUBLISHED_DATASETS_FILE), text);
         return { ...context, extensionUri: vscode.Uri.file(root) };
     }
 
-    /** An extension that ships the same Published datasets, with these Datasets changed. */
-    function withDatasets(datasets: Record<string, unknown>): vscode.ExtensionContext {
-        const file = readShippedFile();
-        const changed = { ...file, datasets: { ...file.datasets, ...datasets } };
-        return withPublishedDatasets(JSON.stringify(changed));
+    /** An extension that ships the same Published datasets, with these Datasets in them. */
+    function withDatasets(datasets: Datasets): vscode.ExtensionContext {
+        return withPublishedDatasets(changedText(readShippedFile(), datasets));
+    }
+
+    /** An Enum of this name with one value, its name in capitals. */
+    function enumOf(name: string): Datasets {
+        return { enums: { [name]: { values: { [name.toUpperCase()]: { description: '' } } } } };
     }
 
     suite('the Published datasets', () => {
@@ -305,8 +313,7 @@ suite('Loading the Datasets', () => {
 
         test('a Dataset that only the file has loads', async function () {
             this.timeout(60000);
-            const onlyHere = { ONLYHERE: { description: '' } };
-            await loadDatasetsAndScan(withDatasets({ 'mythic/onlyhere.json': onlyHere }));
+            await loadDatasetsAndScan(withDatasets(enumOf('onlyhere')));
             assert.deepStrictEqual(valuesOf('onlyhere'), ['ONLYHERE']);
             assert.ok(valuesOf('material').includes('STONE'), 'material has no STONE');
         });
@@ -315,7 +322,6 @@ suite('Loading the Datasets', () => {
             this.timeout(60000);
             const golem = { title: 'Golem', plugin: 'MythicMobs', folder: 'Golems', schema: 'mob' };
             const broken = {
-                plugin: 'MythicMobs',
                 class: 'Broken',
                 name: ['brokenmechanic'],
                 extends: 'nosuch:Foo',
@@ -323,12 +329,13 @@ suite('Loading the Datasets', () => {
                 link: '',
                 attributes: [],
             };
+            const { mechanic } = shippedDatasets().objects;
             const errors = sinon.stub(getLogger(), 'error');
             await loadDatasetsAndScan(
                 withDatasets({
-                    'mythic/onlyhere.json': { ONLYHERE: { description: '' } },
-                    'mechanics/zzbroken.json': [broken],
-                    'meta/filetypes.json': { ...shippedFileTypes(), golem },
+                    ...enumOf('onlyhere'),
+                    objects: { mechanic: { MythicMobs: [...mechanic.MythicMobs, broken] } },
+                    fileTypes: { golem },
                 })
             );
             assert.deepStrictEqual(valuesOf('onlyhere'), [], 'the Enums of the new set are used');
@@ -348,7 +355,7 @@ suite('Loading the Datasets', () => {
                 'without a build number',
                 () => JSON.stringify({ ...readShippedFile(), build: 'one' }),
             ],
-            ['that is not whole', () => '{"shape": 3, "build": 1, "datasets": {'],
+            ['that is not whole', () => '{"shape": 4, "build": 1, "datasets": {'],
         ];
         for (const [what, text] of unreadable) {
             test(`a file ${what} does not replace the built-in Datasets in use, and the Custom datasets still load`, async function () {
@@ -363,23 +370,14 @@ suite('Loading the Datasets', () => {
                 assert.deepStrictEqual(valuesOf('goodenum'), ['GOOD']);
                 const logged = errors.getCalls().map((call) => String(call.args[1]));
                 assert.ok(
-                    logged.some((message) => message.includes('datasets-v3.json')),
-                    `datasets-v3.json is not in ${logged.join(', ')}`
+                    logged.some((message) => message.includes(PUBLISHED_DATASETS_FILE)),
+                    `${PUBLISHED_DATASETS_FILE} is not in ${logged.join(', ')}`
                 );
             });
         }
     });
 
     suite('the lists of the data', () => {
-        /** An extension that ships the same Datasets, but for these lists of `meta`. */
-        function withLists(lists: Record<string, unknown>): vscode.ExtensionContext {
-            return withDatasets(
-                Object.fromEntries(
-                    Object.entries(lists).map(([name, list]) => [`meta/${name}`, list])
-                )
-            );
-        }
-
         function give(given: Record<string, unknown>) {
             settings = given;
             ConfigProvider.registry.generic.reset();
@@ -394,7 +392,7 @@ suite('Loading the Datasets', () => {
         test('latest is the newest Minecraft version of the data', async function () {
             this.timeout(60000);
             give({ minecraftVersion: 'latest' });
-            await loadDatasetsAndScan(withLists({ 'minecraftversions.json': ['1.20.1'] }));
+            await loadDatasetsAndScan(withDatasets({ minecraftVersions: ['1.20.1'] }));
             assert.ok(valuesOf('material').includes('STONE'), 'material has no STONE');
             assert.ok(
                 !valuesOf('material').includes('PALE_OAK_LOG'),
@@ -405,19 +403,15 @@ suite('Loading the Datasets', () => {
         test('a Minecraft version that only the data has is kept', async function () {
             this.timeout(60000);
             give({ minecraftVersion: '99.1' });
-            const versions = [
-                '99.1',
-                ...shippedDatasets().list<string>('meta/minecraftversions.json'),
-            ];
-            await loadDatasetsAndScan(withLists({ 'minecraftversions.json': versions }));
+            const minecraftVersions = ['99.1', ...shippedDatasets().minecraftVersions];
+            await loadDatasetsAndScan(withDatasets({ minecraftVersions }));
             assert.ok(!updated.includes('minecraftVersion'), 'the setting was reset');
         });
 
         test('a file type that only the data has is found with the regex made from the data', async function () {
             this.timeout(60000);
             const golem = { title: 'Golem', plugin: 'MythicMobs', folder: 'Golems', schema: 'mob' };
-            const fileTypes = { ...shippedFileTypes(), golem };
-            await loadDatasetsAndScan(withLists({ 'filetypes.json': fileTypes }));
+            await loadDatasetsAndScan(withDatasets({ fileTypes: { golem } }));
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
@@ -478,19 +472,15 @@ suite('Loading the Datasets', () => {
         }
 
         /** The text of Published datasets of this build: the shipped ones, with these Datasets. */
-        function published(build: number, datasets: Record<string, unknown> = {}): string {
-            return JSON.stringify({
-                ...shipped,
-                build,
-                datasets: { ...shipped.datasets, ...datasets },
-            });
+        function published(build: number, datasets: Datasets = {}): string {
+            return changedText(shipped, datasets, build);
         }
 
         function sent(text: string, etag = '"first"'): Response {
             return new Response(text, { status: 200, headers: { ETag: etag } });
         }
 
-        const downloaded = { 'mythic/downloaded.json': { DOWNLOADED: { description: '' } } };
+        const downloaded = enumOf('downloaded');
 
         function offered(): boolean {
             return offers.getCalls().some((call) => call.args.includes('Reload now'));
@@ -559,7 +549,7 @@ suite('Loading the Datasets', () => {
             ['wrong JSON', () => Promise.resolve(sent('<html>Rate limited</html>'))],
             [
                 'a wrong shape number',
-                () => Promise.resolve(sent(JSON.stringify({ ...shipped, shape: 4, build: 99 }))),
+                () => Promise.resolve(sent(JSON.stringify({ ...shipped, shape: 5, build: 99 }))),
             ],
         ];
         for (const [failure, answer] of failures) {
@@ -587,8 +577,7 @@ suite('Loading the Datasets', () => {
             this.timeout(60000);
             fetching.resolves(sent(published(shipped.build + 1, downloaded)));
             await loadDatasetsAndDownloadNewer(github);
-            const bundled = { 'mythic/bundled.json': { BUNDLED: { description: '' } } };
-            const newer = withPublishedDatasets(published(shipped.build + 2, bundled));
+            const newer = withPublishedDatasets(published(shipped.build + 2, enumOf('bundled')));
             await loadDatasetsAndScan({ ...github, extensionUri: newer.extensionUri });
             assert.deepStrictEqual(valuesOf('bundled'), ['BUNDLED']);
             assert.deepStrictEqual(valuesOf('downloaded'), []);
@@ -596,7 +585,7 @@ suite('Loading the Datasets', () => {
 
         test('a Downloaded copy that cannot be read counts as missing', async function () {
             this.timeout(60000);
-            const copy = path.join(github.globalStorageUri.fsPath, 'datasets-v3.json');
+            const copy = path.join(github.globalStorageUri.fsPath, PUBLISHED_DATASETS_FILE);
             fs.writeFileSync(copy, published(shipped.build + 1, downloaded).slice(0, 100_000));
             sinon.stub(getLogger(), 'error');
             await loadDatasetsAndScan(github);
@@ -606,17 +595,14 @@ suite('Loading the Datasets', () => {
         test('loading again applies the file types and Minecraft versions of new data', async function () {
             this.timeout(60000);
             const golem = { title: 'Golem', plugin: 'MythicMobs', folder: 'Golems', schema: 'mob' };
-            const versions = [
-                '99.1',
-                ...shippedDatasets().list<string>('meta/minecraftversions.json'),
-            ];
+            const minecraftVersions = ['99.1', ...shippedDatasets().minecraftVersions];
             settings = { ...settings, minecraftVersion: '99.1' };
             ConfigProvider.registry.generic.reset();
             fetching.resolves(
                 sent(
                     published(shipped.build + 1, {
-                        'meta/filetypes.json': { ...shippedFileTypes(), golem },
-                        'meta/minecraftversions.json': versions,
+                        fileTypes: { golem },
+                        minecraftVersions,
                     })
                 )
             );
@@ -654,10 +640,10 @@ suite('Loading the Datasets', () => {
 
         test('a download that a crash left half written is deleted, but not one still being written', async function () {
             const storage = github.globalStorageUri.fsPath;
-            const left = path.join(storage, 'datasets-v3.json.1700000000000-abc.part');
-            const writing = path.join(storage, 'datasets-v3.json.1800000000000-def.part');
-            fs.writeFileSync(left, '{"shape": 3');
-            fs.writeFileSync(writing, '{"shape": 3');
+            const left = path.join(storage, `${PUBLISHED_DATASETS_FILE}.1700000000000-abc.part`);
+            const writing = path.join(storage, `${PUBLISHED_DATASETS_FILE}.1800000000000-def.part`);
+            fs.writeFileSync(left, '{"shape": 4');
+            fs.writeFileSync(writing, '{"shape": 4');
             const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
             fs.utimesSync(left, twoHoursAgo, twoHoursAgo);
             await deleteLeftoverStorage(datasetHostOf(github));

@@ -72,7 +72,7 @@ suite('Newer data from GitHub, where the extension runs', () => {
 
 suite('jsDelivr when raw fails', () => {
     const JSDELIVR_URL =
-        'https://cdn.jsdelivr.net/gh/MythicScribe/MythicScribe-Data@published/datasets-v3.json';
+        'https://cdn.jsdelivr.net/gh/MythicScribe/MythicScribe-Data@published/datasets-v4.json';
     let storage: string;
     let build: number;
     /** Each request, in order: its URL and what it was sent with. */

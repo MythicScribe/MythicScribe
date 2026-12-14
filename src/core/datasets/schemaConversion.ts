@@ -141,12 +141,12 @@ function typeOf(schema: string, option: SchemaOption, sources: SchemaSources): o
 }
 
 /** What each element of a list is. */
-function elementsOf({ of }: SchemaOption) {
+function elementsOf({ of, lines }: SchemaOption) {
+    if (lines !== undefined) {
+        return lineObjectTypes.includes(lines as LineObjectType) ? { lines } : {};
+    }
     if (!of) {
         return {};
-    }
-    if ((lineObjectTypes as readonly string[]).includes(of)) {
-        return { lines: of as LineObjectType };
     }
     if (of === 'boolean') {
         return { values: ['true', 'false'] };

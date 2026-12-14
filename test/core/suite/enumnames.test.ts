@@ -2,7 +2,7 @@ import * as assert from 'assert';
 
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { Enum } from '../../../src/core/datasets/types/Enum';
+import { type EnumValues } from '../../../src/core/datasets/types/Enum';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 
 function effect(fields: Partial<Mechanic>): Mechanic {
@@ -43,7 +43,7 @@ suite('Mechanics with the names of an Enum', () => {
         setEnum(Object.fromEntries(values.map((value) => [value, {}])));
     }
 
-    function setEnum(values: Enum) {
+    function setEnum(values: EnumValues) {
         const handler = getScribeEnumHandler();
         handler.addLambdaEnum('effecttype', []);
         handler.getEnum('effecttype')!.setDataset(values);

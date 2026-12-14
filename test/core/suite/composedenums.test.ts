@@ -342,7 +342,7 @@ suite('Composed Enums', () => {
     test('a plain Enum named after a kind of Node draws from no Nodes', () => {
         const handler = getScribeEnumHandler();
         handler.enums.delete('enchantment');
-        handler.addEnum('enchantment', '', { SHARPNESS: { description } });
+        handler.addEnum('enchantment', { SHARPNESS: { description } });
         store.replaceDocument(
             'untitled:t.yml',
             nodeFileType('enchantment'),

@@ -162,11 +162,8 @@ suite('Attribute', () => {
         });
     });
 
-    test('an Enum with a special meaning is marked as such', () => {
-        assert.strictEqual(
-            attribute({ type: 'enum', enum: 'conditions' }).specialValue,
-            'conditions'
-        );
+    test('a list of lines of an Object type names it', () => {
+        assert.strictEqual(attribute({ type: 'list', lines: 'condition' }).lines, 'condition');
     });
 
     test('its description of the type is the Java class, or else the type', () => {

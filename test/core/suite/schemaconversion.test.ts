@@ -72,7 +72,7 @@ suite('Schema conversion', () => {
             type: 'list',
             dataset: 'mob',
         });
-        assert.deepStrictEqual(fields({ type: 'list', of: 'condition' }), {
+        assert.deepStrictEqual(fields({ type: 'list', lines: 'condition' }), {
             type: 'list',
             lines: 'condition',
         });

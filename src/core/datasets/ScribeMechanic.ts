@@ -6,14 +6,13 @@ import {
 import { getScribeEnumHandler, AbstractScribeEnum } from '@core/datasets/ScribeEnum';
 
 import { getListedValues, getListedValuesKey, isBoolean } from './attributeValues';
-import { attributeSpecialValues, formatEnums } from './enumSources';
+import { formatEnums } from './enumSources';
 import { getLogger } from '../log';
 import { getSettings } from '../settings';
 import { Mechanic } from './types/Mechanic';
 import { Attribute } from './types/Attribute';
 import type { EnumDatasetValue } from './types/Enum';
 import { ObjectType } from './types/ObjectType';
-import { MECHANIC_FOLDERS } from './publishedDatasets';
 import { retriggerCompletionsCommand } from '../completionCommands';
 
 class MechanicContainer {
@@ -72,8 +71,6 @@ function getNamesOf(mechanic: Mechanic): Map<string, EnumDatasetValue> {
 
 export abstract class AbstractScribeMechanicRegistry {
     readonly type: ObjectType = ObjectType.MECHANIC;
-    /** The folder of the Datasets of the registry, if it has its own. */
-    readonly folder: string | undefined = undefined;
     /** Whether the metaskills' Lambda Mechanics are of the registry. */
     protected readonly pullsLambdaMechanics: boolean = false;
 
@@ -301,21 +298,18 @@ export abstract class AbstractScribeMechanicRegistry {
 }
 class ScribeMechanicRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.MECHANIC;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.mechanic;
     protected override readonly pullsLambdaMechanics: boolean = true;
 }
 class ScribeAuraComponentRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.AURACOMPONENT;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.auracomponent;
 }
 class ScribeTargeterRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.TARGETER;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.targeter;
 }
 class ScribeConditionRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.CONDITION;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.condition;
 }
+/** Its Mechanics are those of the conditions. */
 class ScribeInlineConditionRegistry extends ScribeConditionRegistry {
     override readonly type: ObjectType = ObjectType.INLINECONDITION;
     override getMechanics(): MythicMechanic[] {
@@ -333,24 +327,18 @@ class ScribeInlineConditionRegistry extends ScribeConditionRegistry {
     override getMechanicByClass(name: string): MythicMechanic | undefined {
         return ScribeMechanicHandler.registry.condition.getMechanicByClass(name);
     }
-    // Its Mechanics are those of the conditions.
-    override readonly folder: string | undefined = undefined;
 }
 class ScribeTriggerRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.TRIGGER;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.trigger;
 }
 class ScribeAITargetRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.AITARGET;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.aitarget;
 }
 class ScribeAIGoalRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.AIGOAL;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.aigoal;
 }
 class ScribeConsumeEffectRegistry extends AbstractScribeMechanicRegistry {
     override readonly type: ObjectType = ObjectType.CONSUMEEFFECT;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.consumeeffect;
 }
 
 export class MythicMechanic {
@@ -553,7 +541,8 @@ export class MythicAttribute {
     readonly link: string;
     readonly default_value: string | null;
     readonly inheritable: boolean;
-    readonly specialValue?: attributeSpecialValues;
+    /** The Object type that each entry of its list is of, if it holds lines. */
+    readonly lines?: string;
 
     constructor(attribute: Attribute, mechanic: MythicMechanic) {
         this.mechanic = mechanic;
@@ -565,17 +554,13 @@ export class MythicAttribute {
         this.link = attribute.link ? attribute.link : mechanic.link;
         this.inheritable = attribute.inheritable ?? true;
 
-        const enumName = (attribute.enum ?? attribute.of)?.toLowerCase();
-        this.enumName = enumName;
-        if (enumName && enumName in attributeSpecialValues) {
-            this.specialValue =
-                attributeSpecialValues[enumName as keyof typeof attributeSpecialValues];
-            getLogger().trace(
-                `Attribute ${this.name[0]} from mechanic ${this.mechanic.class} has special value ${enumName}`
-            );
+        this.lines = attribute.lines;
+        if (this.lines) {
             return;
         }
 
+        const enumName = (attribute.enum ?? attribute.of)?.toLowerCase();
+        this.enumName = enumName;
         this.enum = this.findEnum(attribute, enumName);
         this.addEnumAttributesToMechanic(this.enum, mechanic);
     }
@@ -631,15 +616,20 @@ function createRegistries() {
     };
 }
 
+/** The registry of an Object type: none for a name that no registry has. */
+export function registryOf(objectType: string): AbstractScribeMechanicRegistry | undefined {
+    const { registry } = ScribeMechanicHandler;
+    return Object.hasOwn(registry, objectType)
+        ? registry[objectType as keyof typeof registry]
+        : undefined;
+}
+
 /**
  * Whether the parent that an `extends` names is of a registry that exists: one with a registry,
  * as `targeter:Foo`, or one without, as `Foo`, which is of the Mechanic's own.
  */
 export function extendsKnownRegistry(parent: string): boolean {
-    return (
-        !parent.includes(':') ||
-        Object.hasOwn(ScribeMechanicHandler.registry, parent.split(':')[0].toLowerCase())
-    );
+    return !parent.includes(':') || registryOf(parent.split(':')[0].toLowerCase()) !== undefined;
 }
 
 export const ScribeMechanicHandler = {

@@ -1,62 +1,40 @@
 import { setFileTypes } from '../fileType';
-import { type FileType } from '../fileTypes';
 import { getLogger } from '../log';
 import { getSettings } from '../settings';
 import { timeCounter } from '../utils/timeUtils';
-import { addComposedEnums, type ComposedEnumFile, readComposedEnums } from './composedEnums';
-import { readConditionActions, setConditionActions } from './conditionActions';
+import { addComposedEnums } from './composedEnums';
+import { CONDITION_ACTIONS_ENUM, setConditionActions } from './conditionActions';
 import {
     addCustomComposedEnums,
     addCustomEnums,
     addCustomMechanics,
-    customConditionActions,
     type DatasetOfCustom,
     customFileTypes,
     customSchemas,
     customPlaceholders,
     readCustomDatasets,
 } from './customDatasets';
-import { versionEnumPaths, versionlessEnumPaths } from './enumSources';
+import { valuesInVersion } from './enumSources';
 import { readPublishedDatasets } from './datasetCopies';
 import { type DatasetHost } from './datasetHost';
-import {
-    BuiltInDatasets,
-    datasetName,
-    META_DATASETS,
-    type PublishedDatasets,
-} from './publishedDatasets';
+import { type BuiltInDatasets, builtInDatasets, type PublishedDatasets } from './publishedDatasets';
 import { ScribeEnumHandlerImpl, setScribeEnumHandler } from './ScribeEnum';
-import { ScribeMechanicHandler } from './ScribeMechanic';
-import { type PlaceholderFiles, readPlaceholders, setPlaceholders } from './ScribePlaceholder';
-import {
-    readSchemaDatasets,
-    type SchemaFile,
-    setSchemaDatasets,
-    withCustomSchemas,
-} from './schemaDatasets';
-import { type Enum } from './types/Enum';
-import { type Mechanic } from './types/Mechanic';
+import { registryOf, ScribeMechanicHandler } from './ScribeMechanic';
+import { setPlaceholders } from './ScribePlaceholder';
+import { setSchemaDatasets, withCustomSchemas } from './schemaDatasets';
 
-type RegistryKey = keyof typeof ScribeMechanicHandler.registry;
-
-/** The files of the built-in Datasets, read from one Published datasets file. */
-interface BuiltInFiles {
+/** The built-in Datasets of one Published datasets file. */
+interface BuiltInFile {
     /** The build number of the Published datasets: none when they cannot be read. */
     build: number | undefined;
     /** The Minecraft version whose Enums are in use, of those the Published datasets have. */
     minecraftVersion: string | undefined;
-    enums: { identifier: string; path: string; values: Enum }[];
-    composedEnums: ComposedEnumFile[];
-    mechanics: { registry: RegistryKey; path: string; mechanics: Mechanic[] }[];
-    schemas: SchemaFile[];
-    conditionActions: Enum;
-    placeholders: PlaceholderFiles;
-    fileTypes: Record<string, FileType>;
+    datasets: BuiltInDatasets;
 }
 
 /** The files of a whole set of Datasets, read: nothing of them is in use yet. */
 interface DatasetFiles {
-    builtIn: BuiltInFiles;
+    builtIn: BuiltInFile;
     custom: DatasetOfCustom[];
 }
 
@@ -127,49 +105,54 @@ async function readDatasetFiles(host: DatasetHost): Promise<DatasetFiles> {
         getLogger().warn('No Published datasets could be read: the built-in Datasets in use stay');
         return { builtIn: inUse.builtIn, custom };
     }
-    return { builtIn: readBuiltInFiles(published), custom };
+    return { builtIn: readBuiltInFile(published), custom };
 }
 
 /** The built-in Datasets of these Published datasets: empty ones when there are none. */
-function readBuiltInFiles(published: PublishedDatasets | undefined): BuiltInFiles {
-    const datasets = new BuiltInDatasets(published?.datasets);
-    const versions = datasets.list<string>(META_DATASETS.minecraftVersions);
-    const minecraftVersion = getSettings().minecraftVersion(versions);
+function readBuiltInFile(published: PublishedDatasets | undefined): BuiltInFile {
+    const datasets = published?.datasets ?? builtInDatasets();
     return {
         build: published?.build,
-        minecraftVersion,
-        enums: readEnums(datasets, minecraftVersion),
-        composedEnums: readComposedEnums(datasets),
-        mechanics: readMechanics(datasets),
-        schemas: readSchemaDatasets(datasets),
-        conditionActions: readConditionActions(datasets),
-        placeholders: readPlaceholders(datasets),
-        fileTypes: datasets.object(META_DATASETS.fileTypes),
+        minecraftVersion: getSettings().minecraftVersion(datasets.minecraftVersions),
+        datasets,
     };
 }
 
-/** The Enums: those of every Minecraft version, then those of this one. */
-function readEnums(
-    datasets: BuiltInDatasets,
-    minecraftVersion: string | undefined
-): BuiltInFiles['enums'] {
-    return [...versionlessEnumPaths(datasets), ...versionEnumPaths(datasets, minecraftVersion)].map(
-        (path) => ({
-            identifier: datasetName(path),
-            path,
-            values: datasets.object<Enum>(path),
-        })
-    );
+/** Adds the built-in Enums, each with its values for the Minecraft version. */
+function addBuiltInEnums(
+    handler: ScribeEnumHandlerImpl,
+    { datasets, minecraftVersion }: BuiltInFile
+): void {
+    for (const [name, { values, parts }] of Object.entries(datasets.enums)) {
+        try {
+            if (parts) {
+                addComposedEnums(handler, [{ name, recipe: { parts } }]);
+            }
+            if (values || !parts) {
+                handler.addEnum(name, valuesInVersion(values, minecraftVersion));
+            }
+        } catch (error) {
+            getLogger().error(error, `Couldn't load the Enum ${name}`);
+        }
+    }
 }
 
-function readMechanics(datasets: BuiltInDatasets): BuiltInFiles['mechanics'] {
-    return Object.entries(ScribeMechanicHandler.registry).flatMap(([key, registry]) =>
-        (registry.folder ? datasets.pathsIn(registry.folder) : []).map((path) => ({
-            registry: key as RegistryKey,
-            path,
-            mechanics: datasets.list<Mechanic>(path),
-        }))
-    );
+/** Adds the built-in Mechanics to the registries, each with the Plugin that its Dataset is of. */
+function addBuiltInMechanics({ objects }: BuiltInDatasets): void {
+    for (const [objectType, plugins] of Object.entries(objects)) {
+        const registry = registryOf(objectType);
+        if (!registry) {
+            getLogger().warn(`No registry is of the Object type ${objectType}: left out`);
+            continue;
+        }
+        for (const [plugin, mechanics] of Object.entries(plugins)) {
+            try {
+                registry.addMechanic(...mechanics.map((mechanic) => ({ ...mechanic, plugin })));
+            } catch (error) {
+                getLogger().error(error, `Failed to load the ${objectType} Dataset of ${plugin}`);
+            }
+        }
+    }
 }
 
 /**
@@ -183,7 +166,7 @@ function useDatasets(files: DatasetFiles): void {
         inUse = files;
     } catch (error) {
         getLogger().error(error, "Couldn't load the new Datasets: the ones in use before stay");
-        putInUse(inUse ?? { builtIn: readBuiltInFiles(undefined), custom: [] });
+        putInUse(inUse ?? { builtIn: readBuiltInFile(undefined), custom: [] });
     }
 }
 
@@ -194,38 +177,27 @@ function useDatasets(files: DatasetFiles): void {
  * The Custom datasets come after the built-in ones, so that theirs win.
  */
 function putInUse({ builtIn, custom }: DatasetFiles): void {
+    const { datasets, minecraftVersion } = builtIn;
     const enums = new ScribeEnumHandlerImpl();
-    for (const { identifier, path, values } of builtIn.enums) {
-        try {
-            enums.addEnum(identifier, path, values);
-        } catch (error) {
-            getLogger().error(error, `Couldn't load the Enum ${identifier} from ${path}`);
-        }
-    }
+    addBuiltInEnums(enums, builtIn);
     enums.initializeFormatEnums();
-    addComposedEnums(enums, builtIn.composedEnums);
     // Before the Custom Enums: one at the name of a new Composed Enum joins it as a part.
     addCustomComposedEnums(enums, custom);
-    const customEnums = addCustomEnums(enums, custom, builtIn.minecraftVersion);
+    addCustomEnums(enums, custom, minecraftVersion);
     setScribeEnumHandler(enums);
 
     ScribeMechanicHandler.replaceRegistries();
-    for (const { registry, path, mechanics } of builtIn.mechanics) {
-        try {
-            ScribeMechanicHandler.registry[registry].addMechanic(...mechanics);
-        } catch (error) {
-            getLogger().error(error, `Failed to load the ${registry} dataset ${path}`);
-        }
-    }
+    addBuiltInMechanics(datasets);
     addCustomMechanics(custom);
     ScribeMechanicHandler.finalize();
 
-    setSchemaDatasets(withCustomSchemas(builtIn.schemas, customSchemas(custom)));
-    setConditionActions({ ...builtIn.conditionActions, ...customConditionActions(customEnums) });
+    setSchemaDatasets(withCustomSchemas(datasets.schemas, customSchemas(custom)));
+    const actions = enums.getEnum(CONDITION_ACTIONS_ENUM)?.getDataset();
+    setConditionActions(Object.fromEntries(actions ?? []));
     try {
-        setPlaceholders(builtIn.placeholders, customPlaceholders(custom));
+        setPlaceholders(datasets, customPlaceholders(custom));
     } catch (error) {
         getLogger().error(error, 'Error while loading placeholders');
     }
-    setFileTypes({ ...builtIn.fileTypes, ...customFileTypes(custom) });
+    setFileTypes({ ...datasets.fileTypes, ...customFileTypes(custom) });
 }

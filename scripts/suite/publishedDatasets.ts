@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import {
-    BuiltInDatasets,
+    type BuiltInDatasets,
     parsePublishedDatasets,
     PUBLISHED_DATASETS_FILE,
     PUBLISHED_DATASETS_URL,
@@ -25,7 +25,7 @@ function fromBundledCopy<T>(read: (text: string) => T): T {
 
 /** The Datasets of the Bundled copy, for the scripts that write `package.json` and the enum list. */
 export function readBundledCopy(): BuiltInDatasets {
-    return fromBundledCopy((text) => new BuiltInDatasets(parsePublishedDatasets(text).datasets));
+    return fromBundledCopy((text) => parsePublishedDatasets(text).datasets);
 }
 
 /** The whole Bundled copy, as its JSON says, for the check of its Dataset shape. */

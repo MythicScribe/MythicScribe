@@ -1,7 +1,7 @@
 // The build scripts read this file too, so it uses nothing of VS Code.
 import type { FileType } from './datasets/types/generated';
 
-/** A type of config file, generated from `datasets-v3.shape.json`, the Dataset shape. */
+/** A type of config file, generated from `json-schemas/datasets-v4.shape.json`, the Dataset shape. */
 export type { FileType };
 
 const SEPARATOR = '[\\\\\\/]';

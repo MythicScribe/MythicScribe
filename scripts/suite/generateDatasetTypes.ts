@@ -25,7 +25,12 @@ export async function generateDatasetTypes() {
     console.log('Generating the Dataset types...');
     const shape = JSON.parse(fs.readFileSync(shapeFile, 'utf8')) as JSONSchema;
     const style = (await prettier.resolveConfig(outputFile)) ?? {};
-    const types = await compile(shape, 'PublishedDatasets', { bannerComment: banner, style });
+    const types = await compile(shape, 'PublishedDatasets', {
+        bannerComment: banner,
+        // A list that has at least one item is a plain list: a tuple type fits no list that code makes.
+        ignoreMinAndMaxItems: true,
+        style,
+    });
     fs.writeFileSync(outputFile, types, 'utf8');
     console.log(`Wrote ${path.relative(root, outputFile)}.`);
 }

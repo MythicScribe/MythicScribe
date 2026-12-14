@@ -15,6 +15,7 @@ import {
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
+import { changedText } from '../../core/testDatasets';
 
 /** Where VS Code for the Web keeps the storage of each extension. */
 const GLOBAL_STORAGE = vscode.Uri.parse('vscode-userdata:/User/globalStorage');
@@ -71,14 +72,8 @@ suite('Newer data from GitHub, in the browser', () => {
 
     /** Published datasets newer than the shipped ones, with one more Enum. */
     function newer(): Response {
-        const text = JSON.stringify({
-            ...shipped,
-            build: shipped.build + 1,
-            datasets: {
-                ...shipped.datasets,
-                'mythic/downloaded.json': { DOWNLOADED: { description: '' } },
-            },
-        });
+        const downloaded = { values: { DOWNLOADED: { description: '' } } };
+        const text = changedText(shipped, { enums: { downloaded } }, shipped.build + 1);
         return new Response(text, { status: 200, headers: { ETag: '"first"' } });
     }
 

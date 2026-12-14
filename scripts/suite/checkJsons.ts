@@ -5,12 +5,12 @@ import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020'
 
 import bundleSchema from '../../custom-datasets-bundle.schema.json';
 import customDatasetSchema from '../../custom-datasets-v3.schema.json';
-import shape from '../../datasets-v3.shape.json';
+import shapeOfCustomDatasets from '../../datasets-v3.shape.json';
+import shape from '../../json-schemas/datasets-v4.shape.json';
 import packageJson from '../../package.json';
 import {
     DATASET_SHAPE_FILE,
     PUBLISHED_DATASETS_FILE,
-    SCHEMAS_FOLDER,
 } from '../../src/core/datasets/publishedDatasets';
 import type { SchemaDataset, SchemaOption } from '../../src/core/datasets/types/Schema';
 import { readBundledCopy, readBundledCopyFile } from './publishedDatasets';
@@ -22,10 +22,11 @@ const fitsShape = new Ajv2020({ allErrors: true }).compile(shape);
 
 /**
  * The schemas for those who write Custom datasets by hand, by their file names, as VS Code reads
- * them: their `$ref` names the Dataset shape by its file, beside them.
+ * them: their `$ref` names the Dataset shape by its file, beside them. Custom datasets are still of
+ * shape 3.
  */
 const authorSchemas = new Ajv2020({ allErrors: true })
-    .addSchema(shape, DATASET_SHAPE_FILE)
+    .addSchema(shapeOfCustomDatasets, 'datasets-v3.shape.json')
     .addSchema(customDatasetSchema, 'custom-datasets-v3.schema.json')
     .addSchema(bundleSchema, 'custom-datasets-bundle.schema.json');
 
@@ -108,9 +109,9 @@ function describeShapeError({ instancePath, message, params }: ErrorObject): str
 }
 
 /**
- * Fails when the Published datasets do not fit `datasets-v3.shape.json`: MythicChecker changed the
- * Dataset shape, and this repo has not taken the new one yet, or the Bundled copy is older than the
- * shape.
+ * Fails when the Published datasets do not fit `json-schemas/datasets-v4.shape.json`: MythicChecker
+ * changed the Dataset shape, and this repo has not taken the new one yet, or the Bundled copy is
+ * older than the shape.
  */
 export function checkDatasetShape(published: unknown): void {
     if (fitsShape(published)) {
@@ -208,12 +209,11 @@ function checkSchemaSamples(): void {
  * makes the Schemas, so a clash is fixed there, and the published data cannot wait for it.
  */
 function warnOfSchemaAliases() {
-    const datasets = readBundledCopy();
-    for (const schema of datasets.pathsIn(SCHEMAS_FOLDER)) {
-        const errors = aliasErrors(datasets.object<SchemaDataset>(schema));
+    for (const [name, schema] of Object.entries(readBundledCopy().schemas)) {
+        const errors = aliasErrors(schema);
         if (errors.length > 0) {
             console.warn(
-                `⚠️ Aliases that clash in ${schema} of ${PUBLISHED_DATASETS_FILE}, for MythicChecker to fix:\n${errors.join('\n')}`
+                `⚠️ Aliases that clash in the Schema ${name} of ${PUBLISHED_DATASETS_FILE}, for MythicChecker to fix:\n${errors.join('\n')}`
             );
         }
     }

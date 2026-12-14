@@ -8,15 +8,9 @@ import type { CompletionItem } from 'vscode-languageserver-types';
 
 import { isConditionAction } from '../../../src/core/datasets/conditionActions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import {
-    CONDITION_ACTIONS_DATASET,
-    MECHANIC_FOLDERS,
-    META_DATASETS,
-    META_KEYWORDS_DATASET,
-    PLACEHOLDERS_FOLDER,
-    VERSIONLESS_ENUMS_FOLDER,
-} from '../../../src/core/datasets/publishedDatasets';
+import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
 import { setLogger } from '../../../src/core/log';
@@ -25,10 +19,11 @@ import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { shippedDatasets } from '../shippedDatasets';
+import { customDatasetFile, nameInLog } from '../testDatasets';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
-function mechanic(name: string, plugin = 'MythicMobs', description = '') {
-    return { plugin, class: name, name: [name], description, link: '', attributes: [] };
+function mechanic(name: string, description = '') {
+    return { class: name, name: [name], description, link: '', attributes: [] };
 }
 
 /** A Placeholder of a Custom dataset. */
@@ -69,29 +64,23 @@ function isPlain(name: string): boolean {
     return !/[[{]/.test(name);
 }
 
-/** The shipped Placeholder Datasets, their Plugins in the order of `meta/plugins.json`. */
-function builtInPlaceholderPaths(): string[] {
-    const plugins = shippedDatasets().list<string>(META_DATASETS.plugins);
-    const rank = (file: string) => {
-        const index = plugins.indexOf(path.basename(file, '.json'));
-        return index === -1 ? plugins.length : index;
-    };
-    return shippedDatasets()
-        .pathsIn(PLACEHOLDERS_FOLDER)
-        .filter((file) => file !== META_KEYWORDS_DATASET)
-        .sort((a, b) => rank(a) - rank(b));
+/** The Plugins with shipped Placeholders, in the order of the list of Plugins. */
+function pluginsWithPlaceholders(): string[] {
+    const { plugins, placeholders } = shippedDatasets();
+    const rank = (plugin: string) =>
+        plugins.includes(plugin) ? plugins.indexOf(plugin) : plugins.length;
+    return Object.keys(placeholders).sort((a, b) => rank(a) - rank(b));
 }
 
-/** The shipped Placeholders of a Placeholder Dataset. */
-function builtInPlaceholders(
-    file: string
-): Record<string, { aliases: string[]; description: string }> {
-    return shippedDatasets().object(file);
+/** The shipped Placeholders of a Plugin. */
+function builtInPlaceholders(plugin: string) {
+    return shippedDatasets().placeholders[plugin];
 }
 
-/** A Custom dataset file in the Dataset shape. */
-function inShape(datasets: Record<string, unknown>, shape: unknown = 3) {
-    return { shape, datasets };
+/** Whether each Minecraft version has every one of these values, as it has when none says otherwise. */
+function isOfEachVersion(values: NonNullable<Enum['values']>): boolean {
+    const listed = Object.values(values);
+    return listed.length > 0 && listed.every((value) => !Array.isArray(value) && !value.versions);
 }
 
 /** The names of the values of the Enum in use of this name, in order: none without the Enum. */
@@ -100,8 +89,8 @@ function enumKeys(name: string): string[] | undefined {
     return found && [...found.getDataset().keys()];
 }
 
-// Custom datasets written as the Published datasets are, `{ "shape": 3, "datasets": { … } }`, read
-// by the loader on top of the Datasets that the extension ships.
+// Custom datasets written in the Dataset shape, `{ "shape": …, "datasets": { … } }`, read by the
+// loader on top of the Datasets that the extension ships.
 suite('Custom datasets in the Dataset shape', () => {
     let folder: string;
     let customDatasets: CustomDataset[];
@@ -117,7 +106,7 @@ suite('Custom datasets in the Dataset shape', () => {
 
     suiteSetup(() => {
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
-        versions = shippedDatasets().list<string>(META_DATASETS.minecraftVersions);
+        versions = shippedDatasets().minecraftVersions;
         setSettings(
             defaultSettings({
                 customDatasets: () => Promise.resolve(customDatasets),
@@ -183,12 +172,16 @@ suite('Custom datasets in the Dataset shape', () => {
         await load(
             entryOf(
                 'all.json',
-                inShape({
-                    'mechanics/Custom.json': [mechanic('zzzmechanic')],
-                    'auracomponents/Custom.json': [mechanic('zzzaura')],
-                    'mythic/zzzversionless.json': { ONE: { description: '' } },
-                    [`versions/${versions[0]}/paper/zzzversioned.json`]: {
-                        TWO: { description: '' },
+                customDatasetFile({
+                    objects: {
+                        mechanic: { Custom: [mechanic('zzzmechanic')] },
+                        auracomponent: { Custom: [mechanic('zzzaura')] },
+                    },
+                    enums: {
+                        zzzversionless: { values: { ONE: { description: '' } } },
+                        zzzversioned: {
+                            values: { TWO: { description: '', versions: [versions[0]] } },
+                        },
                     },
                 })
             )
@@ -202,17 +195,20 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(errors, []);
     });
 
-    test('a Mechanic at a built-in path with a built-in name replaces it, and one at a new path is added', async function () {
+    test('a Mechanic of a built-in Plugin with a built-in name replaces it, and one of a new Plugin is added', async function () {
         this.timeout(60000);
-        const [builtInPath] = shippedDatasets().pathsIn(MECHANIC_FOLDERS.mechanic);
-        const [builtIn] = shippedDatasets().list<{ name: string[] }>(builtInPath);
+        const [[plugin, [builtIn]]] = Object.entries(shippedDatasets().objects.mechanic);
         const [name] = builtIn.name;
         await load(
             entryOf(
                 'merged.json',
-                inShape({
-                    [builtInPath]: [mechanic(name, 'MythicMobs', 'the custom one')],
-                    'mechanics/ZzzNewPlugin.json': [mechanic('zzznewpath')],
+                customDatasetFile({
+                    objects: {
+                        mechanic: {
+                            [plugin]: [mechanic(name, 'the custom one')],
+                            ZzzNewPlugin: [mechanic('zzznewplugin')],
+                        },
+                    },
                 })
             )
         );
@@ -222,27 +218,32 @@ suite('Custom datasets in the Dataset shape', () => {
             registry.mechanic.getMechanicByName(name)?.description,
             'the custom one'
         );
-        assert.ok(registry.mechanic.getMechanicByName('zzznewpath'));
+        assert.ok(registry.mechanic.getMechanicByName('zzznewplugin'));
         assert.deepStrictEqual(errors, []);
     });
 
     test('an Enum value of a built-in Enum is replaced, and the others stay', async function () {
         this.timeout(60000);
-        const [builtInPath] = shippedDatasets().pathsIn(VERSIONLESS_ENUMS_FOLDER);
-        const builtIn = Object.keys(shippedDatasets().object(builtInPath));
-        const identifier = path.basename(builtInPath, '.json');
+        const [identifier, values] = Object.entries(shippedDatasets().enums)
+            .map(([name, { values = {} }]) => [name, values] as const)
+            .find(([, values]) => isOfEachVersion(values))!;
+        const builtIn = Object.keys(values);
         const [replaced] = builtIn;
         await load(
             entryOf(
                 'enum.json',
-                inShape({ [builtInPath]: { [replaced]: { description: 'the custom one' } } })
+                customDatasetFile({
+                    enums: {
+                        [identifier]: { values: { [replaced]: { description: 'the custom one' } } },
+                    },
+                })
             )
         );
 
-        const values = getScribeEnumHandler().getEnum(identifier)!.getDataset();
-        assert.strictEqual(values.get(replaced)?.description, 'the custom one');
+        const inUse = getScribeEnumHandler().getEnum(identifier)!.getDataset();
+        assert.strictEqual(inUse.get(replaced)?.description, 'the custom one');
         for (const kept of builtIn) {
-            assert.ok(values.has(kept), kept);
+            assert.ok(inUse.has(kept), kept);
         }
         assert.deepStrictEqual(errors, []);
     });
@@ -253,14 +254,18 @@ suite('Custom datasets in the Dataset shape', () => {
         await load(
             entryOf(
                 'versions.json',
-                inShape({
-                    [`versions/${inUse}/minecraft/sound.json`]: {
-                        'zzz.custom.sound': { description: '' },
+                customDatasetFile({
+                    enums: {
+                        sound: {
+                            values: {
+                                'zzz.custom.sound': { description: '', versions: [inUse] },
+                                'zzz.other.sound': { description: '', versions: [other] },
+                            },
+                        },
+                        zzzotherversion: {
+                            values: { ONE: { description: '', versions: [other] } },
+                        },
                     },
-                    [`versions/${other}/minecraft/sound.json`]: {
-                        'zzz.other.sound': { description: '' },
-                    },
-                    [`versions/${other}/paper/zzzotherversion.json`]: { ONE: { description: '' } },
                 })
             )
         );
@@ -278,11 +283,16 @@ suite('Custom datasets in the Dataset shape', () => {
             await load(
                 entryOf(
                     `shape${shape}.json`,
-                    inShape({ 'mechanics/Custom.json': [mechanic(`zzzshape${shape}`)] }, shape)
+                    customDatasetFile(
+                        { objects: { mechanic: { Custom: [mechanic(`zzzshape${shape}`)] } } },
+                        shape
+                    )
                 ),
                 entryOf(
                     'beside.json',
-                    inShape({ 'mechanics/Custom.json': [mechanic('zzzbeside')] })
+                    customDatasetFile({
+                        objects: { mechanic: { Custom: [mechanic('zzzbeside')] } },
+                    })
                 )
             );
 
@@ -295,21 +305,25 @@ suite('Custom datasets in the Dataset shape', () => {
         });
     }
 
-    test('the meta/ lists of Minecraft versions and Plugins are left out and logged, and the rest of the file loads', async function () {
+    test('the lists of Minecraft versions and Plugins are left out and logged, and the rest of the file loads', async function () {
         this.timeout(60000);
+        const [minecraftVersions, plugins] = [
+            { minecraftVersions: ['99.1'] },
+            { plugins: ['ZzzPlugin'] },
+        ];
         await load(
             entryOf(
                 'meta.json',
-                inShape({
-                    [META_DATASETS.minecraftVersions]: ['99.1'],
-                    [META_DATASETS.plugins]: ['ZzzPlugin'],
-                    'mechanics/Custom.json': [mechanic('zzzwithmeta')],
+                customDatasetFile({
+                    ...minecraftVersions,
+                    ...plugins,
+                    objects: { mechanic: { Custom: [mechanic('zzzwithmeta')] } },
                 })
             )
         );
 
         assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzwithmeta'));
-        for (const leftOut of [META_DATASETS.minecraftVersions, META_DATASETS.plugins]) {
+        for (const leftOut of [minecraftVersions, plugins].map(nameInLog)) {
             assert.ok(
                 warnings.some(
                     (warning) => warning.includes(leftOut) && warning.includes('meta.json')
@@ -320,19 +334,13 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(errors, []);
     });
 
-    test('a path that is left out, a meta/ list or one of no kind, is logged without a message', async function () {
+    test('a Dataset that is left out, the list of Plugins or one of no kind, is logged without a message', async function () {
         this.timeout(60000);
-        await load(
-            entryOf(
-                'leftout.json',
-                inShape({
-                    [META_DATASETS.plugins]: ['ZzzPlugin'],
-                    'nowhere/Custom.json': {},
-                })
-            )
-        );
+        const plugins = { plugins: ['ZzzPlugin'] };
+        const ofNoKind = { nowhere: { Custom: {} } } as Datasets;
+        await load(entryOf('leftout.json', customDatasetFile({ ...plugins, ...ofNoKind })));
 
-        for (const leftOut of [META_DATASETS.plugins, 'nowhere/Custom.json']) {
+        for (const leftOut of [plugins, ofNoKind].map(nameInLog)) {
             assert.ok(
                 warnings.some((warning) => warning.includes(leftOut)),
                 `${leftOut} in ${warnings.join('\n')}`
@@ -341,14 +349,16 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(shownWarnings, []);
     });
 
-    test('a Custom mythic/conditionaction.json adds a condition action', async function () {
+    test('a Custom Enum `conditionaction` adds a condition action', async function () {
         this.timeout(60000);
         await load(
             entryOf(
                 'conditionaction.json',
-                inShape({
-                    [CONDITION_ACTIONS_DATASET]: {
-                        ZZZACTION: { description: '', name: ['zzzshort'] },
+                customDatasetFile({
+                    enums: {
+                        conditionaction: {
+                            values: { ZZZACTION: { description: '', name: ['zzzshort'] } },
+                        },
                     },
                 })
             )
@@ -357,7 +367,7 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.ok(isConditionAction('zzzaction'));
         assert.ok(isConditionAction('zzzshort'));
         // The built-in ones stay.
-        for (const builtIn of Object.keys(shippedDatasets().object(CONDITION_ACTIONS_DATASET))) {
+        for (const builtIn of Object.keys(shippedDatasets().enums.conditionaction.values!)) {
             assert.ok(isConditionAction(builtIn), builtIn);
         }
         assert.deepStrictEqual(errors, []);
@@ -367,7 +377,7 @@ suite('Custom datasets in the Dataset shape', () => {
         this.timeout(60000);
         const entry = entryOf(
             'plugin.json',
-            inShape({ 'mechanics/ZzzPlugin.json': [mechanic('zzzofplugin', 'ZzzPlugin')] })
+            customDatasetFile({ objects: { mechanic: { ZzzPlugin: [mechanic('zzzofplugin')] } } })
         );
         await load(entry);
         const { mechanic: mechanics } = ScribeMechanicHandler.registry;
@@ -387,9 +397,9 @@ suite('Custom datasets in the Dataset shape', () => {
         await load(
             entryOf(
                 'placeholders.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': {
-                        'zzzscope.zzzname': placeholder('the custom one'),
+                customDatasetFile({
+                    placeholders: {
+                        ZzzPlugin: { 'zzzscope.zzzname': placeholder('the custom one') },
                     },
                 })
             )
@@ -405,13 +415,15 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test('a Placeholder with a built-in name replaces it, even in the Dataset of a Plugin merged before', async function () {
         this.timeout(60000);
-        const files = builtInPlaceholderPaths();
-        const [first, last] = [files[0], files[files.length - 1]];
+        const plugins = pluginsWithPlaceholders();
+        const [first, last] = [plugins[0], plugins[plugins.length - 1]];
         const name = Object.keys(builtInPlaceholders(last)).find(isPlain)!;
         await load(
             entryOf(
                 'replaced.json',
-                inShape({ [first]: { [name]: placeholder('the custom one') } })
+                customDatasetFile({
+                    placeholders: { [first]: { [name]: placeholder('the custom one') } },
+                })
             )
         );
 
@@ -424,21 +436,21 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test("a later Custom dataset's Placeholder under a listed Plugin wins over an earlier one's of the same name under an unlisted Plugin", async function () {
         this.timeout(60000);
-        const [listed] = shippedDatasets().list<string>(META_DATASETS.plugins);
+        const [listed] = shippedDatasets().plugins;
         await load(
             entryOf(
                 'earlierplaceholder.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': {
-                        'zzzscope.zzzname': placeholder('the earlier one'),
+                customDatasetFile({
+                    placeholders: {
+                        ZzzPlugin: { 'zzzscope.zzzname': placeholder('the earlier one') },
                     },
                 })
             ),
             entryOf(
                 'laterplaceholder.json',
-                inShape({
-                    [`${PLACEHOLDERS_FOLDER}/${listed}.json`]: {
-                        'zzzscope.zzzname': placeholder('the later one'),
+                customDatasetFile({
+                    placeholders: {
+                        [listed]: { 'zzzscope.zzzname': placeholder('the later one') },
                     },
                 })
             )
@@ -455,7 +467,9 @@ suite('Custom datasets in the Dataset shape', () => {
         this.timeout(60000);
         const entry = entryOf(
             'pluginplaceholders.json',
-            inShape({ 'placeholders/ZzzPlugin.json': { 'zzzscope.zzzname': placeholder('') } })
+            customDatasetFile({
+                placeholders: { ZzzPlugin: { 'zzzscope.zzzname': placeholder('') } },
+            })
         );
         await load(entry);
         assert.ok(completionOf('', 'zzzscope'));
@@ -469,17 +483,17 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test("turning a Placeholder Dataset's Plugin off hides its Placeholders, a built-in one's", async function () {
         this.timeout(60000);
-        const files = builtInPlaceholderPaths();
-        /** The first segments of the Placeholders of a file, as completions offer them. */
-        const firstSegments = (file: string) =>
-            Object.entries(builtInPlaceholders(file))
+        const plugins = pluginsWithPlaceholders();
+        /** The first segments of the Placeholders of a Plugin, as completions offer them. */
+        const firstSegments = (plugin: string) =>
+            Object.entries(builtInPlaceholders(plugin))
                 .flatMap(([name, { aliases }]) => [name, ...aliases])
                 .map((written) => written.split('.')[0].toLowerCase())
                 .filter(isPlain);
-        const [file, own] = files
+        const [plugin, own] = plugins
             .map((each): [string, string[]] => {
                 const others = new Set(
-                    files.filter((other) => other !== each).flatMap(firstSegments)
+                    plugins.filter((other) => other !== each).flatMap(firstSegments)
                 );
                 const segments = new Set(firstSegments(each));
                 return [each, [...segments].filter((segment) => !others.has(segment))];
@@ -491,7 +505,7 @@ suite('Custom datasets in the Dataset shape', () => {
             assert.ok(offered().includes(segment), segment);
         }
 
-        disabled = new Set([path.basename(file, '.json')]);
+        disabled = new Set([plugin]);
         await load();
 
         assert.deepStrictEqual(
@@ -501,16 +515,15 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(errors, []);
     });
 
-    test('turning Plugins on and off asks of each Placeholder Dataset the Plugin its file names, so MythicScribe.enabledPlugins gains no lower-case key', async function () {
+    test('turning Plugins on and off asks of each Placeholder Dataset its Plugin as the data names it, so MythicScribe.enabledPlugins gains no lower-case key', async function () {
         this.timeout(60000);
         const entry = entryOf(
             'askedplugins.json',
-            inShape({ 'placeholders/ZzzPlugin.json': { 'zzzscope.zzzname': placeholder('') } })
+            customDatasetFile({
+                placeholders: { ZzzPlugin: { 'zzzscope.zzzname': placeholder('') } },
+            })
         );
-        const plugins = [
-            ...builtInPlaceholderPaths().map((file) => path.basename(file, '.json')),
-            'ZzzPlugin',
-        ];
+        const plugins = [...pluginsWithPlaceholders(), 'ZzzPlugin'];
         await load(entry);
         disabled = new Set(plugins);
         await load(entry);
@@ -529,11 +542,9 @@ suite('Custom datasets in the Dataset shape', () => {
         await load(
             entryOf(
                 'metakeywords.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': { 'zzzscope.zzzname': placeholder('') },
-                    'placeholders/metakeywords.json': [
-                        metaKeyword('zzzkeyword', 'ZZZTYPE', 'the custom one'),
-                    ],
+                customDatasetFile({
+                    placeholders: { ZzzPlugin: { 'zzzscope.zzzname': placeholder('') } },
+                    metaKeywords: [metaKeyword('zzzkeyword', 'ZZZTYPE', 'the custom one')],
                 })
             )
         );
@@ -547,17 +558,15 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test('a Meta keyword with a built-in keyword replaces it', async function () {
         this.timeout(60000);
-        const { keyword } = shippedDatasets()
-            .list<{ keyword: string; originType: string }>(META_KEYWORDS_DATASET)
-            .find((builtIn) => builtIn.originType === 'ALL' && isPlain(builtIn.keyword))!;
+        const { keyword } = shippedDatasets().metaKeywords.find(
+            (builtIn) => builtIn.originType === 'ALL' && isPlain(builtIn.keyword)
+        )!;
         await load(
             entryOf(
                 'replacedkeyword.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': { 'zzzscope.zzzname': placeholder('') },
-                    'placeholders/metakeywords.json': [
-                        metaKeyword(keyword, 'ALL', 'the custom one'),
-                    ],
+                customDatasetFile({
+                    placeholders: { ZzzPlugin: { 'zzzscope.zzzname': placeholder('') } },
+                    metaKeywords: [metaKeyword(keyword, 'ALL', 'the custom one')],
                 })
             )
         );
@@ -572,19 +581,15 @@ suite('Custom datasets in the Dataset shape', () => {
         await load(
             entryOf(
                 'earlierkeyword.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': { 'zzzscope.zzzname': placeholder('') },
-                    'placeholders/metakeywords.json': [
-                        metaKeyword('zzzkeyword', 'ZZZTYPE', 'the earlier one'),
-                    ],
+                customDatasetFile({
+                    placeholders: { ZzzPlugin: { 'zzzscope.zzzname': placeholder('') } },
+                    metaKeywords: [metaKeyword('zzzkeyword', 'ZZZTYPE', 'the earlier one')],
                 })
             ),
             entryOf(
                 'laterkeyword.json',
-                inShape({
-                    'placeholders/metakeywords.json': [
-                        metaKeyword('zzzkeyword', 'ZZZTYPE', 'the later one'),
-                    ],
+                customDatasetFile({
+                    metaKeywords: [metaKeyword('zzzkeyword', 'ZZZTYPE', 'the later one')],
                 })
             )
         );
@@ -598,14 +603,18 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test('a Placeholder Dataset or Meta keywords that cannot be read are left out, with an error that names them, and the built-in Placeholders stay', async function () {
         this.timeout(60000);
-        const [file] = builtInPlaceholderPaths();
-        const name = Object.keys(builtInPlaceholders(file)).find(isPlain)!;
+        const [plugin] = pluginsWithPlaceholders();
+        const name = Object.keys(builtInPlaceholders(plugin)).find(isPlain)!;
+        const placeholders = {
+            placeholders: { ZzzPlugin: { 'zzzscope.zzzname': { aliases: 'zzz' } } },
+        } as unknown as Datasets;
+        const metaKeywords = { metaKeywords: [{ keyword: 'zzzkeyword' }] } as Datasets;
         await load(
             entryOf(
                 'broken.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': { 'zzzscope.zzzname': { aliases: 'zzz' } },
-                    'placeholders/metakeywords.json': [{ keyword: 'zzzkeyword' }],
+                customDatasetFile({
+                    ...placeholders,
+                    ...metaKeywords,
                 })
             )
         );
@@ -613,21 +622,21 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.strictEqual(completionOf('', 'zzzscope'), undefined);
         assert.ok(completionOfPlaceholder(name), name);
         assert.strictEqual(errors.length, 2, errors.join('\n'));
-        assert.ok(errors[0].includes('placeholders/ZzzPlugin.json'), errors[0]);
-        assert.ok(errors[1].includes('placeholders/metakeywords.json'), errors[1]);
+        assert.ok(errors[0].includes(nameInLog(placeholders)), errors[0]);
+        assert.ok(errors[1].includes(nameInLog(metaKeywords)), errors[1]);
     });
 
     test("a Placeholder named like a built-in Placeholder's alias is its own, and the built-in one loses that alias", async function () {
         this.timeout(60000);
-        const [name, { aliases, description }] = builtInPlaceholderPaths()
-            .flatMap((file) => Object.entries(builtInPlaceholders(file)))
+        const [name, { aliases, description }] = Object.values(shippedDatasets().placeholders)
+            .flatMap((placeholders) => Object.entries(placeholders))
             .find(([written, entry]) => isPlain(written) && entry.aliases.some(isPlain))!;
         const alias = aliases.find(isPlain)!;
         await load(
             entryOf(
                 'alias.json',
-                inShape({
-                    'placeholders/ZzzPlugin.json': { [alias]: placeholder('the custom one') },
+                customDatasetFile({
+                    placeholders: { ZzzPlugin: { [alias]: placeholder('the custom one') } },
                 })
             )
         );
@@ -642,8 +651,11 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test('an entry without elementType that points at a Bundle loads the files it lists, of the Dataset shape and of the old format', async function () {
         this.timeout(60000);
-        write('bundled.json', inShape({ 'targeters/Custom.json': [mechanic('zzzbundled')] }));
-        write('old.json', [mechanic('zzzold')]);
+        write(
+            'bundled.json',
+            customDatasetFile({ objects: { targeter: { Custom: [mechanic('zzzbundled')] } } })
+        );
+        write('old.json', [{ plugin: 'MythicMobs', ...mechanic('zzzold') }]);
         write('inner.json', [{ source: 'File', pathOrUrl: './bundled.json' }]);
         await load(
             entryOf('bundle.json', [
@@ -672,7 +684,10 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test('a Bundle without elementType that lists itself is reported once, and the rest loads', async function () {
         this.timeout(60000);
-        write('beside.json', inShape({ 'mechanics/Custom.json': [mechanic('zzzbesideself')] }));
+        write(
+            'beside.json',
+            customDatasetFile({ objects: { mechanic: { Custom: [mechanic('zzzbesideself')] } } })
+        );
         await load(
             entryOf('self.json', [
                 { source: 'File', pathOrUrl: './self.json' },
