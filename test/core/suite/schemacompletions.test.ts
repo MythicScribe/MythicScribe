@@ -152,7 +152,7 @@ suite('Schema completions', () => {
             again('Colors', 'Colors: $0'),
             again('Drops', 'Drops:\n- $0'),
             again('Entry', 'Entry: $0'),
-            again('Flag', 'Flag: ${1|true,false|}$0'),
+            again('Flag', 'Flag: $0'),
             again('Health', 'Health: $0'),
             again('Mode', 'Mode: $0'),
             again('Name', 'Name: $0'),
@@ -304,11 +304,45 @@ suite('Schema completions', () => {
             assertOffered(mob('  Tags:\n  - RED |'), mobSchema, []);
         });
 
-        test('in a list of an Enum with listed values, each value then a choice of them', () => {
+        test('after an option of true and false, both, true first', () => {
+            assertOffered(mob('  Flag: |'), mobSchema, BOOLEANS);
+            const bySortText = (itemsAt(mob('  Flag: |'), mobSchema) ?? []).sort((a, b) =>
+                (a.sortText ?? a.label).localeCompare(b.sortText ?? b.label)
+            );
+            assert.deepStrictEqual(
+                bySortText.map(({ label }) => label),
+                ['true', 'false']
+            );
+        });
+
+        test('in a list of an Enum with listed values, each value, then the listed ones', () => {
             assertOffered(mob('  Choices:\n  - |'), mobSchema, [
-                plain('BLUE', 'BLUE ${1|1,2|}'),
-                plain('RED', 'RED ${1|1,2|}'),
+                again('BLUE', 'BLUE '),
+                again('RED', 'RED '),
             ]);
+            assertOffered(mob('  Choices:\n  -|'), mobSchema, [
+                again('BLUE', ' BLUE '),
+                again('RED', ' RED '),
+            ]);
+            assertOffered(mob('  Choices:\n  - RED |'), mobSchema, [plain('1'), plain('2')]);
+            assertOffered(mob('  Choices:\n  - RED 1 |'), mobSchema, []);
+            assertOffered(mob('  Choices:\n  - RED| 1'), mobSchema, []);
+        });
+
+        // VS Code keeps offering the values of a `${1|a,b|}`, and nothing else, once the item that
+        // wrote it is undone.
+        test('no item writes a choice snippet', () => {
+            for (const rows of [
+                '  |',
+                '  Options:\n    |',
+                '  Choices:\n  - |',
+                '  Drops:\n  - |',
+            ]) {
+                const choices = offered(mob(rows), mobSchema).filter(({ insertText }) =>
+                    /\$\{\d+\|/.test(insertText)
+                );
+                assert.deepStrictEqual(choices, [], rows);
+            }
         });
 
         test('in a list of listed values, the values', () => {

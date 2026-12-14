@@ -27,6 +27,7 @@ export type LogLevel = (typeof LogLevel)[number];
 export const Check = [
     'duplicate-template',
     'duplicate-entry',
+    'duplicate-key',
     'missing-node',
     'name-case',
     'unknown-name',
@@ -39,7 +40,9 @@ export const checkDescriptions: Record<Check, string> = {
     'duplicate-template': 'A template given twice in one config.',
     'duplicate-entry':
         "The same name twice in a list that must be unique, such as a stat's `TriggerStats`.",
-    'missing-node': 'A name of a mob, item, metaskill or the like that no file defines.',
+    'duplicate-key':
+        'A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file.',
+    'missing-node': 'A name of a mob, item, metaskill, template or the like that no file defines.',
     'name-case':
         'A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent. `information` is suggested: the name works.',
     'unknown-name':

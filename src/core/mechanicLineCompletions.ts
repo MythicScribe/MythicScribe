@@ -311,22 +311,54 @@ const inlineConditions: Part = {
 };
 
 /**
- * After `=[` on a mechanic line, the list of an inline metaskill, on rows of its own one level
- * deeper by the editor's indent. The editor puts the rows after the first at the indent of the row.
+ * The item of a list in a value, by what its entries are. "Inline conditions" would be wrong: those
+ * are the conditions after a `?`.
  */
-const inlineMetaskill: Part = {
+const listItems: Partial<Record<LineObjectKind, { label: string; detail: string }>> = {
+    condition: { label: 'Conditions', detail: 'Generate the syntax for a list of conditions' },
+    auracomponent: {
+        label: 'Aura Components',
+        detail: 'Generate the syntax for a list of aura components',
+    },
+};
+const INLINE_METASKILL = {
+    label: 'Inline Metaskill',
+    detail: 'Generate the syntax for an inline metaskill',
+};
+
+/**
+ * Whether the list at the cursor can hold objects. The list of an attribute that no Dataset knows,
+ * and that of one with no Enum, as some that hold a metaskill are in the Datasets, can on a mechanic
+ * line alone, not on an AI goal, AI target or consume effect.
+ */
+function canHoldObjects({ lines, list }: MechanicLineHere): boolean {
+    if (list?.type && list.attribute) {
+        return true;
+    }
+    return lines === 'mechanic' && !(list?.attribute?.enumName ?? list?.attribute?.enum);
+}
+
+/**
+ * After `=[` on a mechanic line, the list that the attribute holds, such as an inline metaskill or
+ * conditions, on rows of its own one level deeper by the editor's indent. The editor puts the rows
+ * after the first at the indent of the row.
+ */
+const inlineList: Part = {
     triggers: ['['],
     offer(request) {
-        if (request.here?.lines !== 'mechanic' || request.charsBefore(2) !== '=[') {
+        const here = request.here;
+        if (
+            !here?.lines ||
+            !objectLines.includes(here.lines) ||
+            request.charsBefore(2) !== '=[' ||
+            !canHoldObjects(here)
+        ) {
             return undefined;
         }
+        const type = here.list?.type;
+        const { label, detail } = (type && listItems[type]) ?? INLINE_METASKILL;
         const indentation = ' '.repeat(request.indent);
-        return [
-            {
-                ...snippet('Inline Metaskill', `\n${indentation}- $0\n${indentation}`),
-                detail: 'Generate the syntax for an inline metaskill',
-            },
-        ];
+        return [{ ...snippet(label, `\n${indentation}- $0\n${indentation}`), detail }];
     },
 };
 
@@ -460,7 +492,7 @@ const parts: Part[] = [
     targeters,
     triggers,
     inlineConditions,
-    inlineMetaskill,
+    inlineList,
     metaskillsOfSkill,
     attributes,
     attributeValues,

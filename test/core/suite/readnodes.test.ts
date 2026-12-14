@@ -7,7 +7,7 @@ import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { AbstractScribeEnum } from '../../../src/core/datasets/ScribeEnum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
-import { readNodes } from '../../../src/core/mythicnodes/readNodes';
+import { lambdaMechanicOf, readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick, blankRows } from '../quick';
 import { shippedDatasets, useShippedComposedEnums, useShippedFileTypes } from '../shippedDatasets';
@@ -44,6 +44,42 @@ suite('Reading Nodes', () => {
         assert.strictEqual(nodes[0].description.text, ' A mob\n');
         assert.strictEqual(nodes[0].type, 'mob');
         assert.strictEqual(nodes[0].uri, uri);
+    });
+
+    test('a Node whose key is in quotes has its name, description and Links', () => {
+        const text = '# A\nA:\n  Mount: B\n# Zed\n"Zed":\n  Mount: C\n';
+        const [a, zed] = readNodes(text, mobType, uri).nodes;
+
+        assert.deepStrictEqual([a.description.text, zed.description.text], [' A\n', ' Zed\n']);
+        assert.strictEqual(`${zed.name.text} ${span(zed.name.range)}`, 'Zed 4:1-4:4');
+        assert.deepStrictEqual([a.range, zed.range].map(span), ['0:0-2:10', '3:0-6:0']);
+        assert.deepStrictEqual(
+            [a, zed].map(({ links }) => links.map(({ link }) => link.name)),
+            [['B'], ['C']]
+        );
+    });
+
+    // The quick fix of a Finding on a top-level key writes one between the description and the key.
+    test('a line comment above a Node is no part of its description', () => {
+        const text = [
+            '# @mechanic',
+            '# @param {String} amount - The amount',
+            '# mythicscribe-disable-next-line duplicate-key',
+            'Foo:',
+            '  Skills: []',
+            '',
+        ].join('\n');
+        const [foo] = readNodes(text, nodeFileType('metaskill'), uri).nodes;
+
+        assert.strictEqual(
+            foo.description.text,
+            ' @mechanic\n @param {String} amount - The amount\n'
+        );
+        assert.deepStrictEqual(
+            lambdaMechanicOf(foo)?.attributes.map(({ description }) => description),
+            ['- The amount']
+        );
+        assert.strictEqual(at(foo.range), '0:0');
     });
 
     test('each Node has its Links, with their places in the file', () => {
@@ -84,6 +120,18 @@ suite('Reading Nodes', () => {
         );
     });
 
+    test('a template named twice keeps both places', () => {
+        const [a] = readNodes('A:\n  Template: P, Q, P\n', mobType, uri).nodes;
+
+        assert.deepStrictEqual(
+            [...a.templates].map(([name, ranges]) => [name, ranges.map(at)]),
+            [
+                ['P', ['1:12', '1:18']],
+                ['Q', ['1:15']],
+            ]
+        );
+    });
+
     test('an Option whose Schema says `unique` gives a finding for a name it repeats', () => {
         const mob = nodeFileType('mob', {
             Guards: { type: 'list', of: 'mob', unique: true, description },
@@ -95,6 +143,21 @@ suite('Reading Nodes', () => {
         assert.deepStrictEqual(
             findings.map(({ check, message, range }) => `${check} ${message} ${at(range)}`),
             ['duplicate-entry Duplicate mob Zed found in Guards of mob A 3:4']
+        );
+    });
+
+    test('a key that its section has already is a finding on the key, and names the section', () => {
+        const text =
+            'A:\n  Options:\n    X: 1\n    X: 2\n  Options:\n    Y: 1\nB:\n  Options:\n    X: 1\nA:\n  Health: 1\n';
+        const { findings } = readNodes(text, mobType, uri);
+
+        assert.deepStrictEqual(
+            findings.map(({ check, message, range }) => `${check} ${message} ${span(range)}`),
+            [
+                'duplicate-key Duplicate key X found in Options 3:4-3:5',
+                'duplicate-key Duplicate key Options found in A 4:2-4:9',
+                'duplicate-key Duplicate mob A found in this file 9:0-9:1',
+            ]
         );
     });
 

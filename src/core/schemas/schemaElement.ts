@@ -1,9 +1,10 @@
 /**
- * The one search of the Schema. It reads plain text, and answers two questions with
+ * The one search of the Schema. It reads plain text, and answers these questions with
  * the same walk from the top of the text down:
  * - what is here: the Schema element of a key, or of the list a line is an element of
  *   (hover, values, Links, the formatter);
- * - what can go here: the options of a new line (completion).
+ * - what can go here: the options of a new line (completion);
+ * - which keys does a section repeat, whatever the Schema (the Check `duplicate-key`).
  */
 import { isWholeFile } from '../datasets/schemaDatasets';
 import {
@@ -107,6 +108,25 @@ export function keyOfLine(line: string): { name: string; start: number; end: num
     return readLine(line)?.key;
 }
 
+/**
+ * What `readLine` reads, and a key that it does not read: one with a `:`, a blank or a quote in it,
+ * such as `minecraft:sharpness`. Text with a brace or a bracket is no key: it is a Mechanic line,
+ * whose values can have a `: ` in them.
+ */
+function readLineOfAnyKey(text: string): YamlLine | undefined {
+    const read = readLine(text);
+    if (!read || read.key) {
+        return read;
+    }
+    const content = blankComments(text).substring(read.content);
+    const colon = content.search(/:(?:\s|$)/);
+    const name = content.substring(0, colon).trimEnd();
+    if (name === '' || /^['"]/.test(name) || /[{}[\]]/.test(name)) {
+        return read;
+    }
+    return { ...read, key: { name, start: read.content, end: read.content + colon } };
+}
+
 // --- The plugin rule ---
 
 /** Whether completion offers an option: not if it is of a plugin that is off. */
@@ -131,6 +151,8 @@ type Scope =
     | { kind: 'map'; element: SchemaElement };
 
 interface Frame {
+    /** The name of its key. None for the root, and for the dash of a list entry. */
+    name?: string;
     /** Where its text starts: the key, or the dash of a list entry. */
     column: number;
     entry: boolean;
@@ -194,6 +216,7 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
     if (scope?.kind === 'names') {
         const context = { ...parent.context, node: name };
         return {
+            name,
             column,
             entry: false,
             line,
@@ -204,6 +227,7 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
     }
     const element = scope?.kind === 'options' ? lookup(scope.schema(), name) : undefined;
     return {
+        name,
         column,
         entry: false,
         line,
@@ -232,17 +256,21 @@ function entryFrame(parent: Frame, line: number, column: number, content: number
     };
 }
 
-/** Walks the lines, and calls `visit` on each line with the frames it ends with. */
+/**
+ * Walks the lines, and calls `visit` on each line with the frames it ends with. `readOf` says which
+ * keys it reads.
+ */
 function walk(
     lines: string[],
     root: Frame,
     until: number,
-    visit?: (line: number, read: YamlLine, stack: Frame[]) => void
+    visit?: (line: number, read: YamlLine, stack: Frame[]) => void,
+    readOf = readLine
 ): Frame[] {
     const stack = [root];
     const top = () => stack[stack.length - 1];
     for (let i = 0; i < until && i < lines.length; i++) {
-        const read = readLine(lines[i]);
+        const read = readOf(lines[i]);
         if (!read) {
             continue;
         }
@@ -315,6 +343,70 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions = 
         }
     });
     return keys;
+}
+
+/** A key that its section has already, on a line above. */
+export interface RepeatedKey {
+    name: string;
+    line: number;
+    /** Where the name starts and ends on its line. */
+    start: number;
+    end: number;
+    /** The name of the key that it is under. None for a top-level key. */
+    section?: string;
+}
+
+/**
+ * Each key of a text that its section has already: the second of a name and each after it, the
+ * top-level keys too, whatever the Schema. Each element of a list of sections is a section of its
+ * own. Left out are the rows that only look like keys, in a value over several rows such as the
+ * text of `|` or a Mechanic line, and those under a row that is no key.
+ */
+export function findRepeatedKeys(text: string): RepeatedKey[] {
+    const lines = rowsOf(text);
+    const parents = parentRows(lines);
+    const namesIn = new Map<Frame, Set<string>>();
+    const repeated: RepeatedKey[] = [];
+    const visit = (line: number, { key }: YamlLine, stack: Frame[]) => {
+        const holders = stack.slice(0, -1);
+        const section = holders[holders.length - 1];
+        if (
+            !key ||
+            (section.line !== line && section.line !== parents[line]) ||
+            holders.some((holder) => hasValue(lines, holder, readLineOfAnyKey))
+        ) {
+            return;
+        }
+        const names = namesIn.get(section) ?? new Set();
+        namesIn.set(section, names);
+        if (names.has(key.name)) {
+            repeated.push({
+                ...key,
+                line,
+                section: holders.flatMap(({ name }) => name ?? []).at(-1),
+            });
+        }
+        names.add(key.name);
+    };
+    walk(lines, rootFrame({}, { wholeFile: true }, text), Infinity, visit, readLineOfAnyKey);
+    return repeated;
+}
+
+/** The row that each row is under: the nearest one above it that starts to its left, or -1. */
+function parentRows(lines: string[]): number[] {
+    const above: { row: number; indent: number }[] = [];
+    return lines.map((line, row) => {
+        const read = readLine(line);
+        if (!read) {
+            return -1;
+        }
+        while (above.length > 0 && above[above.length - 1].indent >= read.indent) {
+            above.pop();
+        }
+        const parent = above.length > 0 ? above[above.length - 1].row : -1;
+        above.push({ row, indent: read.indent });
+        return parent;
+    });
 }
 
 /**
@@ -428,14 +520,19 @@ function nextRow(lines: string[], from: number, until = lines.length): YamlLine 
 /**
  * Whether the key or the dash of a frame has its value on its own line, such as `Skills: []` or
  * `- a`, so that no rows can go below it. An anchor (`&name`) and a tag (`!name`) come before a
- * value, and are none; a key after a dash is the first row of its entry.
+ * value, and are none; a key after a dash is the first row of its entry. `readOf` is what the walk
+ * that made the frame reads the lines with.
  */
-function hasValue(lines: string[], { line, entry, childColumn }: Frame): boolean {
+function hasValue(
+    lines: string[],
+    { line, entry, childColumn }: Frame,
+    readOf = readLine
+): boolean {
     if (line < 0) {
         return false;
     }
     const row = blankComments(lines[line]);
-    const key = keyOfLine(row);
+    const key = readOf(row)?.key;
     if (entry && key) {
         return false;
     }
