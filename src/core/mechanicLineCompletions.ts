@@ -327,10 +327,21 @@ const INLINE_METASKILL = {
 };
 
 /**
+ * Whether the list at the cursor can hold objects. The list of an attribute that no Dataset knows,
+ * and that of one with no Enum, as some that hold a metaskill are in the Datasets, can on a mechanic
+ * line alone, not on an AI goal, AI target or consume effect.
+ */
+function canHoldObjects({ lines, list }: MechanicLineHere): boolean {
+    if (list?.type && list.attribute) {
+        return true;
+    }
+    return lines === 'mechanic' && !(list?.attribute?.enumName ?? list?.attribute?.enum);
+}
+
+/**
  * After `=[` on a mechanic line, the list that the attribute holds, such as an inline metaskill or
- * conditions, on rows of its own one level deeper by the editor's
- * indent. The editor puts the rows after the first at the indent of the row. On an AI goal, AI
- * target or consume effect, only where the attribute is known to hold such a list.
+ * conditions, on rows of its own one level deeper by the editor's indent. The editor puts the rows
+ * after the first at the indent of the row.
  */
 const inlineList: Part = {
     triggers: ['['],
@@ -340,11 +351,12 @@ const inlineList: Part = {
             !here?.lines ||
             !objectLines.includes(here.lines) ||
             request.charsBefore(2) !== '=[' ||
-            (here.lines !== 'mechanic' && !here.listType)
+            !canHoldObjects(here)
         ) {
             return undefined;
         }
-        const { label, detail } = (here.listType && listItems[here.listType]) ?? INLINE_METASKILL;
+        const type = here.list?.type;
+        const { label, detail } = (type && listItems[type]) ?? INLINE_METASKILL;
         const indentation = ' '.repeat(request.indent);
         return [{ ...snippet(label, `\n${indentation}- $0\n${indentation}`), detail }];
     },

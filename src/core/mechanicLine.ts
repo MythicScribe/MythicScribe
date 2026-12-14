@@ -66,8 +66,11 @@ export interface MechanicLineHere {
      * in quotes, or in brackets or braces that are not of an object, has none.
      */
     valueWordStart?: number;
-    /** In a list in a value, such as `conditions=[ - ... ]`: what its entries are, if known. */
-    listType?: LineObjectKind;
+    /**
+     * In a list in a value, such as `conditions=[ - ... ]`: what its entries are, if they are
+     * objects, and the attribute, if the dataset knows it. See `Reader.listType`.
+     */
+    list?: { type?: LineObjectKind; attribute?: MythicAttribute };
     /**
      * Outside braces: the objects that the entry the cursor is in names before the word at the
      * cursor, such as the mechanic, the targeter and the conditions.
@@ -306,6 +309,8 @@ interface ListFrame {
     expectName: boolean;
     /** Ends at a `]`; the lines under a key end with the text. */
     nested: boolean;
+    /** The attribute in whose value it is, if the dataset knows it. */
+    attribute?: MythicAttribute;
     word?: Word;
     /** The objects of the entry that is read, up to its word. */
     objects: LineObject[];
@@ -515,11 +520,14 @@ class Reader {
             return;
         }
         if (char === '[' && !frame.started) {
+            const args = this.stack[this.stack.length - 2] as ArgsFrame;
+            const attribute = args.attribute?.attribute;
             this.stack.push({
                 kind: 'list',
-                type: this.listType(),
+                type: this.listType(attribute),
                 expectName: false,
                 nested: true,
+                attribute,
                 objects: [],
             });
         } else if (char === '{' && frame.word) {
@@ -542,14 +550,12 @@ class Reader {
     }
 
     /**
-     * What the entries of a list in the value of the attribute that is read are: conditions, aura
-     * components or mechanics, as the attribute says. The list of a known attribute that holds none
-     * of them, such as a list of blocks, has no type. An attribute that no Dataset knows, or one of
-     * an object that none knows, holds mechanics.
+     * What the entries of a list in the value of an attribute are: conditions, aura components or
+     * mechanics, as the attribute says. The list of a known attribute that holds none of them, such
+     * as a list of blocks, has no type. An attribute that no Dataset knows, or one of an object that
+     * none knows, holds mechanics.
      */
-    private listType(): LineObjectKind | undefined {
-        const args = this.stack[this.stack.length - 2] as ArgsFrame;
-        const attribute = args.attribute?.attribute;
+    private listType(attribute: MythicAttribute | undefined): LineObjectKind | undefined {
         if (!attribute) {
             return 'mechanic';
         }
@@ -643,7 +649,7 @@ class Reader {
                   };
             const about = {
                 objects: [...frame.objects],
-                ...(frame.nested && { listType: frame.type }),
+                ...(frame.nested && { list: { type: frame.type, attribute: frame.attribute } }),
             };
             return object ? { on: 'object', object, ...about } : { on: 'line', ...about };
         }

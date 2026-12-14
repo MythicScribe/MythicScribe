@@ -8,6 +8,7 @@ import {
     InsertTextFormat,
     MarkupKind,
 } from 'vscode-languageserver-types';
+import { retriggerCompletionsCommand } from '@core/completionCommands';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '@core/datasets/ScribeMechanic';
 import type { FileTypeInfo } from '@core/fileType';
@@ -22,11 +23,26 @@ import {
     symbolBefore,
 } from '@core/textPlaces';
 
-/** What the completions say of a tag, and the snippet that writes it, if not the tag alone. */
-const commentTags: Record<
-    CommentTags,
-    { description: string; documentation?: string; snippet?: () => string; hidden?: boolean }
-> = {
+/** What the completions say of a tag, and write for it. */
+interface CommentTag {
+    description: string;
+    documentation?: string;
+    hidden?: boolean;
+    /** The snippet that writes it, if not the tag alone. */
+    snippet?: string;
+    /**
+     * What can be written as its first value. The item of the tag asks for it once inserted, never
+     * as a choice snippet, as `afterKey` in `schemas/schemaCompletions.ts` says.
+     */
+    values?: {
+        /** The tag and the value, up to the cursor, after the `#` and the blanks of the row. */
+        before: RegExp;
+        kind: CompletionItemKind;
+        names: () => string[];
+    };
+}
+
+const commentTags: Record<CommentTags, CommentTag> = {
     plugin: {
         description: 'The plugin this mechanic belongs to',
     },
@@ -34,10 +50,16 @@ const commentTags: Record<
         description: 'A skill parameter of the MetaSkill',
         documentation:
             'paramType can be any single enum identifier or a comma-separated list of values.',
-        snippet: () =>
-            'param {${1|Comma-Separated list of values,' +
-            getScribeEnumHandler().getEnumList().join(',') +
-            '|}} ${2:paramName} - ${3:description}',
+        snippet: 'param {$1} ${2:paramName} - ${3:description}',
+        values: {
+            before: /^@param\s+\{([^\s{},]*)$/,
+            kind: CompletionItemKind.Enum,
+            // A name with a comma is that of the values that an Attribute lists itself.
+            names: () =>
+                getScribeEnumHandler()
+                    .getEnumList()
+                    .filter((name) => !name.includes(',')),
+        },
     },
     link: {
         description: 'The reference link for the source of this MetaSkill',
@@ -48,10 +70,11 @@ const commentTags: Record<
     },
     extend: {
         description: 'The MetaSkill/Mechanic this one extends, inheriting all of its parameters',
-        snippet: () =>
-            'extend ${1|' +
-            ScribeMechanicHandler.registry.mechanic.mechanicClasses.join(',') +
-            '|}',
+        values: {
+            before: /^@extend\s+([^\s{},]*)$/,
+            kind: CompletionItemKind.Class,
+            names: () => ScribeMechanicHandler.registry.mechanic.mechanicClasses,
+        },
     },
     author: {
         description: 'The author(s) of this MetaSkill',
@@ -88,9 +111,41 @@ export function commentTagCompletionsAt(
             ...(tag.documentation && {
                 documentation: { kind: MarkupKind.Markdown, value: tag.documentation },
             }),
-            insertText: tag.snippet ? tag.snippet() : `${name} $0`,
+            insertText: tag.snippet ?? `${name} $0`,
             insertTextFormat: InsertTextFormat.Snippet,
+            ...(tag.values && { command: retriggerCompletionsCommand }),
         }));
+}
+
+/**
+ * The values of a tag of a metaskill's comment, on a comment row in the first column of a metaskill
+ * file: the classes of the mechanics after `# @extend `, and the Enums after `# @param {`. Each
+ * replaces the value at the cursor.
+ */
+export function commentTagValuesAt(
+    text: string,
+    offset: number,
+    fileType: FileTypeInfo | undefined
+): CompletionItem[] | undefined {
+    const start = rowStart(text, offset);
+    if (fileType?.key !== 'metaskill' || start === offset || !startsComment(text, start)) {
+        return undefined;
+    }
+    const before = text.substring(start + 1, offset).trimStart();
+    for (const { values } of Object.values(commentTags)) {
+        const written = values?.before.exec(before)?.[1];
+        if (!values || written === undefined) {
+            continue;
+        }
+        const rest = /^[^\s{},]*/.exec(text.substring(offset))![0];
+        const range = rangesOf(text)(offset - written.length, offset + rest.length);
+        return values.names().map((name) => ({
+            label: name,
+            kind: values.kind,
+            textEdit: { range, newText: name },
+        }));
+    }
+    return undefined;
 }
 
 /**

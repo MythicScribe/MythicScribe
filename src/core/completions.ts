@@ -4,7 +4,11 @@
  */
 import type { CompletionItem } from 'vscode-languageserver-types';
 
-import { commentTagCompletionsAt, lineCommentCompletionsAt } from './commentCompletions';
+import {
+    commentTagCompletionsAt,
+    commentTagValuesAt,
+    lineCommentCompletionsAt,
+} from './commentCompletions';
 import { placeholderCompletionsAt } from './datasets/ScribePlaceholder';
 import type { FileTypeInfo } from './fileType';
 import {
@@ -80,6 +84,10 @@ const families: Family[] = [
         triggers: ['@'],
         offer: ({ text, offset, fileType, trigger }) =>
             commentTagCompletionsAt(text, offset, fileType, trigger),
+    },
+    {
+        triggers: [' ', '{'],
+        offer: ({ text, offset, fileType }) => commentTagValuesAt(text, offset, fileType),
     },
     {
         triggers: [' ', ','],

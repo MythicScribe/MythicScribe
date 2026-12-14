@@ -564,6 +564,23 @@ suite('Completions', () => {
                     again('Conditions', '\n  - $0\n  '),
                 ]);
                 assertOffered(goals('flee{types=['), { trigger: '[' }, []);
+                assertOffered(goals('flee{mobconditons=['), { trigger: '[' }, []);
+                assertOffered(goals('nosuchgoal{conditions=['), { trigger: '[' }, []);
+            } finally {
+                useRegistries();
+            }
+        });
+
+        test('after the `=[` of an attribute whose Enum is of something else, nothing', () => {
+            useRegistries(
+                object('paint', [{ name: ['colors'], enum: 'pinnedcolor' }, { name: ['onend'] }])
+            );
+            try {
+                assertOffered(skills('paint{colors=['), { trigger: '[' }, []);
+                const metaskill = [again('Inline Metaskill', '\n  - $0\n  ')];
+                // Some attributes that hold a metaskill have no Enum in the Datasets.
+                assertOffered(skills('paint{onend=['), { trigger: '[' }, metaskill);
+                assertOffered(skills('paint{nosuch=['), { trigger: '[' }, metaskill);
             } finally {
                 useRegistries();
             }
@@ -730,13 +747,10 @@ suite('Completions', () => {
     suite('Comment tags', () => {
         const TAGS = [
             plain('author', 'author $0'),
-            plain('extend', 'extend ${1|damage,skill,message|}'),
+            again('extend', 'extend $0'),
             plain('link', 'link $0'),
             plain('mechanic', 'mechanic $0'),
-            plain(
-                'param',
-                'param {${1|Comma-Separated list of values,pinnedcolor|}} ${2:paramName} - ${3:description}'
-            ),
+            again('param', 'param {$1} ${2:paramName} - ${3:description}'),
             plain('plugin', 'plugin $0'),
         ];
 
@@ -747,6 +761,43 @@ suite('Completions', () => {
         test('in a mob file, or not right after `# `, nothing', () => {
             assertOffered(mob('# @|'), { trigger: '@' }, []);
             assertOffered('Fireball:\n#  @|', { trigger: '@', ...SKILLS_FOLDER }, []);
+        });
+
+        test('after `@extend`, the classes of the mechanics, over the one written', () => {
+            const classes = (range: string) =>
+                ['damage', 'message', 'skill'].map((name) => ({ ...plain(name), range }));
+            for (const trigger of [undefined, ' ']) {
+                assertOffered('# @extend |', { trigger, ...SKILLS_FOLDER }, classes('0:10-0:10'));
+            }
+            assertOffered('# @extend da|mage', SKILLS_FOLDER, classes('0:10-0:16'));
+            assertOffered('# @extend damage |', SKILLS_FOLDER, []);
+            assertOffered('# @extend |', {}, []);
+            assertOffered('  # @extend |', SKILLS_FOLDER, []);
+        });
+
+        test('in the braces of `@param`, the Enums, over the one written', () => {
+            const enums = (range: string) => [{ ...plain('pinnedcolor'), range }];
+            for (const trigger of [undefined, '{']) {
+                assertOffered(
+                    '# @param {|} name - text',
+                    { trigger, ...SKILLS_FOLDER },
+                    enums('0:10-0:10')
+                );
+            }
+            assertOffered('# @param {pin|ned} name', SKILLS_FOLDER, enums('0:10-0:16'));
+            assertOffered('# @param {a,|} name', SKILLS_FOLDER, []);
+            assertOffered('# @param {a} |', SKILLS_FOLDER, []);
+        });
+
+        // Such an Enum is named by its values, with commas between them.
+        test('the Enum of the values that an attribute lists itself is not offered', () => {
+            getScribeEnumHandler().addLambdaEnum('left,right', ['left', 'right']);
+            const { text, offset } = splitCursor('# @param {|}');
+            const items = completionsAt(text, offset, fileTypeIn(SKILLS_FOLDER.folder), '{') ?? [];
+            assert.deepStrictEqual(
+                items.filter(({ label }) => label.includes(',')),
+                []
+            );
         });
     });
 
