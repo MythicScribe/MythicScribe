@@ -9,7 +9,7 @@ The kind of config file a document is, such as mob or metaskill. A document has 
 _Avoid_: document type, schema type
 
 **Node**:
-One named entry in a config file, such as a mob or a metaskill. Its kind is the **File type** of the file that defines it; some File types, such as the plugins' own config files, hold no Nodes. Two files can each define a Node with the same name.
+One named entry in a config file, such as a mob or a metaskill. Its kind is the **File type** of the file that defines it; some File types, such as the plugins' own config files, hold no Nodes. Two files can each define a Node with the same name. Its **File type** says whether the plugin finds it by its exact name, as a mob, or whatever the capital letters, as a reagent: then names that differ only in those are the same name.
 _Avoid_: entry, object
 
 **Option**:

@@ -13,7 +13,7 @@ import { optionsAskedOf } from '@core/datasets/composedEnums';
 import type { LambdaMechanicLookup } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { isLink, isNamed, kindsInWords } from '@core/links';
-import type { NodeKind } from '@core/fileType';
+import { lookedUpName, type NodeKind } from '@core/fileType';
 
 import { MythicNode, NodeLink, NodeLookup } from './MythicNode';
 import { type FileReading, lambdaMechanicOf, NodeFileType, NodeMark, readNodes } from './readNodes';
@@ -47,8 +47,8 @@ interface StoredDocument {
     marks: NodeMark[];
     /** The rows that line comments cover, and the Checks they silence there. */
     silenced: SilencedRows;
-    /** The Links that name nothing, as findings. */
-    brokenLinks: Finding[];
+    /** The Findings of its Links: of those that name nothing, or a name in another case. */
+    linkFindings: Finding[];
 }
 
 /**
@@ -78,9 +78,9 @@ interface AskedName extends NodeName {
 /** The values of the options asked of a name, of the Node that `getNode` finds for it. */
 type AskedValues = Map<string, (string | undefined)[]>;
 
-/** A kind of Node and a name, as one key. */
+/** A kind of Node and a name, as one key: equal for the names that the Plugin takes for one. */
 function nameKey(type: NodeKind, name: string): string {
-    return `${type}:${name}`;
+    return `${type}:${lookedUpName(type, name)}`;
 }
 
 /** Adds a value to the list of a key. */
@@ -98,15 +98,22 @@ function takeFrom<T>(map: Map<string, T[]>, key: string, value: T): void {
     }
 }
 
-/** The names, by {@link nameKey}, of the Nodes of one list that the other has none of. */
-function namesInOneOf(one: readonly MythicNode[], other: readonly MythicNode[]): Set<string> {
-    const keysOf = (nodes: readonly MythicNode[]) =>
-        new Set(nodes.map((node) => nameKey(node.type, node.name.text)));
-    const [ones, others] = [keysOf(one), keysOf(other)];
-    return new Set([
-        ...[...ones].filter((name) => !others.has(name)),
-        ...[...others].filter((name) => !ones.has(name)),
-    ]);
+/**
+ * The Finding of a Link whose name is written with other capital letters than in each file that
+ * defines it, if it is: `defined` are the Nodes it names, the one that Go to Definition lists first
+ * at the start. Only a kind whose names ignore capital letters has such a Link.
+ */
+function nameCaseFinding({ link, range }: NodeLink, defined: MythicNode[]): Finding | undefined {
+    const [first] = defined;
+    if (!first || defined.some(({ name }) => name.text === link.name)) {
+        return undefined;
+    }
+    const kind = first.type.charAt(0).toUpperCase() + first.type.slice(1);
+    return {
+        check: 'name-case',
+        range,
+        message: `${kind} \`${link.name}\` is written \`${first.name.text}\` where it is defined`,
+    };
 }
 
 /** Whether two lists of values, or two lacks of a Node, are the same. */
@@ -289,11 +296,15 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         this.recheckLinksTo(changed, uri);
     }
 
+    /**
+     * Forgets everything. The names go as a whole, not one by one: a new set of Datasets can have
+     * changed the key of a name ({@link nameKey}) since its Node was added.
+     */
     forgetAll(): void {
-        for (const { uri } of this.documents.values()) {
-            this.remove(uri);
-        }
+        this.documents.clear();
         this.kept.clear();
+        this.named.clear();
+        this.lambdas.clear();
         this.options.findings?.forgetAll();
     }
 
@@ -345,15 +356,16 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         return count;
     }
 
-    /** The Nodes of the kind by name: the first of each name. */
+    /** The Nodes of the kind by name, as the file writes it: the first of each name. */
     namedNodesOf(type: NodeKind): Map<string, MythicNode> {
-        const named = new Map<string, MythicNode>();
+        const first = new Map<string, MythicNode>();
         for (const node of this.nodesOf(type)) {
-            if (!named.has(node.name.text)) {
-                named.set(node.name.text, node);
+            const key = nameKey(type, node.name.text);
+            if (!first.has(key)) {
+                first.set(key, node);
             }
         }
-        return named;
+        return new Map([...first.values()].map((node) => [node.name.text, node]));
     }
 
     /**
@@ -366,15 +378,15 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     }
 
     /**
-     * The Findings of a document, of the Checks that are on now: those of its reading and its
-     * Links that name nothing, but those that its line comments silence.
+     * The Findings of a document, of the Checks that are on now: those of its reading and of its
+     * Links, but those that its line comments silence.
      */
     findingsOf(uri: string): ShownFinding[] {
         const document = this.documents.get(this.keyOf(uri));
         if (!document) {
             return [];
         }
-        return shownFindings([...document.findings, ...document.brokenLinks], document.silenced);
+        return shownFindings([...document.findings, ...document.linkFindings], document.silenced);
     }
 
     /** Sends the Findings of every document again: what a change of the levels of the Checks asks. */
@@ -430,7 +442,7 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     }
 
     private add(uri: string, text: string, reading: FileReading): StoredDocument {
-        const document: StoredDocument = { uri, text, ...reading, brokenLinks: [] };
+        const document: StoredDocument = { uri, text, ...reading, linkFindings: [] };
         this.documents.set(this.keyOf(uri), document);
         for (const node of document.nodes) {
             addTo(this.named, nameKey(node.type, node.name.text), node);
@@ -462,10 +474,11 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
 
     /**
      * Makes a change of a document that leaves it with the Nodes `after`, and gives the names
-     * that came or went with it, and those whose Node, as `getNode` finds it, has a new value of
-     * an option that a Composed Enum asks (`where`): whether the Enum holds them can change, as
-     * `isNamed` reads it. Only the names of the document can find another Node after the change,
-     * so only they, and the names whose templates lead to one of them, are compared.
+     * that came or went with it, or whose spellings changed, and those whose Node, as `getNode`
+     * finds it, has a new value of an option that a Composed Enum asks (`where`): whether the Enum
+     * holds them can change, as `isNamed` reads it. Only the names of the document can find
+     * another Node after the change, so only they, and the names whose templates lead to one of
+     * them, are compared.
      */
     private namesChangedBy(
         uri: string,
@@ -473,17 +486,39 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         change: () => void
     ): Set<string> {
         const before = this.nodesIn([uri]);
-        const changed = namesInOneOf(before, after);
+        const names = new Set(
+            [...before, ...after].map((node) => nameKey(node.type, node.name.text))
+        );
         const asked = this.namesBuiltOn([...before, ...after]);
+        const spellingsBefore = this.spellings(names);
         const valuesBefore = this.askedValues(asked);
         change();
+        const spellingsAfter = this.spellings(names);
         const valuesAfter = this.askedValues(asked);
+        const changed = new Set(
+            [...names].filter(
+                (name) => !sameValues(spellingsBefore.get(name), spellingsAfter.get(name))
+            )
+        );
         for (const name of asked.keys()) {
             if (!sameValues(valuesBefore.get(name), valuesAfter.get(name))) {
                 changed.add(name);
             }
         }
         return changed;
+    }
+
+    /**
+     * How the files that define each name, by {@link nameKey}, write it, each spelling once: none
+     * for a name that no file defines.
+     */
+    private spellings(names: ReadonlySet<string>): Map<string, string[]> {
+        return new Map(
+            [...names].map((key) => [
+                key,
+                [...new Set(this.named.get(key)?.map(({ name }) => name.text))],
+            ])
+        );
     }
 
     /**
@@ -542,16 +577,29 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         return values;
     }
 
-    /** Warns of each Link to a Node that no file defines, unless it is a Built-in name. */
+    /**
+     * Finds each Link to a Node that no file defines, unless it is a Built-in name, and each whose
+     * name is written in another case than where it is defined.
+     */
     private checkLinks(document: StoredDocument): void {
-        document.brokenLinks = document.nodes.flatMap((node) =>
-            this.linksOf(node)
-                .filter(({ link }) => !isNamed(link, this))
-                .map(({ link, range }) => ({
-                    check: 'missing-node' as const,
-                    range,
-                    message: `Unresolved ${kindsInWords(link)} at ${node.name.text} -> ${link.name}`,
-                }))
+        document.linkFindings = document.nodes.flatMap((node) =>
+            this.linksOf(node).flatMap((nodeLink) => this.findingOfLink(node, nodeLink) ?? [])
+        );
+    }
+
+    /** The one Finding of a Link of a Node, if it has one. */
+    private findingOfLink(node: MythicNode, nodeLink: NodeLink): Finding | undefined {
+        const { link, range } = nodeLink;
+        if (!isNamed(link, this)) {
+            return {
+                check: 'missing-node',
+                range,
+                message: `Unresolved ${kindsInWords(link)} at ${node.name.text} -> ${link.name}`,
+            };
+        }
+        return nameCaseFinding(
+            nodeLink,
+            link.nodeKinds.flatMap((kind) => this.getNodes(kind, link.name))
         );
     }
 

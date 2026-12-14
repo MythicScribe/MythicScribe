@@ -721,6 +721,7 @@ suite('Completions', () => {
             check('duplicate-entry'),
             check('duplicate-template'),
             check('missing-node'),
+            check('name-case'),
             check('unknown-name'),
         ];
 

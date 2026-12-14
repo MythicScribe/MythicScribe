@@ -238,6 +238,7 @@ export function readFileTypeDataset(data: unknown): Record<string, FileType> {
             identifiers: [isListOfText, 'a list of names'],
             schema: [isText, 'text'],
             sections: [isObjectOfText, 'a set of Schema names'],
+            namesIgnoreCase: [isTrueOrFalse, 'true or false'],
             builtInNames: [isText, 'text'],
         });
     }
@@ -346,6 +347,10 @@ export function readMetaKeywordDataset(data: unknown): MetaKeyword[] {
 
 function isText(value: unknown): value is string {
     return typeof value === 'string';
+}
+
+function isTrueOrFalse(value: unknown): boolean {
+    return typeof value === 'boolean';
 }
 
 function isListOfText(value: unknown): value is string[] {

@@ -637,6 +637,17 @@
               "default": "off",
               "markdownDescription": "A name of a mob, item, metaskill or the like that no file defines."
             },
+            "name-case": {
+              "type": "string",
+              "enum": [
+                "off",
+                "information",
+                "warning",
+                "error"
+              ],
+              "default": "off",
+              "markdownDescription": "A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent. `information` is suggested: the name works."
+            },
             "unknown-name": {
               "type": "string",
               "enum": [
@@ -664,6 +675,7 @@
             "duplicate-template": "off",
             "duplicate-entry": "off",
             "missing-node": "off",
+            "name-case": "off",
             "unknown-name": "off",
             "disabled-plugin-name": "off"
           }

@@ -78,6 +78,7 @@ MythicScribe can look for problems in your config files and show them in the Pro
   "duplicate-template": "warning",
   "duplicate-entry": "warning",
   "missing-node": "error",
+  "name-case": "information",
   "unknown-name": "warning",
   "disabled-plugin-name": "information"
 }
@@ -88,10 +89,13 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `duplicate-template` | A template given twice in one config |
 | `duplicate-entry` | The same name twice in a list that must be unique, such as a stat's `TriggerStats` |
 | `missing-node` | A name of a mob, item, metaskill or the like that no file defines |
+| `name-case` | A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent |
 | `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition, `?inlinecondition`, AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]` |
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 
 Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
+
+`name-case` suggests the spelling of the file that defines the name: "Reagent `RAGE` is written `rage` where it is defined". `information` is a good level for it, since the name works: the plugin finds these kinds by their name whatever its capital letters, so such a name links to its Node and is never a `missing-node`. With one spelling everywhere, a search for the name finds every use. A name that some file defines just as written has no entry. The name of a mob, item, metaskill, droptable or stat must match exactly, so there another spelling is a `missing-node`.
 
 `unknown-name` suggests the known name of the same kind that is one or two letters away, if only one is: "Unknown mechanic `damge`. Did you mean `damage`?". `warning` is a good level for it, since MythicMobs rejects an unknown mechanic. A word with a placeholder (`<...>`) in it is not checked. When the name is right, as for a plugin that the datasets do not cover, add a [Custom Dataset](#custom-datasets) that has it, set the Check to `"off"`, or write the comment below above the line. A new Custom Dataset takes the warning away at once.
 
@@ -152,7 +156,7 @@ The Dataset catalog, [MythicScribe/Dataset-Catalog](https://github.com/MythicScr
 - A mechanic needs `name` and `class`, and each attribute needs `name`. An attribute's `type` is `boolean`, `string`, `integer`, `float`, `vector`, `rgb`, `enum`, `list`, `section`, `map` or `tuple`. `enum` and `of` hold the name of an enum, in lower case; `of` can also be a built-in type, such as `boolean`. `values` lists the values instead, and can hold ranges, where `decimals` sets how many decimals each number is written with. `codeType`, the Java class, is optional: hovers show it in place of the type.
 - `mythic/conditionaction.json` adds condition actions.
 - A schema, at `schemas/<name>.json`, holds the options of a file type, or of a section, as MythicScribe's own schemas do. `"template": true` makes an option name the templates of the Node, and `"triggers"` the trigger types its mechanic lines run on, which the triggers that `implements` them offer.
-- `meta/filetypes.json` holds file types by key: `folder`, `file` or `identifiers` say where its files are, `schema` the path of its schema below `schemas/`. With `"nodes": true` the top-level keys of its files are Nodes, which Links, Go to Definition, the Checks and the node graph know, and `builtInNames` names the enum of the names that no file has to define. The files of a new kind of Node are read when the datasets load, without a restart. With its `plugin` turned off in `MythicScribe.enabledPlugins`, a file type gives its files no file type, built-in ones too: no schema and no Nodes.
+- `meta/filetypes.json` holds file types by key: `folder`, `file` or `identifiers` say where its files are, `schema` the path of its schema below `schemas/`. With `"nodes": true` the top-level keys of its files are Nodes, which Links, Go to Definition, the Checks and the node graph know, `builtInNames` names the enum of the names that no file has to define, and with `"namesIgnoreCase": true` a name finds its Node whatever its capital letters, where the exact name counts without it. The files of a new kind of Node are read when the datasets load, without a restart. With its `plugin` turned off in `MythicScribe.enabledPlugins`, a file type gives its files no file type, built-in ones too: no schema and no Nodes.
 - A composed enum, at `composed/<name>.json`, is made of parts, such as `{ "source": "nodes", "fileType": "mywidget" }` for the Nodes of a file type, or `{ "source": "values", "values": ["A", "B"] }`. At the name of an enum that is not composed, it is left out.
 - Placeholders are in `placeholders/`, by their names, a file per plugin (`placeholders/MyPlugin.json`), and meta keywords in the list of `placeholders/metakeywords.json`. A meta keyword follows the placeholders whose `returnType` is its `originType`, or every one with `ALL`. The placeholders of a plugin turned off in `MythicScribe.enabledPlugins` are hidden, built-in ones too: the file's name is the plugin's, written as the setting writes it (`MythicMobs`).
 - Every list of `meta/` but `meta/filetypes.json` is left out: `meta/minecraftversions.json` and `meta/plugins.json`, which a custom dataset cannot add to, and `meta/keyaliases.json` and `meta/triggertypes.json`, which nothing reads. A path that no kind of dataset has is left out too. The logs say so, and the rest of the file loads.

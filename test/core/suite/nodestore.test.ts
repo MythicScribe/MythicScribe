@@ -8,6 +8,7 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { setFileTypes } from '../../../src/core/fileType';
 import type { CheckLevel } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -16,6 +17,7 @@ import { assertQuick } from '../quick';
 import {
     shippedBuiltInNames,
     shippedDatasets,
+    shippedFileTypes,
     useShippedComposedEnums,
     useShippedFileTypes,
 } from '../shippedDatasets';
@@ -527,6 +529,207 @@ suite('The document store', () => {
                     setNodesInFiles(new NodeStore());
                 }
             });
+        });
+    });
+
+    // Which kinds ignore capital letters is in the Datasets: here reagents do, and no other kind.
+    suite('Names whatever their capital letters', () => {
+        const description = '';
+        const reagent = nodeFileType('reagent');
+        const c = 'untitled:c.yml';
+        const caster = nodeFileType('metaskill');
+        const spends = (name: string) =>
+            `Caster:\n  Skills:\n  - spend{resource=${name};amount=1}\n`;
+
+        /** Puts the shipped file types in use, where reagents alone ignore capital letters, or none. */
+        function useFileTypes(reagentsIgnoreCase: boolean): void {
+            setFileTypes(
+                Object.fromEntries(
+                    Object.entries(shippedFileTypes()).map(([key, type]) => [
+                        key,
+                        { ...type, namesIgnoreCase: reagentsIgnoreCase && key === 'reagent' },
+                    ])
+                )
+            );
+        }
+
+        // An attribute finds its Enum when its mechanic is added: after the Composed Enums.
+        setup(() => {
+            useFileTypes(true);
+            ScribeMechanicHandler.registry.mechanic.addMechanic({
+                plugin: 'MythicMobs',
+                class: 'spend',
+                name: ['spend'],
+                description,
+                link: '',
+                attributes: [
+                    {
+                        name: ['resource'],
+                        description,
+                        default_value: '',
+                        type: 'enum',
+                        enum: 'reagent',
+                    },
+                ],
+            });
+            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('reagent'), ['HEALTH']);
+            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('item'), ['STONE']);
+        });
+        teardown(() => ScribeMechanicHandler.emptyDatasets());
+        suiteTeardown(() => {
+            useShippedFileTypes();
+            getScribeEnumHandler().emptyDatasets();
+        });
+
+        /** The Findings that the store sent for a document, each with its Check. */
+        const findings = (uri: string) =>
+            (reported.get(uri) ?? []).map(({ check, message }) => `${check}: ${message}`);
+        const written = (name: string, defined: string) =>
+            `name-case: Reagent \`${name}\` is written \`${defined}\` where it is defined`;
+        const unresolved = (name: string) =>
+            `missing-node: Unresolved reagent at Caster -> ${name}`;
+
+        test('a Link in another case names the Node, and is no missing Node', () => {
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE'));
+
+            assert.strictEqual(store.getNode('reagent', 'RAGE')?.name.text, 'rage');
+            assert.ok(store.hasNode('reagent', 'Rage'));
+            assert.strictEqual(store.linksOf(store.getNode('metaskill', 'Caster')!).length, 1);
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+        });
+
+        test('when the file that defines the name is forgotten, the Link is a missing Node, until it is back', () => {
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE'));
+
+            store.forgetDocument(b);
+            assert.deepStrictEqual(findings(a), [unresolved('RAGE')]);
+
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+        });
+
+        test('`name-case` is on the name alone, and the name as defined has none', () => {
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE'));
+            const line = '  - spend{resource=';
+            assert.deepStrictEqual(
+                reported.get(a)?.map(({ check, range }) => ({ check, range })),
+                [
+                    {
+                        check: 'name-case',
+                        range: {
+                            start: { line: 2, character: line.length },
+                            end: { line: 2, character: line.length + 'RAGE'.length },
+                        },
+                    },
+                ]
+            );
+
+            store.replaceDocument(a, caster, spends('rage'));
+            assert.deepStrictEqual(findings(a), []);
+        });
+
+        test('with `name-case` off, a name in another case has no Finding', () => {
+            setSettings(
+                defaultSettings({
+                    checkLevel: (check) => (check === 'name-case' ? 'off' : 'warning'),
+                })
+            );
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE') + spends('rage'));
+
+            assert.deepStrictEqual(findings(a), []);
+        });
+
+        test('a line comment silences it', () => {
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(
+                a,
+                caster,
+                'Caster:\n  Skills:\n  # mythicscribe-disable-next-line name-case\n  - spend{resource=RAGE}\n  - spend{resource=Rage}\n'
+            );
+
+            assert.deepStrictEqual(findings(a), [written('Rage', 'rage')]);
+        });
+
+        test('two spellings that files define are one name: both Nodes have it, and neither spelling has a Finding', () => {
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(c, reagent, 'RAGE:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE') + spends('rage'));
+
+            assert.deepStrictEqual(
+                store.getNodes('reagent', 'rage').map(({ uri }) => uri),
+                [b, c]
+            );
+            assert.deepStrictEqual([...store.namedNodesOf('reagent').keys()], ['rage']);
+            assert.deepStrictEqual(findings(a), []);
+
+            store.replaceDocument(a, caster, spends('Rage'));
+            assert.deepStrictEqual(findings(a), [written('Rage', 'rage')]);
+        });
+
+        test('when the file that defines the name changes its spelling, the other files follow', () => {
+            const d = 'untitled:d.yml';
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE'));
+            store.replaceDocument(d, caster, spends('rage'));
+            assert.deepStrictEqual(findings(d), []);
+
+            store.replaceDocument(b, reagent, 'Rage:\n  Display: x\n');
+
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'Rage')]);
+            assert.deepStrictEqual(findings(d), [written('rage', 'Rage')]);
+        });
+
+        test('an edit that leaves the names as they are checks no other file again', () => {
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE'));
+            reported.clear();
+
+            store.replaceDocument(b, reagent, 'rage:\n  Display: y\n');
+            assert.deepStrictEqual([...reported.keys()], [b]);
+        });
+
+        test('a Built-in name has a `name-case` Finding only while a file defines it in another case', () => {
+            store.replaceDocument(a, caster, spends('HEALTH'));
+            assert.deepStrictEqual(findings(a), []);
+
+            store.replaceDocument(b, reagent, 'health:\n  Display: x\n');
+            assert.deepStrictEqual(findings(a), [written('HEALTH', 'health')]);
+        });
+
+        for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
+            test(`the exact name of a ${kind} counts: in another case it is a missing Node`, () => {
+                const type = nodeFileType(kind);
+                store.replaceDocument(b, type, 'Zed:\n  Health: 1\n');
+                store.replaceDocument(c, type, `Walker:\n  # @${kind}: zed, Zed\n  Health: 1\n`);
+
+                assert.strictEqual(store.getNode(kind, 'zed'), undefined);
+                assert.deepStrictEqual(findings(c), [
+                    `missing-node: Unresolved ${kind} at Walker -> zed`,
+                ]);
+            });
+        }
+
+        test('when new Datasets change whether the kind ignores capital letters, the names follow, and none of before stays', () => {
+            store.replaceDocument(b, reagent, 'Rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, spends('RAGE'));
+            const typeOf = (uri: string) => (uri === a ? caster : reagent);
+
+            useFileTypes(false);
+            store.readAllAgain(typeOf);
+            assert.deepStrictEqual(findings(a), [unresolved('RAGE')]);
+            assert.strictEqual(store.getNode('reagent', 'rage'), undefined);
+
+            useFileTypes(true);
+            store.readAllAgain(typeOf);
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'Rage')]);
+            assert.strictEqual(store.getNodes('reagent', 'rage').length, 1);
+
+            store.forgetDocument(b);
+            assert.ok(!store.hasNode('reagent', 'Rage'));
         });
     });
 
