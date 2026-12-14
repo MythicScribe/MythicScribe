@@ -103,7 +103,7 @@ suite('The Schema element of a place', () => {
     /** What can go where `|` is, on a line of its own: the options, `-`, or `map`; and the column. */
     function options(
         text: string,
-        options?: SearchOptions
+        options?: SearchOptions & { indent?: number }
     ): [string[] | string, number] | undefined {
         const at = place(text);
         const found = findOptions(at.text, at.line, at.character, schema, options);
@@ -341,8 +341,68 @@ suite('The Schema element of a place', () => {
                 here('boss:\n  Variables:\n    bos|ses.yml: 1', { uri }),
                 'In a text that starts with boss:'
             );
-            assert.deepStrictEqual(options(variables + '      |'), [['rage'], 4]);
+            assert.strictEqual(options(variables + '      |'), undefined);
             assert.deepStrictEqual(options('other:\n  Variables:\n    |'), [[], 4]);
+        });
+
+        test('left of the row below the line, what goes in the column of that row', () => {
+            const all = options('mob:\n  |');
+            // The editor takes the blanks of an empty row away.
+            assert.deepStrictEqual(options('mob:\n  Type: Z\n|\n  BossBar:'), all);
+            assert.deepStrictEqual(options('mob:\n  Drops:\n    a: 1\n|\n\n  # a\n  X:'), all);
+            assert.strictEqual(options('mob:\n  Type: Z\n|\nother:\n  Drops:'), undefined);
+            const title = 'mob:\n  BossBar:\n    Title: x\n';
+            assert.deepStrictEqual(options(title + '|\n    Color: y'), [['Title'], 4]);
+            assert.deepStrictEqual(options(title + '  |\n    Color: y'), [['Title'], 4]);
+            assert.deepStrictEqual(options(title + '  |\n  Drops:'), all);
+            // In a list, a dash, not an option that would end it.
+            assert.deepStrictEqual(options('mob:\n  Bonuses:\n|\n  - a'), ['-', 2]);
+            assert.deepStrictEqual(options('mob:\n  Bonuses:\n  - a\n|\n  - b'), ['-', 2]);
+            assert.deepStrictEqual(options('mob:\n  Bonuses:\n    - a\n  |\n    - b'), ['-', 4]);
+        });
+
+        test('in the column of the rows that are there, whatever the indent of the editor', () => {
+            const wide = { indent: 4 };
+            assert.deepStrictEqual(options('boss:\n  Variables:\n    a: 1\n    |', wide), [
+                ['rage'],
+                4,
+            ]);
+            assert.deepStrictEqual(options('mob:\n  BossBar:\n  |\n    Title: x', wide), [
+                ['Title'],
+                4,
+            ]);
+            assert.deepStrictEqual(options('mob:\n  Drops:\n    my key: 1\n   |', wide), [
+                'map',
+                4,
+            ]);
+            assert.deepStrictEqual(options('mob:\n  Bonuses:\n    - a\n   |', wide), ['-', 4]);
+            assert.deepStrictEqual(options('mob:\n   Type: Z\n |')?.[1], 3);
+            // With no row yet, the indent of the editor.
+            assert.deepStrictEqual(options('mob:\n  BossBar:\n  |', wide), [['Title'], 6]);
+        });
+
+        test('deeper than the rows that it would go beside, nothing', () => {
+            assert.strictEqual(options('mob:\n  Type: Z\n      |'), undefined);
+            assert.strictEqual(options('mob:\n  BossBar:\n    Title: x\n     |'), undefined);
+            assert.strictEqual(options('mob:\n  Drops:\n    my key: 1\n      |'), undefined);
+            assert.strictEqual(options('mob:\n  Skills: [a]\n    |'), undefined);
+            assert.strictEqual(options('set:\n  Bonuses:\n    - a\n     |'), undefined);
+            assert.strictEqual(options('set:\n  Bonuses:\n  - Pieces: 2\n      |'), undefined);
+            assert.strictEqual(
+                options('BossBar:\n  Title: x\n   |', { wholeFile: true }),
+                undefined
+            );
+        });
+
+        test('deeper than an empty key or dash, its first row goes where the line is', () => {
+            assert.deepStrictEqual(options('mob:\n  BossBar:\n      |'), [['Title'], 6]);
+            assert.deepStrictEqual(options('mob:\n  Drops:\n       |'), ['map', 7]);
+            assert.deepStrictEqual(options('set:\n  Bonuses:\n    |'), ['-', 4]);
+            assert.deepStrictEqual(options('set:\n  Bonuses:\n  -\n    |'), [
+                ['Pieces', 'Stats'],
+                4,
+            ]);
+            assert.deepStrictEqual(options('  |', { wholeFile: true })?.[1], 2);
         });
 
         test('a key of a map', () => {
