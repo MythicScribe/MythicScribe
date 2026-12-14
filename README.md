@@ -92,7 +92,7 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `duplicate-key` | A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file |
 | `missing-node` | A name of a mob, item, metaskill, template or the like that no file defines |
 | `name-case` | A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent |
-| `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition, `?inlinecondition`, AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]` |
+| `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition (also after a `?`), AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]` |
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 
 Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
@@ -115,7 +115,7 @@ After `# mythicscribe-disable-next-line `, completions offer the names of the Ch
 
 # Custom Datasets
 
-You can add your own mechanics, conditions, targeters, triggers, AI goals, AI targets, consume effects, aura components, enums, schemas, file types, composed enums, placeholders and meta keywords. A custom dataset is a JSON file, on your system or online, in the format of MythicScribe's own data: each dataset in the section of its kind, by its name.
+You can add your own mechanics, conditions, targeters, triggers, AI goals, AI targets, consume effects, aura components, mechanics of a type of your own, enums, schemas, file types, composed enums, placeholders and meta keywords. A custom dataset is a JSON file, on your system or online, in the format of MythicScribe's own data: each dataset in the section of its kind, by its name.
 
 The `Add Custom Dataset` command adds a file, a URL, an entry of the Dataset catalog, or a new custom dataset that it starts for you: a `.mythicdatasets.json` file with one example mechanic, which it opens. You can also list the files in the `MythicScribe.customDatasets` configuration.
 
@@ -177,7 +177,7 @@ The Dataset catalog, [MythicScribe/Dataset-Catalog](https://github.com/MythicScr
 ```
 
 - `shape` is 4, the shape of MythicScribe's data. A file of another shape is left out, and the logs name it, its shape and the shape that is read.
-- Every section is optional. `objects` holds lists of mechanics, by what they are (`mechanic`, `targeter`, `condition`, `trigger`, `aitarget`, `aigoal`, `consumeeffect` or `auracomponent`) and then by their plugin. `enums`, `schemas` and `fileTypes` hold theirs by name, `placeholders` by plugin, and `metaKeywords` is a list.
+- Every section is optional. `objects` holds lists of mechanics, by what they are (`mechanic`, `targeter`, `condition`, `trigger`, `aitarget`, `aigoal`, `consumeeffect`, `auracomponent`, or a type of `objectTypes`) and then by their plugin. `enums`, `schemas` and `fileTypes` hold theirs by name, `placeholders` by plugin, and `metaKeywords` is a list.
 - A mechanic needs `name` and `class`, and each attribute needs `name`. An attribute's `type` is `boolean`, `string`, `integer`, `float`, `vector`, `rgb`, `enum`, `list`, `section`, `map` or `tuple`. `enum` and `of` hold the name of an enum, in lower case; `of` can also be a built-in type, such as `boolean`. `lines`, in place of `of`, says what each line of a list is, such as `mechanic` or `condition`. `values` lists the values instead, and can hold ranges, where `decimals` sets how many decimals each number is written with. `codeType`, the Java class, is optional: hovers show it in place of the type.
 - An enum has `values`, `parts` or both. A value is in every Minecraft version, or in those of its `versions` alone. One that is not the same in each is a list: `"VALUE": [{ "versions": ["26.4"], "description": "What it is" }, { "versions": ["1.21.4"], "description": "What it was" }]`. Each sound is a value of `sound`. The values of `conditionaction` are the condition actions.
 - The `parts` of an enum take its values from elsewhere, such as `{ "source": "nodes", "fileType": "mywidget" }` for the Nodes of a file type, `{ "source": "enum", "enum": "material" }` for the values of another enum, or `{ "source": "values", "values": ["A", "B"] }`. The enums `color` and `rgbcolor`, which open the colour picker, take none.
@@ -197,6 +197,57 @@ A custom dataset wins over a built-in one, and a dataset of a new name is added:
 - So to change a built-in option or file type, copy every field of the built-in entry and change what you need: a field you leave out is gone.
 - A placeholder with the name of a built-in one replaces it, whatever its plugin, and a built-in placeholder that has that name as an alias loses it. A meta keyword replaces the built-in one of its keyword.
 - Among custom datasets, the later one wins: a value of an enum, a placeholder or a meta keyword replaces the one of an earlier custom dataset, whatever their plugins. The order is that of `MythicScribe.customDatasets`, with a bundle's entries in its place.
+
+`objectTypes` adds types of your own beside `mechanic`, `targeter` and the others, for an addon whose lines hold something else. Here the lines of a quest's `Objectives` hold objectives, and `$` starts a reward, as in `- kill{mob=SkeletonKing} $money{a=50}`:
+
+```json
+{
+  "shape": 4,
+  "datasets": {
+    "objectTypes": {
+      "objective": { "title": "objective", "followedBy": ["targeter", "condition", "reward"] },
+      "reward": { "title": "reward", "signs": { "$": "Given when the objective is done" } }
+    },
+    "objects": {
+      "objective": {
+        "MyQuests": [
+          {
+            "class": "Kill",
+            "name": ["kill"],
+            "description": "Kill a mob",
+            "link": "",
+            "attributes": [{ "name": ["mob", "m"], "type": "enum", "enum": "mob", "description": "", "default_value": "" }]
+          }
+        ]
+      },
+      "reward": {
+        "MyQuests": [
+          {
+            "class": "Money",
+            "name": ["money"],
+            "description": "Gives money",
+            "link": "",
+            "attributes": [{ "name": ["amount", "a"], "type": "integer", "description": "", "default_value": "" }]
+          }
+        ]
+      }
+    },
+    "schemas": {
+      "quest": { "Objectives": { "type": "list", "lines": "objective", "description": "What to do" } }
+    },
+    "fileTypes": {
+      "quest": { "title": "Quest", "plugin": "MyQuests", "folder": "Quests", "schema": "quest", "nodes": true }
+    }
+  }
+}
+```
+
+- The name of a type is of lower-case letters and digits. `title` is what MythicScribe calls it, as in "Unknown reward `mony`"; without one, it is called by its name.
+- `signs` are what starts one after the first word of a line, each with what it means, which completions show. A sign is made of one or more of `! $ * + ? @ ^ ~`, and the longest that fits counts. A sign of another type stays with that type: yours is left out, and the logs say so. A type without signs only comes first on a line, under a key whose `lines` name it.
+- `followedBy` lists the types that can come after one on its line. A sign starts something only on the lines of a type that names its type there, so a new sign changes no line of a mechanic. Without `followedBy`, every sign is read on the lines of the type, but completions offer none.
+- `"once": true` is for a type that a line has at most one of, as it has one targeter, and `"inValues": true` for one whose sign also works in the value of an attribute, as in `origin=@self`.
+- Your type can also follow a mechanic, or any other type: `"objectTypes": { "mechanic": { "followedBy": ["reward"] } }` adds it to what can already. A built-in type can get more signs and followers this way, and keeps the rest of what it has.
+- The mechanics of your types get completions, hovers, Links and the Checks as the built-in ones do, but a new sign and the name after it are not coloured: the colours of the editor know only MythicMobs' own signs.
 
 A dataset that cannot be read is left out, and its error goes to the logs. A custom dataset online, and each online file of a bundle, keeps the last copy that could be read whole: when the URL cannot be reached, or answers with an error, a broken file or a dataset that cannot be read, such as a mechanic without its names, that copy is used, and the logs say so. With no copy yet, the datasets that can be read are used. A copy that no window has used for 30 days is deleted.
 

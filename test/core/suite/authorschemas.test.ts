@@ -181,14 +181,18 @@ suite('The samples of the schemas for authors', () => {
         assert.deepStrictEqual(schemaSampleErrors(), []);
     });
 
-    test('one of them is the example of the README', () => {
+    test('two of them are the examples of the README', () => {
         const read = (file: string) => fs.readFileSync(path.join(checkoutRoot(), file), 'utf8');
         const section = read('README.md').split(/^# Custom Datasets$/m)[1];
-        const example = /^```json\r?\n(.*?)^```/ms.exec(section)![1];
-        const { $schema: _schema, ...sample } = JSON.parse(
-            read('test/fixtures/datasets/good/readme-example.mythicdatasets.json')
-        ) as Record<string, unknown>;
-        assert.deepStrictEqual(sample, JSON.parse(example));
+        const examples = [...section.matchAll(/^```json\r?\n(.*?)^```/gms)];
+        const samples = ['readme-example', 'readme-object-types'];
+        assert.strictEqual(examples.length, samples.length);
+        samples.forEach((name, index) => {
+            const { $schema: _schema, ...sample } = JSON.parse(
+                read(`test/fixtures/datasets/good/${name}.mythicdatasets.json`)
+            ) as Record<string, unknown>;
+            assert.deepStrictEqual(sample, JSON.parse(examples[index][1]), name);
+        });
     });
 
     test('names a good sample that does not fit, and a bad one that does', () => {
