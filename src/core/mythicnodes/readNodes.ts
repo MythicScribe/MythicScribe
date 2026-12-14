@@ -62,8 +62,11 @@ const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
 
 /** Where a Node is in the text. */
 interface NodePlace {
-    /** Where it starts: at its description, or at its key if it has none. */
+    /** Where it starts: at its description, or at the row of its key if it has none. */
     start: number;
+    /** Where the row of its key starts: before the key, or before the quote that opens it. */
+    keyRow: number;
+    /** Its key, without the quotes around it. */
     key: Word;
     /** Where it ends: at the end of the last row before the next Node. */
     end: number;
@@ -75,9 +78,11 @@ interface NodePlace {
  */
 function nodePlaces(text: string): NodePlace[] {
     const keys = nodeKeys(text);
-    const starts = keys.map(({ start }) => descriptionStart(text, start));
+    const keyRows = keys.map(({ start }) => rowStart(text, start));
+    const starts = keyRows.map((start) => descriptionStart(text, start));
     return keys.map((key, index) => ({
         start: starts[index],
+        keyRow: keyRows[index],
         key,
         end: index + 1 < keys.length ? endOfRowBefore(text, starts[index + 1]) : text.length,
     }));
@@ -127,16 +132,16 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
     readRepeatedKeys(text, fileType, range, reading);
     const links = findLinks(text, fileType);
     const askedOptions = optionsAskedOf(fileType.kind);
-    for (const { start, key, end } of nodePlaces(text)) {
+    for (const { start, keyRow, key, end } of nodePlaces(text)) {
         const keyEnd = key.start + key.text.length;
-        const bodyStart = keyEnd + 1;
+        const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
             fileType.kind,
             uri,
             range(start, end),
             {
-                text: uncommentRows(text.substring(start, key.start)),
-                range: range(start, key.start),
+                text: uncommentRows(text.substring(start, keyRow)),
+                range: range(start, keyRow),
             },
             { text: key.text, range: range(key.start, keyEnd) }
         );
@@ -169,14 +174,15 @@ function readLinks({ node, range, reading }: NodeReader, links: Link[]): void {
         const { kind, name, option, unique, start, end } = link;
         const place = range(start, end);
         if (kind === 'template') {
-            if (node.templates.has(name)) {
+            const places = node.templates.get(name) ?? [];
+            if (places.length > 0) {
                 reading.findings.push({
                     check: 'duplicate-template',
                     range: place,
                     message: `Duplicate template ${name} found in ${node.type} ${node.name.text}`,
                 });
             }
-            node.templates.set(name, [place]);
+            node.templates.set(name, [...places, place]);
             continue;
         }
         const id = `${option}:${name}`;

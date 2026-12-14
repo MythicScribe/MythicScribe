@@ -781,6 +781,23 @@ suite('The document store', () => {
             assert.deepStrictEqual(findings(a), missing);
         });
 
+        test('a template whose Node has its key in quotes is no missing Node', () => {
+            store.replaceDocument(b, mobType, '"Zed":\n  Health: 1\n');
+            store.replaceDocument(a, mobType, 'Rider:\n  Template: "Zed"\n  Mount: Zed\n');
+
+            assert.deepStrictEqual(findings(a), []);
+        });
+
+        // No Node has a name with a space in it, so whether a file defines one is not known.
+        test('a template with a space in its name is no missing Node', () => {
+            store.replaceDocument(b, mobType, 'Skeleton King:\n  Health: 1\n');
+            store.replaceDocument(a, mobType, 'Rider:\n  Template: Skeleton King, Nobody\n');
+
+            assert.deepStrictEqual(findings(a), [
+                'missing-node: Unresolved mob template at Rider -> Nobody',
+            ]);
+        });
+
         // MythicMobs looks a template up among the items of the files alone.
         test('a Built-in name is no template: a material is a missing Node there', () => {
             const item = nodeFileType('item', {

@@ -26,6 +26,7 @@ import {
     lineStarts,
     nodeKeys,
     opensCommentRow,
+    rowStart,
     rowsOf,
     type Word,
 } from '@core/textPlaces';
@@ -200,10 +201,11 @@ export function findLinkAt(text: string, offset: number, fileType: LinkFileType)
     let start = 0;
     let end = text.length;
     for (const key of nodeKeys(text)) {
-        if (key.start <= offset) {
-            start = key.start;
+        const row = rowStart(text, key.start);
+        if (row <= offset) {
+            start = row;
         } else {
-            end = key.start;
+            end = row;
             break;
         }
     }
@@ -306,6 +308,18 @@ function findWords(line: string, from: number, word: RegExp): Word[] {
 }
 
 /**
+ * The values between the commas of a line from a place on, without the blanks and quotes around
+ * them. A blank in a value is a part of it: `Skeleton King` is one value, and no name of a Node.
+ */
+function findValuesOfCsv(line: string, from: number): Word[] {
+    return findWords(line, from, /[^,]+/g).map(({ text, start }) => {
+        const opening = /^[\s'"]*/.exec(text)![0].length;
+        const value = text.substring(opening).trimEnd().replace(/['"]$/, '');
+        return { text: value, start: start + opening };
+    });
+}
+
+/**
  * The parts of a line from a place on, split at spaces. A `{` up to its next `}` is in the part,
  * spaces and all; a `{` with no `}` after it ends the part. The same words as
  * `/(?:\{[^}]*\}|[^\s{])+/g`, in one pass where that regex rescans the row from every such `{`.
@@ -341,7 +355,7 @@ function findInValue(element: SchemaElement, line: string, from: number): EnumWo
         case SchemaElementTypes.ENUM:
             return wordsOf(element.dataset, findWords(line, from, /[^\s'"]+/g).slice(0, 1));
         case SchemaElementTypes.CSV:
-            return wordsOf(element.dataset, findWords(line, from, /[^\s,'"]+/g));
+            return wordsOf(element.dataset, findValuesOfCsv(line, from));
         case SchemaElementTypes.ENTRY_LIST:
             return findInParts(element.entries, line, from);
         default:

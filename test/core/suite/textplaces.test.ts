@@ -154,6 +154,16 @@ suite('Places in a text', () => {
             assert.strictEqual(uncommentRows(''), '');
         });
 
+        test('a description leaves the line comments out', () => {
+            const comment = '# mythicscribe-disable-next-line';
+            assert.strictEqual(
+                uncommentRows(`# one\n${comment} missing-node\n#two\n`),
+                ' one\ntwo\n'
+            );
+            assert.strictEqual(uncommentRows(`# one\r\n${comment}\r\n`), ' one\r\n');
+            assert.strictEqual(uncommentRows(comment), '');
+        });
+
         test('a description keeps CRLF rows, indented #s and #s in quoted values', () => {
             assert.strictEqual(uncommentRows('# one\r\n#two\r\n'), ' one\r\ntwo\r\n');
             assert.strictEqual(uncommentRows('\t# c\n'), '\t# c\n');
@@ -215,6 +225,13 @@ suite('Places in a text', () => {
         assert.deepStrictEqual(nodeKeys('a:\n  b: 1\n# c:\nd-e:\n- f:\n'), [
             { text: 'a', start: 0 },
             { text: 'd-e', start: 15 },
+        ]);
+    });
+
+    test('a Node whose key is in quotes has the name in them', () => {
+        assert.deepStrictEqual(nodeKeys('"a":\n\'b-c\':\n"d\':\n"e f":\n'), [
+            { text: 'a', start: 1 },
+            { text: 'b-c', start: 6 },
         ]);
     });
 

@@ -782,6 +782,10 @@ suite('Links', () => {
             assert.strictEqual(linkAt(mob, text.replace(': A', ': |A')), 'mob A');
             assert.strictEqual(linkAt(mob, text.replace('Mount: A', 'Mo|unt: A')), undefined);
         });
+
+        test('reads a Node whose key is in quotes', () => {
+            assert.strictEqual(linkAt(mob, 'a:\n  Mount: A\n"b":\n  Mount: B|\n'), 'mob B');
+        });
     });
 
     suite('Built-in names', () => {

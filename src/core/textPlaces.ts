@@ -203,9 +203,18 @@ export function opensCommentRow(text: string, offset: number): boolean {
     return text.substring(rowStart(text, hash), hash).trim() === '';
 }
 
-/** The comment rows in the first column without their `#`: the text of a Node's description. */
+/**
+ * The comment rows in the first column without their `#`: the text of a Node's description. The
+ * line comments among them are for MythicScribe, not for the reader, and are left out.
+ */
 export function uncommentRows(text: string): string {
-    return text.replace(/^#/gm, '');
+    const rows = text.includes(DISABLE_NEXT_LINE)
+        ? text
+              .split(/(?<=\n)/)
+              .filter((row) => !lineCommentNames(row.trimEnd()))
+              .join('')
+        : text;
+    return rows.replace(/^#/gm, '');
 }
 
 /** Whether the character of a row is in a comment, or just after its `#`. */
@@ -431,12 +440,18 @@ export function lineCommentNameAt(
 
 // --- Nodes ---
 
-/** A key in the first column starts a Node. */
-const NODE_KEY = /^[\w-]+(?=:)/gm;
+/** A key in the first column starts a Node. It can be in quotes. */
+const NODE_KEY = /^(["']?)([\w-]+)\1(?=:)/gm;
 
-/** Each key in the first column of a text: where a Node starts. */
+/**
+ * The name of each key in the first column of a text, without the quotes around it: a Node starts
+ * at its row.
+ */
 export function nodeKeys(text: string): Word[] {
-    return [...text.matchAll(NODE_KEY)].map((match) => ({ text: match[0], start: match.index }));
+    return [...text.matchAll(NODE_KEY)].map((match) => ({
+        text: match[2],
+        start: match.index + match[1].length,
+    }));
 }
 
 /** Turns offsets of a text into ranges, as a document of that text would. */
