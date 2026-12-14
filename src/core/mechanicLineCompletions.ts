@@ -310,21 +310,36 @@ const inlineConditions: Part = {
     },
 };
 
+/** What a list in a value is, by what its entries are: an inline metaskill if not here. */
+const inlineLists: Partial<Record<LineObjectKind, string>> = {
+    condition: 'Metacondition',
+    auracomponent: 'Aura Component',
+};
+
 /**
- * After `=[` on a mechanic line, the list of an inline metaskill, on rows of its own one level
- * deeper by the editor's indent. The editor puts the rows after the first at the indent of the row.
+ * After `=[` on a mechanic line, the list that the attribute holds, such as an inline metaskill or
+ * the conditions of an inline metacondition, on rows of its own one level deeper by the editor's
+ * indent. The editor puts the rows after the first at the indent of the row. On an AI goal, AI
+ * target or consume effect, only where the attribute is known to hold such a list.
  */
-const inlineMetaskill: Part = {
+const inlineList: Part = {
     triggers: ['['],
     offer(request) {
-        if (request.here?.lines !== 'mechanic' || request.charsBefore(2) !== '=[') {
+        const here = request.here;
+        if (
+            !here?.lines ||
+            !objectLines.includes(here.lines) ||
+            request.charsBefore(2) !== '=[' ||
+            (here.lines !== 'mechanic' && !here.listType)
+        ) {
             return undefined;
         }
+        const name = (here.listType && inlineLists[here.listType]) ?? 'Metaskill';
         const indentation = ' '.repeat(request.indent);
         return [
             {
-                ...snippet('Inline Metaskill', `\n${indentation}- $0\n${indentation}`),
-                detail: 'Generate the syntax for an inline metaskill',
+                ...snippet(`Inline ${name}`, `\n${indentation}- $0\n${indentation}`),
+                detail: `Generate the syntax for an inline ${name.toLowerCase()}`,
             },
         ];
     },
@@ -460,7 +475,7 @@ const parts: Part[] = [
     targeters,
     triggers,
     inlineConditions,
-    inlineMetaskill,
+    inlineList,
     metaskillsOfSkill,
     attributes,
     attributeValues,

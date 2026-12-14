@@ -66,6 +66,8 @@ export interface MechanicLineHere {
      * in quotes, or in brackets or braces that are not of an object, has none.
      */
     valueWordStart?: number;
+    /** In a list in a value, such as `conditions=[ - ... ]`: what its entries are, if known. */
+    listType?: LineObjectKind;
     /**
      * Outside braces: the objects that the entry the cursor is in names before the word at the
      * cursor, such as the mechanic, the targeter and the conditions.
@@ -639,8 +641,11 @@ class Reader {
                       start: offset,
                       end: offset,
                   };
-            const objects = [...frame.objects];
-            return object ? { on: 'object', object, objects } : { on: 'line', objects };
+            const about = {
+                objects: [...frame.objects],
+                ...(frame.nested && { listType: frame.type }),
+            };
+            return object ? { on: 'object', object, ...about } : { on: 'line', ...about };
         }
         if (frame.kind === 'value' && frame.word && frame.word.start <= offset) {
             const object = this.objectOf(frame.word);

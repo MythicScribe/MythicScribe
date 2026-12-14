@@ -533,6 +533,44 @@ suite('Completions', () => {
             ]);
         });
 
+        test('after the `=[` of an attribute that holds conditions, an inline metacondition', () => {
+            assertOffered(skills('skill{conditions=['), { trigger: '[' }, [
+                again('Inline Metacondition', '\n  - $0\n  '),
+            ]);
+            assertOffered(skills('skill{conditions=['), {}, [
+                again('Inline Metacondition', '\n  - $0\n  '),
+            ]);
+        });
+
+        test('after the `=[` of an attribute that holds aura components, an inline aura component', () => {
+            useRegistries(object('aura', [{ name: ['components'], enum: 'auracomponents' }]));
+            try {
+                assertOffered(skills('aura{components=['), { trigger: '[' }, [
+                    again('Inline Aura Component', '\n  - $0\n  '),
+                ]);
+            } finally {
+                useRegistries();
+            }
+        });
+
+        test('on an AI goal, after the `=[` of an attribute that holds conditions, and no other', () => {
+            const goals = (row: string) => mob(`  AIGoalSelectors:\n  - ${row}|`);
+            ScribeMechanicHandler.registry.aigoal.addMechanic(
+                object('flee', [
+                    { name: ['mobconditions'], enum: 'conditions' },
+                    { name: ['types'], enum: 'pinnedcolor' },
+                ])
+            );
+            try {
+                assertOffered(goals('flee{mobconditions=['), { trigger: '[' }, [
+                    again('Inline Metacondition', '\n  - $0\n  '),
+                ]);
+                assertOffered(goals('flee{types=['), { trigger: '[' }, []);
+            } finally {
+                useRegistries();
+            }
+        });
+
         test('after `=[` in a list of conditions, nothing', () => {
             assertOffered(conditions('skill{s=['), { trigger: '[' }, []);
         });
