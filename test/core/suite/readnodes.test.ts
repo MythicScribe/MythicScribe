@@ -9,7 +9,12 @@ import type { AbstractScribeEnum } from '../../../src/core/datasets/ScribeEnum';
 import { lambdaMechanicOf, readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick, blankRows } from '../quick';
-import { shippedDatasets, useShippedComposedEnums, useShippedFileTypes } from '../shippedDatasets';
+import {
+    shippedDatasets,
+    useShippedComposedEnums,
+    useShippedFileTypes,
+    useShippedObjectTypes,
+} from '../shippedDatasets';
 
 const description = '';
 
@@ -29,6 +34,8 @@ function span(range: Range): string {
 suite('Reading Nodes', () => {
     // A name is a kind of Node while the Datasets in use say so.
     suiteSetup(() => useShippedFileTypes());
+    // So is a name an Object type, with a registry for its Mechanics.
+    suiteSetup(() => useShippedObjectTypes());
     // An Enum draws from Nodes while the Datasets in use say so.
     useShippedComposedEnums();
 

@@ -7,10 +7,11 @@ import type { Command, Range } from 'vscode-languageserver-types';
 import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import { optionsAskedOf } from '@core/datasets/composedEnums';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
-import { ScribeMechanicHandler } from '@core/datasets/ScribeMechanic';
+import type { ObjectTypeId } from '@core/datasets/objectTypes';
+import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
-import { type LineObjectKind, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
+import { linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
 import {
@@ -210,9 +211,9 @@ function readUnknownNames(
     range: (start: number, end: number) => Range,
     reading: FileReading
 ): void {
-    const known = new Map<LineObjectKind, string[]>();
-    const namesOf = (type: LineObjectKind) => {
-        const names = known.get(type) ?? ScribeMechanicHandler.registry[type].getNames();
+    const known = new Map<ObjectTypeId, string[]>();
+    const namesOf = (type: ObjectTypeId) => {
+        const names = known.get(type) ?? registryOf(type)?.getNames() ?? [];
         known.set(type, names);
         return names;
     };
@@ -223,7 +224,7 @@ function readUnknownNames(
         if (!type || mechanic || name === '' || name.includes('<')) {
             continue;
         }
-        const plugins = ScribeMechanicHandler.registry[type].disabledPluginsOf(name);
+        const plugins = registryOf(type)?.disabledPluginsOf(name) ?? [];
         if (plugins.length > 0) {
             reading.findings.push({
                 check: 'disabled-plugin-name',
@@ -357,7 +358,7 @@ type SoundMap = { sound: string; pitch: string; volume: string };
 
 /** The names of the sound mechanic and its attributes, as the mechanics are now. */
 function soundMechanicInfo() {
-    const mechanic = ScribeMechanicHandler.registry.mechanic.getMechanicByName('sound');
+    const mechanic = registryOf('mechanic')?.getMechanicByName('sound');
     if (!mechanic) {
         return undefined;
     }

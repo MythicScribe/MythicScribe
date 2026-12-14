@@ -4,7 +4,7 @@
  */
 import { URI } from 'vscode-uri';
 import { getFileSchema, getLineKeys, getTriggerTypes } from '@core/datasets/schemaDatasets';
-import type { LineObjectType } from '@core/datasets/types/Schema';
+import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { type FileType, getFileRegex } from '@core/fileTypes';
 import type { Schema } from '@core/objectInfos';
 import { getSettings, onSettingsChange } from '@core/settings';
@@ -21,7 +21,7 @@ export interface FileTypeInfo {
     /** The kind of its Nodes, if its top-level keys are Nodes. */
     kind?: NodeKind;
     /** The keys of its Schema that hold lines of an Object type, such as `Conditions`. */
-    lineKeys(lines: LineObjectType): string[];
+    lineKeys(lines: ObjectTypeId): string[];
     /** The keys whose lines run on Triggers -> the types of those. */
     triggerTypes: Map<string, string[]>;
 }
@@ -56,7 +56,7 @@ export function setFileTypes(types: Record<string, FileType>): void {
                         key,
                         schema: getFileSchema(key, fileType),
                         kind: fileType.nodes ? key : undefined,
-                        lineKeys: (lines: LineObjectType) => getLineKeys(name, lines),
+                        lineKeys: (lines: ObjectTypeId) => getLineKeys(name, lines),
                         triggerTypes: getTriggerTypes(name),
                     },
                 ];

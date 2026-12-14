@@ -4,6 +4,7 @@ import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { type EnumValues } from '../../../src/core/datasets/types/Enum';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import { useShippedObjectTypes } from '../shippedDatasets';
 
 function effect(fields: Partial<Mechanic>): Mechanic {
     return {
@@ -18,6 +19,8 @@ function effect(fields: Partial<Mechanic>): Mechanic {
 }
 
 suite('Mechanics with the names of an Enum', () => {
+    suiteSetup(() => useShippedObjectTypes());
+
     // Taken at each test: a suite that loads the Datasets before this one replaces the registries.
     let registry: typeof ScribeMechanicHandler.registry.consumeeffect;
 

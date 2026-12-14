@@ -8,7 +8,9 @@ import {
     parsePublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../src/core/datasets/publishedDatasets';
+import { setObjectTypes } from '../../src/core/datasets/objectTypes';
 import { getScribeEnumHandler } from '../../src/core/datasets/ScribeEnum';
+import { ScribeMechanicHandler } from '../../src/core/datasets/ScribeMechanic';
 import { builtInNamesOf, type NodeKind, setFileTypes } from '../../src/core/fileType';
 import { type FileType } from '../../src/core/fileTypes';
 
@@ -54,6 +56,16 @@ export function shippedFileTypes(): Record<string, FileType> {
  */
 export function useShippedFileTypes(): void {
     setFileTypes(shippedFileTypes());
+}
+
+/**
+ * Puts the Object types that the extension ships in use, each with an empty registry. They come
+ * with the Datasets too: a test that reads Mechanic lines, or adds Mechanics, and loads no Datasets
+ * needs this.
+ */
+export function useShippedObjectTypes(): void {
+    setObjectTypes(shippedDatasets().objectTypes);
+    ScribeMechanicHandler.replaceRegistries();
 }
 
 /**

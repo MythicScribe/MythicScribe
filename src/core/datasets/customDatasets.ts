@@ -1,5 +1,6 @@
 import { URI, Utils } from 'vscode-uri';
 
+import { type CustomObjectTypes } from './objectTypes';
 import { registryOf } from './ScribeMechanic';
 import { type ScribeEnumHandlerImpl } from './ScribeEnum';
 import { addEnumDataset } from './composedEnums';
@@ -47,8 +48,6 @@ import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
  */
 type CustomDatasetReading = Pick<DatasetHost, 'files'> & UrlDatasetReading;
 
-type MechanicElementType = Exclude<CustomDatasetElementType, 'Bundle' | 'Enum'>;
-
 /** Where a Dataset of a Custom dataset comes from. */
 interface DatasetOrigin {
     /** The path or URL of its file. */
@@ -67,23 +66,11 @@ export type DatasetOfCustom = DatasetOrigin &
         | { kind: 'enum'; name: string; data: Enum }
         | { kind: 'schema'; name: string; data: SchemaDataset }
         | { kind: 'file types'; fileTypes: Record<string, FileType> }
-        /** Read and checked, and used by nothing yet. */
         | { kind: 'object types'; objectTypes: BuiltInDatasets['objectTypes'] }
         | { kind: 'metakeywords'; metaKeywords: MetaKeyword[] }
         | { kind: 'placeholders'; plugin: string; placeholders: PlaceholderDataset }
     );
 type DatasetOfKind<Kind extends DatasetOfCustom['kind']> = Extract<DatasetOfCustom, { kind: Kind }>;
-
-/** The Object type of the Mechanics of an old-format entry, by its `elementType`. */
-const objectTypeOfElementType: Record<MechanicElementType, string> = {
-    Mechanic: 'mechanic',
-    Targeter: 'targeter',
-    Condition: 'condition',
-    Trigger: 'trigger',
-    AIGoal: 'aigoal',
-    AITarget: 'aitarget',
-    ConsumeEffect: 'consumeeffect',
-};
 
 /**
  * The Datasets of the Custom datasets of the settings, in their order, those of a Bundle in its
@@ -123,7 +110,8 @@ async function readCustomDatasetEntry(
             { kind: 'enum', source, name, data: { values } },
         ]);
     }
-    const objectType = objectTypeOfElementType[elementType];
+    // The setting names the Object type, such as `AIGoal`.
+    const objectType = elementType.toLowerCase();
     return loadEntry(reading, entry, readWhole(parseCustomMechanics), (mechanics) => [
         { kind: 'mechanics', source, objectType, mechanics },
     ]);
@@ -372,8 +360,8 @@ export function addCustomEnums(
 /**
  * Adds the Mechanics of the Custom datasets to the registries in use. Added after the built-in
  * ones, a name of theirs wins over a built-in one, a Shared name too. A Dataset with a Mechanic
- * that cannot be read is left out, and its error goes to the log, which also names one of an
- * Object type that has no registry.
+ * that cannot be added is left out, and its error goes to the log, which also names one of an
+ * Object type that no Dataset has.
  */
 export function addCustomMechanics(files: DatasetOfCustom[]) {
     addEach(files, 'mechanics', ({ objectType, mechanics, ...origin }) => {
@@ -384,6 +372,14 @@ export function addCustomMechanics(files: DatasetOfCustom[]) {
             logLeftOut(origin, `no Object type is called ${objectType}`);
         }
     });
+}
+
+/** The Object types of the Custom datasets, in their order, with what logs what is left out. */
+export function customObjectTypes(files: DatasetOfCustom[]): CustomObjectTypes[] {
+    return ofKind(files, 'object types').map(({ source, place, objectTypes }) => ({
+        objectTypes,
+        leaveOut: (below, why) => logLeftOut({ source, place: `${place}${below}` }, why),
+    }));
 }
 
 /** The Schemas of the Custom datasets, in their order. */

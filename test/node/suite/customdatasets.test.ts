@@ -27,7 +27,7 @@ import { type Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { getLogger, type LogOptions } from '../../../src/core/log';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedComposedEnums } from '../../core/shippedDatasets';
+import { useShippedComposedEnums, useShippedObjectTypes } from '../../core/shippedDatasets';
 import { customDatasetFile } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
@@ -175,6 +175,7 @@ suite('Custom Datasets', () => {
     let errors: sinon.SinonStub;
 
     suiteSetup(async () => {
+        useShippedObjectTypes();
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
         server = http.createServer((request, response) => {
             response.end(fs.readFileSync(path.join(folder, path.basename(request.url!))));

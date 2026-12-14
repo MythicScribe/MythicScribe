@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { headingOf } from '@core/datasets/objectTypes';
 import { linesOfKeys } from '@core/mechanicLine';
 import { mythicLanguages } from '@common/providers/mythicLanguages';
 import { fileTypeOf } from '@common/utils/vscodeValues';
@@ -65,7 +66,7 @@ function getHoverText(mechanic: MythicMechanic): string {
 
     // Start building the hover content for the mechanic
     const hoverContent = new vscode.MarkdownString(`
-### [${mechanic.registry.type}](${mechanic.link})
+### [${headingOf(mechanic.registry.objectType)}](${mechanic.link})
 [\`${mechanicNames}\`](${mechanic.link})
 
 

@@ -9,12 +9,14 @@ import {
     addCustomMechanics,
     type DatasetOfCustom,
     customFileTypes,
+    customObjectTypes,
     customSchemas,
     customPlaceholders,
     readCustomDatasets,
 } from './customDatasets';
 import { readPublishedDatasets } from './datasetCopies';
 import { type DatasetHost } from './datasetHost';
+import { setObjectTypes } from './objectTypes';
 import { type BuiltInDatasets, builtInDatasets, type PublishedDatasets } from './publishedDatasets';
 import { ScribeEnumHandlerImpl, setScribeEnumHandler } from './ScribeEnum';
 import { registryOf, ScribeMechanicHandler } from './ScribeMechanic';
@@ -164,13 +166,16 @@ function useDatasets(files: DatasetFiles): void {
 }
 
 /**
- * Builds a set of Datasets into new objects and puts it in use: the Enums first, as the
- * Mechanics, the Schemas and the placeholders use them, then the Mechanics, then the rest, the
- * file types last, as they use the Schemas.
+ * Builds a set of Datasets into new objects and puts it in use: the Object types first, as each
+ * has its registry and the Schemas name them, then the Enums, as the Mechanics, the Schemas and the
+ * placeholders use them, then the Mechanics, then the rest, the file types last, as they use the
+ * Schemas.
  * The Custom datasets come after the built-in ones, so that theirs win.
  */
 function putInUse({ builtIn, custom }: DatasetFiles): void {
     const { datasets, minecraftVersion } = builtIn;
+    setObjectTypes(datasets.objectTypes, customObjectTypes(custom));
+
     const enums = new ScribeEnumHandlerImpl();
     addBuiltInEnums(enums, builtIn);
     enums.initializeFormatEnums();

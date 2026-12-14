@@ -170,6 +170,7 @@ suite('The values of an Enum', () => {
         await load(
             {
                 minecraftVersions,
+                objectTypes: { mechanic: {} },
                 enums: {
                     zzzboth: {
                         parts: [{ source: 'values', values: ['WRITTEN'] }],

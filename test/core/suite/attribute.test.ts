@@ -9,6 +9,7 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { readLegacyMechanics } from '../../../src/core/datasets/legacyDatasets';
 import { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import { useShippedObjectTypes } from '../shippedDatasets';
 
 function attribute(fields: Partial<Attribute>): MythicAttribute {
     const mechanic = new MythicMechanic(
@@ -31,6 +32,8 @@ function completions(fields: Partial<Attribute>): string[] | undefined {
 }
 
 suite('Attribute', () => {
+    suiteSetup(() => useShippedObjectTypes());
+
     setup(() => {
         const handler = getScribeEnumHandler();
         handler.emptyDatasets();

@@ -13,7 +13,8 @@ import { getLogger } from '../log';
 import { type BuiltInDatasets } from './publishedDatasets';
 import { convertSchema, SchemaSources } from './schemaConversion';
 import { getScribeEnumHandler } from './ScribeEnum';
-import { LineObjectType, lineObjectTypes, SchemaDataset } from './types/Schema';
+import { type ObjectTypeId, objectTypeIds } from './objectTypes';
+import { SchemaDataset } from './types/Schema';
 
 /** Set when the extension starts: the nodes it needs use the Schemas themselves. */
 export const mobVariables = new HangingObject<(context?: SchemaContext) => Schema>();
@@ -93,7 +94,7 @@ export function getTriggerTypes(name: string): Map<string, string[]> {
  * The keys of a Schema that hold lines of an Object type, such as `Conditions`. Like
  * the Schema, it is always the same object.
  */
-export function getLineKeys(name: string, lines: LineObjectType): string[] {
+export function getLineKeys(name: string, lines: ObjectTypeId): string[] {
     const id = `${name}:${lines}`;
     let keys = lineKeys.get(id);
     if (!keys) {
@@ -113,9 +114,13 @@ function setSchema(name: string, data: SchemaDataset): void {
 
 /** Finds the keys of lines in every Schema, some of which hold others. */
 function updateLineKeys(): void {
+    // Also those of an Object type that the old set of Datasets had and the new one lacks.
+    for (const keys of lineKeys.values()) {
+        replaceArray(keys, []);
+    }
     for (const [name, schema] of schemas) {
         const found = flattenSchema(schema);
-        for (const lines of lineObjectTypes) {
+        for (const lines of objectTypeIds()) {
             const keys = found.filter(([, element]) => element.lines === lines);
             replaceArray(getLineKeys(name, lines), [...new Set(keys.map(([key]) => key))]);
         }

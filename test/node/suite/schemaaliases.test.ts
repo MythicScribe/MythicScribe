@@ -11,11 +11,15 @@ import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getKeySchema, Schema, SchemaElementTypes } from '../../../src/core/objectInfos';
 import { findOptions } from '../../../src/core/schemas/schemaElement';
+import { useShippedObjectTypes } from '../../core/shippedDatasets';
 import { publishedText } from '../../core/testDatasets';
 
 // An Alias is another name of an option in the same section: the same option, which
 // completion does not offer.
 suite('Aliases of a Schema option', () => {
+    // The lines of its list are of one of them.
+    useShippedObjectTypes();
+
     const data: SchemaDataset = {
         Armor: {
             type: 'section',

@@ -16,7 +16,6 @@ import { type Attribute } from './types/Attribute';
 import { Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type Placeholder, type PlaceholderDataset } from './types/Placeholder';
-import { extendsKnownRegistry } from './ScribeMechanic';
 import { type BuiltInDatasets, isObject, mapValues } from './publishedDatasets';
 
 const VERSION = 2;
@@ -26,7 +25,7 @@ type WrittenMechanic = Omit<Mechanic, 'attributes'> & Partial<Pick<Mechanic, 'at
 
 /**
  * The Mechanics of a file of the old format, with a `version` or without. It throws when it
- * cannot, or when one of them extends a Mechanic of a registry that is not known, as `nosuch:Foo`.
+ * cannot read them.
  */
 export function parseCustomMechanics(content: unknown): Mechanic[] {
     const mechanics = parse(content, (data, isLegacy) => {
@@ -43,7 +42,7 @@ export function parseCustomMechanics(content: unknown): Mechanic[] {
 
 /**
  * The Mechanics of a Dataset of the Dataset shape, which are of the Plugin that it is under. It
- * throws when it cannot, or when one of them extends a Mechanic of a registry that is not known.
+ * throws when it cannot read them.
  */
 export function readMechanicDataset(data: unknown, plugin: string): Mechanic[] {
     return readWrittenMechanics(data).map((mechanic) => ({ ...mechanic, plugin }));
@@ -69,8 +68,7 @@ function readWrittenMechanics(data: unknown): Mechanic[] {
 
 /**
  * The Mechanics, once each has what the registries read of it: names, a class, and the fields
- * they have of the right kind. It throws for the first one that does not, or that extends a
- * Mechanic of a registry that is not known.
+ * they have of the right kind. It throws for the first one that does not.
  */
 function readMechanics(mechanics: Mechanic[]): Mechanic[] {
     return mechanics.map((mechanic) => {
@@ -85,7 +83,6 @@ function readMechanics(mechanics: Mechanic[]): Mechanic[] {
             attributes: [Array.isArray, 'a list of attributes', true],
         });
         const attributes = mechanic.attributes.map((attribute) => readAttribute(attribute, about));
-        checkRegistryOfExtends(mechanic);
         return { ...mechanic, attributes };
     });
 }
@@ -121,14 +118,6 @@ function checkFields(object: object, about: string, rules: Record<string, FieldR
         if (value === undefined ? required : !is(value)) {
             throw new Error(`${about} has no ${field} that is ${what}`);
         }
-    }
-}
-
-/** An `extends` with a registry, as `targeter:Foo`, names one of the registries. */
-function checkRegistryOfExtends({ class: name, extends: parent }: Mechanic): void {
-    if (parent && !extendsKnownRegistry(parent)) {
-        const registry = parent.split(':')[0].toLowerCase();
-        throw new Error(`${name} extends ${parent}, but no registry is called ${registry}`);
     }
 }
 

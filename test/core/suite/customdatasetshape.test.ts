@@ -192,20 +192,18 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
-    test('a file with an Object type of its own loads, and the Mechanics of it are left out and logged', async function () {
-        this.timeout(60000);
-        await load(sample('object-types.mythicdatasets.json'));
+    for (const name of ['object-types', 'readme-object-types']) {
+        test(`${name}, with Object types of its own, loads with their Mechanics, and no line in the log`, async function () {
+            this.timeout(60000);
+            await load(sample(`${name}.mythicdatasets.json`));
 
-        assert.ok(isNodeKind('quest'));
-        for (const place of ['objects.objective.MyQuests', 'objects.reward.MyQuests']) {
-            assert.ok(
-                warnings.some((warning) => warning.includes(`${place}, which is left out`)),
-                `${place} in ${warnings.join('\n')}`
-            );
-        }
-        assert.deepStrictEqual(shownWarnings, []);
-        assert.deepStrictEqual(errors, []);
-    });
+            const { registry } = ScribeMechanicHandler;
+            assert.ok(isNodeKind('quest'));
+            assert.strictEqual(registry.objective.getMechanicByName('kill')?.plugin, 'MyQuests');
+            assert.strictEqual(registry.reward.getMechanicByName('money')?.plugin, 'MyQuests');
+            assert.deepStrictEqual([...warnings, ...errors], []);
+        });
+    }
 
     test('a file with a Mechanic, an aura component, a versionless Enum and an Enum of one Minecraft version loads them all', async function () {
         this.timeout(60000);

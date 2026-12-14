@@ -11,7 +11,7 @@ import { completionsAt, completionTriggerCharacters } from '../../../src/core/co
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { setSchemaDatasets } from '../../../src/core/datasets/schemaDatasets';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedFileTypes } from '../../core/shippedDatasets';
+import { useShippedFileTypes, useShippedObjectTypes } from '../../core/shippedDatasets';
 import { newFile } from '../editorProviders';
 
 /*
@@ -128,6 +128,7 @@ suite('The completion provider', () => {
     suiteSetup(() => {
         setSettings(extensionSettings);
         useShippedFileTypes();
+        useShippedObjectTypes();
         setSchemaDatasets([
             {
                 name: 'mob',

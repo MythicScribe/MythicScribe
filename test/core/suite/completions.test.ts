@@ -5,7 +5,12 @@ import { URI } from 'vscode-uri';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import { shippedComposedEnums, useShippedFileTypes } from '../shippedDatasets';
+import {
+    shippedComposedEnums,
+    shippedDatasets,
+    useShippedFileTypes,
+    useShippedObjectTypes,
+} from '../shippedDatasets';
 import { completionsAt } from '../../../src/core/completions';
 import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
 import { setConditionActions } from '../../../src/core/datasets/conditionActions';
@@ -186,6 +191,7 @@ suite('Completions', () => {
         setSettings(defaultSettings());
         getScribeEnumHandler().emptyDatasets();
         getScribeEnumHandler().addLambdaEnum('pinnedcolor', ['RED', 'BLUE']);
+        useShippedObjectTypes();
         setSchemaDatasets([
             { name: 'mob', data: mobSchema },
             { name: 'metaskill', data: metaskillSchema },
@@ -493,21 +499,32 @@ suite('Completions', () => {
                 again('!'),
                 again('~'),
                 again('~!'),
+                again('@'),
+                again('@!'),
                 ...CONDITIONS,
             ]);
         });
 
-        test('after `?~`, the conditions and `!`, and the triggers too', () => {
-            assertOffered(skills('damage ?~'), { trigger: '~' }, [
-                again('!'),
-                ...CONDITIONS,
-                again('onAttack', 'onAttack $0'),
-            ]);
+        test('each sign that can follow says what it means', () => {
+            const { text, offset } = splitCursor(skills('damage ?'));
+            const rest = completionsAt(text, offset, fileTypeIn(), '?')!.find(
+                ({ label }) => label === '~!'
+            );
+            assert.strictEqual(
+                rest?.documentation,
+                shippedDatasets().objectTypes.condition.signs!['?~!']
+            );
         });
 
-        test('after `?!` or `?~!`, the conditions', () => {
-            assertOffered(skills('damage ?!'), { trigger: '!' }, CONDITIONS);
-            assertOffered(skills('damage ?~!'), { trigger: '!' }, CONDITIONS);
+        test('after `?~` or `?@`, the conditions and `!`, and no trigger or targeter', () => {
+            assertOffered(skills('damage ?~'), { trigger: '~' }, [again('!'), ...CONDITIONS]);
+            assertOffered(skills('damage ?@'), { trigger: '@' }, [again('!'), ...CONDITIONS]);
+        });
+
+        test('after `?!`, `?~!` or `?@!`, the conditions', () => {
+            for (const sign of ['?!', '?~!', '?@!']) {
+                assertOffered(skills(`damage ${sign}`), { trigger: '!' }, CONDITIONS);
+            }
         });
 
         test('asked in the name of an inline condition, the conditions', () => {

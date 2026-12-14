@@ -1,6 +1,5 @@
 import { Mechanic } from '@core/datasets/types/Mechanic';
 import { readEnumText } from '@core/datasets/attributeValues';
-import { extendsKnownRegistry } from '@core/datasets/ScribeMechanic';
 import { URI } from 'vscode-uri';
 import * as commentParser from 'comment-parser';
 
@@ -45,7 +44,7 @@ export function getMechanicFromComment(
                 ')',
         author: tags.author.map((authorTag) => authorTag.name).join(', ') || undefined,
         description: parsed.description.replace(/^\-/, '').trim() || '',
-        extends: extendOf(tags.extend[0]?.name),
+        extends: tags.extend[0]?.name || undefined,
         attributes: tags.param.map((paramTag) => {
             return {
                 name: [paramTag.name],
@@ -57,11 +56,6 @@ export function getMechanicFromComment(
         }),
         link: tags.link[0]?.name || '',
     };
-}
-
-/** What `@extend` names, unless it names a registry that does not exist: then it extends nothing. */
-function extendOf(parent: string | undefined): string | undefined {
-    return parent && extendsKnownRegistry(parent) ? parent : undefined;
 }
 
 function parseComments(source: string) {

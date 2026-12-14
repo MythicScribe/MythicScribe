@@ -8,8 +8,12 @@ import {
 } from '../../../src/core/objectInfos';
 import { convertSchema, SchemaSources } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset, SchemaOption } from '../../../src/core/datasets/types/Schema';
+import { useShippedObjectTypes } from '../shippedDatasets';
 
 suite('Schema conversion', () => {
+    // What the lines of a list can be of is in the Datasets in use.
+    suiteSetup(() => useShippedObjectTypes());
+
     const others: Record<string, Schema> = {};
     const sources: SchemaSources = {
         getSchema: (name) => others[name] ?? {},

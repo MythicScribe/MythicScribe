@@ -19,7 +19,7 @@ import {
 } from '../../../src/core/datasets/datasetCatalog';
 import { datasetHostOf } from '../../../src/common/datasets/extensionDatasetHost';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
+import { registryOf } from '../../../src/core/datasets/ScribeMechanic';
 import { getSchema, mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import {
     type Datasets,
@@ -144,7 +144,7 @@ suite('Loading the Datasets', () => {
     }
 
     function getMechanic(name: string) {
-        return ScribeMechanicHandler.registry.mechanic.getMechanicByName(name);
+        return registryOf('mechanic')?.getMechanicByName(name);
     }
 
     function valuesOf(name: string) {
@@ -224,8 +224,8 @@ suite('Loading the Datasets', () => {
             assert.strictEqual(material.get('STONE')?.description, 'the Custom STONE');
             assert.ok(material.has('DIRT'), 'the built-in values are gone');
             assert.strictEqual(getMechanic('message')?.description, 'the Custom message');
-            const offered = ScribeMechanicHandler.registry.mechanic.mechanicCompletions
-                .filter(({ label }) => label === 'message')
+            const offered = registryOf('mechanic')!
+                .mechanicCompletions.filter(({ label }) => label === 'message')
                 .map(({ detail }) => detail);
             assert.deepStrictEqual(offered, ['the Custom message']);
         });

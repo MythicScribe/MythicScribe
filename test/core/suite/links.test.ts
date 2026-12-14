@@ -31,6 +31,7 @@ import {
     shippedDatasets,
     useShippedComposedEnums,
     useShippedFileTypes,
+    useShippedObjectTypes,
 } from '../shippedDatasets';
 
 const description = '';
@@ -77,6 +78,8 @@ function linkAt(type: LinkFileType, textWithCursor: string): string | undefined 
 suite('Links', () => {
     // A name is a kind of Node while the Datasets in use say so.
     suiteSetup(() => useShippedFileTypes());
+    // So is a name an Object type, with a registry for its Mechanics.
+    suiteSetup(() => useShippedObjectTypes());
     // An Enum draws from Nodes while the Datasets in use say so.
     useShippedComposedEnums();
 
