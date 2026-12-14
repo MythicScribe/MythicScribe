@@ -123,7 +123,11 @@ const ROWS_UNDER: Partial<Record<SchemaElementTypes, (indentation: string) => st
     [SchemaElementTypes.KEY]: (indentation) => `\n${indentation}  $0`,
 };
 
-/** The kind of the item of an option, and what it writes after the colon of its key. */
+/**
+ * The kind of the item of an option, and what it writes after the colon of its key. The values come
+ * with the request that the item makes, never as a choice snippet (`${1|true,false|}`): VS Code
+ * keeps offering the choices, and nothing else, once such an item is undone.
+ */
 function afterKey(element: SchemaElement, indentation: string): [CompletionItemKind, string] {
     const rowsUnder = ROWS_UNDER[element.type];
     if (rowsUnder) {
@@ -131,7 +135,7 @@ function afterKey(element: SchemaElement, indentation: string): [CompletionItemK
     }
     switch (element.type) {
         case SchemaElementTypes.BOOLEAN:
-            return [CompletionItemKind.Property, ' ${1|true,false|}$0'];
+            return [CompletionItemKind.Property, ' $0'];
         case SchemaElementTypes.ENUM:
             return [CompletionItemKind.Enum, ' $0'];
         case SchemaElementTypes.ENTRY_LIST:
@@ -162,6 +166,7 @@ interface Next {
 }
 
 const LAST: Next = { suffix: '', again: false };
+const ANOTHER: Next = { suffix: ' ', again: true };
 
 function valueCompletions(
     text: string,
@@ -188,14 +193,7 @@ function valuesOf(
 ): CompletionItem[] | undefined {
     switch (element.type) {
         case SchemaElementTypes.BOOLEAN:
-            return ['true', 'false'].map((value) =>
-                valueItem(
-                    value,
-                    next.again ? CompletionItemKind.Operator : CompletionItemKind.EnumMember,
-                    value,
-                    next
-                )
-            );
+            return listedValues(['true', 'false'], '', next);
         case SchemaElementTypes.ENUM:
             return element.dataset ? enumValues(element.dataset, '', next) : undefined;
         case SchemaElementTypes.CSV: {
@@ -218,7 +216,10 @@ function valuesOf(
     }
 }
 
-/** The values of the element of a list: the options of a section, or its values after the dash. */
+/**
+ * The values of the element of a list: the options of a section, or its values after the dash. An
+ * element with an Enum and listed values holds one of each, such as `- SHARPNESS 5`.
+ */
 function listValues(
     element: ListSchemaElement,
     place: ValuePlace,
@@ -229,20 +230,13 @@ function listValues(
     }
     if (element.dataset || element.values) {
         const space = spaceAfterDash(place.row, place.before);
-        if (space === undefined) {
-            return undefined;
+        if (space !== undefined) {
+            return element.dataset
+                ? enumValues(element.dataset, space, element.values ? ANOTHER : next)
+                : listedValues(element.values, space, next);
         }
-        if (!element.dataset) {
-            return listedValues(element.values, space, next);
-        }
-        const items = enumValues(element.dataset, space, next);
-        if (items && element.values) {
-            const choice = element.values.map((value) => value.replace(/[|\\,]/g, '\\$&'));
-            for (const item of items) {
-                item.insertText = `${item.insertText} \${1|${choice.join(',')}|}`;
-            }
-        }
-        return items;
+        const afterFirst = /\s$/.test(place.before) && wordsWritten(place) === 1;
+        return element.dataset && afterFirst ? listedValues(element.values, '', next) : undefined;
     }
     return partValues(element.entries, place);
 }
@@ -259,10 +253,22 @@ function sectionOptions(keys: SchemaKeys): CompletionItem[] {
         });
 }
 
+/** How many words, separated by spaces, are written. A group in braces is part of its word. */
+function wordsWritten({ written }: ValuePlace): number {
+    return (
+        written
+            // Each `{` up to its next `}` goes. A `{` with no `}` after it keeps the rest of the
+            // row, so the match never fails and the row is read once.
+            .replace(/\{[^}]*\}?/g, (braces) => (braces.endsWith('}') ? '' : braces))
+            .trimStart()
+            .split(' ')
+            .filter((word) => word !== '').length
+    );
+}
+
 /**
- * The values of the part of a tuple that the cursor is in: its words, separated by spaces, count
- * the parts written before it, and a group in braces is part of its word. Each part but the last
- * writes a space after its value and asks for the next.
+ * The values of the part of a tuple that the cursor is in: the words written count the parts
+ * before it. Each part but the last writes a space after its value and asks for the next.
  */
 function partValues(
     parts: SchemaElement[] | undefined,
@@ -271,16 +277,10 @@ function partValues(
     if (!parts?.length) {
         return undefined;
     }
-    const index = place.written
-        // Each `{` up to its next `}` goes. A `{` with no `}` after it keeps the rest of the
-        // row, so the match never fails and the row is read once.
-        .replace(/\{[^}]*\}?/g, (braces) => (braces.endsWith('}') ? '' : braces))
-        .trimStart()
-        .split(' ')
-        .filter((word) => word !== '').length;
+    const index = wordsWritten(place);
     const part = parts[index];
     const hasNext = parts.length > index + 1;
-    return part && valuesOf(part, place, hasNext ? { suffix: ' ', again: true } : LAST);
+    return part && valuesOf(part, place, hasNext ? ANOTHER : LAST);
 }
 
 /** The values of an Enum, each with its description. */
