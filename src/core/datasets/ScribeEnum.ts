@@ -60,8 +60,15 @@ export abstract class AbstractScribeEnum {
     }
     setDataset(data: EnumValues): void {
         this.dataset = new Map(Object.entries(data));
+        for (const value of [...this.dataset.values()]) {
+            value.name?.forEach((name) => this.dataset.set(name, value));
+        }
         this.finalizeDataset();
     }
+    /**
+     * Adds the values that another Enum of its name has, under all their names: each replaces the
+     * one that this has at that name, be it the key of a value or another name of one.
+     */
     expandDataset(data: Map<string, EnumDatasetValue>): void {
         getLogger().debug(`Expanding Enum ${this.identifier} with ${data.size} entries`);
         data.forEach((value, key) => {
@@ -69,17 +76,13 @@ export abstract class AbstractScribeEnum {
         });
         this.finalizeDataset();
     }
-    finalizeDataset(): void {
-        this.dataset.forEach((value) => {
-            value.name?.forEach((name) => {
-                this.dataset.set(name, value);
-            });
-        });
+    private finalizeDataset(): void {
         this.updateCommaList();
-        const attributes = attributesOfValues(this.dataset.values());
-        if (attributes.length > 0) {
-            this.addedAttributes = attributes;
-            getLogger().debug(`Enum ${this.identifier} added ${attributes.length} attributes`);
+        this.addedAttributes = attributesOfValues(this.dataset.values());
+        if (this.addedAttributes.length > 0) {
+            getLogger().debug(
+                `Enum ${this.identifier} added ${this.addedAttributes.length} attributes`
+            );
         }
         getLogger().debug(
             `Mapped Enum ${this.identifier.toLowerCase()}`,

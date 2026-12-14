@@ -165,44 +165,36 @@ suite('The values of an Enum', () => {
         });
     });
 
-    test('the attributes of the values of an Enum with `parts` are those of a Mechanic with an attribute of it', async () => {
-        const attribute = { description: '', default_value: null };
-        await load(
-            {
-                minecraftVersions,
-                objectTypes: { mechanic: {} },
-                enums: {
-                    zzzboth: {
-                        parts: [{ source: 'values', values: ['WRITTEN'] }],
-                        values: { SPHERE: { attributes: [{ ...attribute, name: ['radius'] }] } },
-                    },
-                },
-                objects: {
-                    mechanic: {
-                        MythicMobs: [
-                            {
-                                class: 'Zzz',
-                                name: ['zzz'],
-                                description: '',
-                                link: '',
-                                attributes: [
-                                    {
-                                        ...attribute,
-                                        name: ['shape'],
-                                        type: 'enum',
-                                        enum: 'zzzboth',
-                                    },
-                                ],
-                            },
-                        ],
-                    },
-                },
-            },
-            '3'
-        );
+    const attribute = { description: '', default_value: null };
 
+    /** These Datasets, with a Mechanic `zzz` whose attribute `shape` is of this Enum. */
+    function withMechanicOf(enumName: string, datasets: Datasets): Datasets {
+        const shape = { ...attribute, name: ['shape'], type: 'enum' as const, enum: enumName };
+        const mechanic = { class: 'Zzz', name: ['zzz'], description: '', link: '' };
+        return {
+            ...datasets,
+            objectTypes: { mechanic: {} },
+            objects: { mechanic: { MythicMobs: [{ ...mechanic, attributes: [shape] }] } },
+        };
+    }
+
+    /** Whether the Mechanic `zzz` has the attribute. */
+    function hasAttribute(name: string): boolean {
         const mechanic = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzz');
-        assert.ok(mechanic?.getAttributeByName('radius'));
+        assert.ok(mechanic);
+        return mechanic.getAttributeByName(name) !== undefined;
+    }
+
+    test('the attributes of the values of an Enum with `parts` are those of a Mechanic with an attribute of it', async () => {
+        const enums: Datasets['enums'] = {
+            zzzboth: {
+                parts: [{ source: 'values', values: ['WRITTEN'] }],
+                values: { SPHERE: { attributes: [{ ...attribute, name: ['radius'] }] } },
+            },
+        };
+        await load(withMechanicOf('zzzboth', { minecraftVersions, enums }), '3');
+
+        assert.ok(hasAttribute('radius'));
     });
 
     /** Datasets with this Enum alone. */
@@ -236,6 +228,18 @@ suite('The values of an Enum', () => {
         assert.deepStrictEqual(valuesOf('zzzenum'), { SHARED: 'custom', VARIED: 'custom, old' });
     });
 
+    test('a value called as a field that every object has, such as `__proto__`, is a value', async () => {
+        const names = ['__proto__', 'constructor', 'A'];
+        const values = Object.fromEntries(names.map((name) => [name, { description: name }]));
+
+        await load(ofEnum({ values }), '3');
+
+        assert.deepStrictEqual(
+            [...getScribeEnumHandler().getEnum('zzzenum')!.getDataset().keys()],
+            names
+        );
+    });
+
     test('the parts of a Custom Enum win over the values of the built-in one, its own values over its parts, and a later Custom dataset over both', async () => {
         const described = (description: string, ...names: string[]): Enum['values'] =>
             Object.fromEntries(names.map((name) => [name, { description }]));
@@ -261,4 +265,42 @@ suite('The values of an Enum', () => {
             D: 'second, parts',
         });
     });
+
+    const written: Pick<Enum, 'parts'> = { parts: [{ source: 'values', values: ['WRITTEN'] }] };
+    for (const [kind, ofParts] of [
+        ['with `values` alone', {}],
+        ['with `parts` too', written],
+    ] as const) {
+        test(`in an Enum ${kind}, a Custom value at another name of a built-in value wins, and the built-in value keeps its own name`, async () => {
+            const builtIn = ofEnum({
+                ...ofParts,
+                values: { CASTER: { name: ['SELF'], description: 'built-in' } },
+            });
+            const custom = ofEnum({
+                values: { SELF: { name: ['ME'], description: 'custom' } },
+            });
+
+            await load(builtIn, '3', custom);
+
+            const { WRITTEN, ...values } = valuesOf('zzzenum');
+            assert.strictEqual(WRITTEN, ofParts === written ? '' : undefined);
+            assert.deepStrictEqual(values, { CASTER: 'built-in', SELF: 'custom', ME: 'custom' });
+        });
+
+        test(`in an Enum ${kind}, a Custom value without attributes takes those of the value it replaces from a Mechanic`, async () => {
+            const round = { attributes: [{ ...attribute, name: ['radius'] }] };
+            const flat = { attributes: [{ ...attribute, name: ['width'] }] };
+            const builtIn = ofEnum({ ...ofParts, values: { SPHERE: round, SQUARE: flat } });
+            const datasets = withMechanicOf('zzzenum', builtIn);
+
+            await load(datasets, '3', ofEnum({ values: { SPHERE: { description: 'custom' } } }));
+            assert.ok(!hasAttribute('radius'));
+            assert.ok(hasAttribute('width'));
+
+            const none = ofEnum({ values: { SPHERE: {}, SQUARE: {} } });
+            await load(datasets, '3', none);
+            assert.ok(!hasAttribute('radius'));
+            assert.ok(!hasAttribute('width'));
+        });
+    }
 });

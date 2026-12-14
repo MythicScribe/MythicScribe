@@ -11,14 +11,12 @@ export function valuesInVersion(
 ): EnumValues {
     const isIn = ({ versions }: EnumDatasetValue) =>
         !versions || (minecraftVersion !== undefined && versions.includes(minecraftVersion));
-    const found: EnumValues = {};
-    for (const [key, value] of Object.entries(values ?? {})) {
-        const about = Array.isArray(value) ? value.find(isIn) : value;
-        if (about && isIn(about)) {
-            found[key] = about;
-        }
-    }
-    return found;
+    return Object.fromEntries(
+        Object.entries(values ?? {}).flatMap(([key, value]) => {
+            const about = Array.isArray(value) ? value.find(isIn) : value;
+            return about && isIn(about) ? [[key, about]] : [];
+        })
+    );
 }
 
 /**
