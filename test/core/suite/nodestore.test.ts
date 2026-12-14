@@ -5,10 +5,11 @@ import { URI } from 'vscode-uri';
 import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import { setFileTypes } from '../../../src/core/fileType';
+import { builtInNamesOf, setFileTypes } from '../../../src/core/fileType';
 import type { CheckLevel } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -599,6 +600,21 @@ suite('The document store', () => {
             assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
         });
 
+        test('a name in a placeholder in another case names the Node too', () => {
+            initializePlaceholders({
+                'caster.reagent.[Reagent]': { aliases: [], description, returnType: 'ALL' },
+            });
+            store.replaceDocument(
+                a,
+                caster,
+                'Caster:\n  Skills:\n  - spend{amount=<caster.reagent.RAGE>}\n'
+            );
+            assert.deepStrictEqual(findings(a), [unresolved('RAGE')]);
+
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+        });
+
         test('when the file that defines the name is forgotten, the Link is a missing Node, until it is back', () => {
             store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
             store.replaceDocument(a, caster, spends('RAGE'));
@@ -745,6 +761,11 @@ suite('The document store', () => {
 
         for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
             test(`the exact name of a ${kind} counts: in another case it is a missing Node`, () => {
+                // A kind has missing Nodes only once its list of Built-in names, if any, is loaded.
+                const builtInNames = builtInNamesOf(kind);
+                if (builtInNames) {
+                    getScribeEnumHandler().addLambdaEnum(builtInNames, []);
+                }
                 const type = nodeFileType(kind);
                 store.replaceDocument(b, type, 'Zed:\n  Health: 1\n');
                 store.replaceDocument(c, type, `Walker:\n  # @${kind}: zed, Zed\n  Health: 1\n`);

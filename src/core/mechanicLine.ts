@@ -61,6 +61,12 @@ export interface MechanicLineHere {
     /** The attribute whose name or value the cursor is on. */
     attribute?: LineAttribute;
     /**
+     * On a word of the value: where the word starts. Any word, not only the first of an entry: `2`
+     * in `Foo 2,Bar`. Blanks, a `,`, quotes, brackets and braces end a word, and what the value holds
+     * in quotes, or in brackets or braces that are not of an object, has none.
+     */
+    valueWordStart?: number;
+    /**
      * Outside braces: the objects that the entry the cursor is in names before the word at the
      * cursor, such as the mechanic, the targeter and the conditions.
      */
@@ -650,6 +656,8 @@ class Reader {
                     on: i === this.stack.length - 1 ? 'attribute' : 'value',
                     object: below.object,
                     attribute,
+                    ...(frame.kind === 'value' &&
+                        frame.word && { valueWordStart: frame.word.start }),
                 };
             }
             if (below.kind === 'list') {

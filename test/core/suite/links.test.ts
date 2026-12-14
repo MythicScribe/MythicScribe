@@ -7,8 +7,12 @@ import { setConditionActions } from '../../../src/core/datasets/conditionActions
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
+import {
+    initializeMetaKeywords,
+    initializePlaceholders,
+} from '../../../src/core/datasets/ScribePlaceholder';
 import type { Enum } from '../../../src/core/datasets/types/Enum';
+import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { setFileTypes } from '../../../src/core/fileType';
 import {
@@ -306,16 +310,37 @@ suite('Links', () => {
     suite('Mechanic lines', () => {
         const skills = fileType('metaskill');
 
+        /** Checks that the attributes of mechanic lines link to what is between `«` and `»`, and no more. */
+        function assertAttributeLinks(...marked: string[]) {
+            const rows = ['a:', '  Skills:', ...marked].join('\n');
+            const text = rows.replace(/[«»]/g, '');
+            const found = findLinks(text, skills).filter(({ kind }) => kind === 'attribute');
+            assert.strictEqual(
+                found.reduceRight(
+                    (read, { start, end }) =>
+                        `${read.slice(0, start)}«${read.slice(start, end)}»${read.slice(end)}`,
+                    text
+                ),
+                rows
+            );
+        }
+
         suiteSetup(async () => {
             const enums = getScribeEnumHandler();
             ['mob', 'reagent', 'spell', 'stat'].forEach((name) => enums.addLambdaEnum(name, []));
+            enums.addLambdaEnum('color', ['RED', 'BLUE']);
             const attribute = (name: string, enumName?: string) => ({
                 name: [name],
                 description,
                 default_value: '',
                 ...(enumName ? { type: 'enum' as const, enum: enumName } : {}),
             });
-            const mechanic = (name: string, attributes: ReturnType<typeof attribute>[]) =>
+            const listAttribute = (name: string, of: string) => ({
+                ...attribute(name),
+                type: 'list' as const,
+                of,
+            });
+            const mechanic = (name: string, attributes: Attribute[]) =>
                 ScribeMechanicHandler.registry.mechanic.addMechanic({
                     plugin: 'MythicMobs',
                     class: name,
@@ -329,6 +354,13 @@ suite('Links', () => {
             await mechanic('cast', [attribute('spell', 'spell')]);
             await mechanic('skill', [attribute('s', 'metaskill')]);
             await mechanic('aura', [attribute('ontick', 'metaskill')]);
+            await mechanic('rally', [
+                listAttribute('types', 'mob'),
+                listAttribute('color', 'color'),
+                attribute('radius'),
+            ]);
+            await mechanic('randomskill', [attribute('skills', 'metaskill')]);
+            await mechanic('dropitem', [attribute('items', 'drop')]);
             setConditionActions({
                 cast: { description, argument: { type: 'enum', enum: 'metaskill' } },
                 power: { description, argument: { type: 'float' } },
@@ -357,6 +389,71 @@ suite('Links', () => {
             );
         });
 
+        test('each name of a list of an attribute, at its place', () => {
+            assertAttributeLinks('  - rally{types=«Foo»}');
+            assertAttributeLinks('  - rally{types=«Foo»,«Bar»}');
+            assertAttributeLinks('  - rally{types=«Foo»,«Bar»,«Foo»;radius=5} @Self');
+            assertAttributeLinks('  - randomskill{skills=«Foo»}');
+            assertAttributeLinks('  - randomskill{skills=«Foo»,«Bar»}');
+        });
+
+        test('the first word of an entry of a list, not the weight or amount after it', () => {
+            assertAttributeLinks('  - randomskill{skills=«Foo» 1,«Bar» 2}');
+            assertAttributeLinks('  - dropitem{items=«Sword» 2}');
+            assertAttributeLinks('  - dropitem{items=«MyTable» 1 0.5,«Sword» 1to2 ; x=1}');
+        });
+
+        test('an entry after an inline skill, beside the Links of the inline skill', () => {
+            assertAttributeLinks('  - randomskill{skills=[ - skill:Foo ] 1,«Bar» 2}');
+            assert.deepStrictEqual(
+                links(skills, 'a:', '  Skills:', '  - randomskill{skills=[ - skill:Foo ] 1,Bar 2}'),
+                ['attribute metaskill Bar', 'skill metaskill Foo']
+            );
+        });
+
+        test('a list with blanks after its commas, or over several rows', () => {
+            assertAttributeLinks('  - rally{types=«Foo», «Bar» ,  «Zed» }');
+            assertAttributeLinks(
+                '  - randomskill{skills=',
+                '      «Foo» 1,',
+                '      # Old 1,',
+                '',
+                '      «Bar» 2,',
+                '      «Zed»',
+                '    } @Self',
+                '  - rally{types=«Ann»}'
+            );
+        });
+
+        test('a name with a placeholder is no Link, not even up to the placeholder', () => {
+            assertAttributeLinks('  - summon{mob=Boss_<caster.var.x>}');
+            assertAttributeLinks('  - rally{types=«A»,Boss_<caster.var.x>}');
+            assertAttributeLinks('  - rally{types=<caster.var.x>_Boss,«A»}');
+        });
+
+        test('an entry whose first word is no name gives no Link, and the others do', () => {
+            assertAttributeLinks('  - dropitem{items=a:b 1,#c,d*,*,Sword{amount=2} 1,«E»}');
+        });
+
+        test('what a value holds in quotes, or in braces or brackets of no object, is no entry', () => {
+            assertAttributeLinks('  - rally{types="Foo"}');
+            assertAttributeLinks('  - rally{types="A,B,C";types=«D»}');
+            assertAttributeLinks('  - rally{types=«D»,"A, B ,C",«E»}');
+            assertAttributeLinks('  - dropitem{items=Sword{lore=a,b,c} 1,«E»}');
+            assertAttributeLinks('  - dropitem{items=Sword[a,b,c] 1,«E»}');
+        });
+
+        test('a name before a blank is a Link while the braces are not closed', () => {
+            assertAttributeLinks('  - summon{mob=«Zed» @Self');
+            assertAttributeLinks('  - rally{types=«Foo»,«Bar» @Self');
+        });
+
+        test('a list of an attribute whose Enum names no Nodes, or that has none, gives none', () => {
+            assertAttributeLinks('  - rally{radius=1,2}');
+            assertAttributeLinks('  - rally{color=RED,BLUE}');
+            assertAttributeLinks('  - rally{unknown=Foo,Bar}');
+        });
+
         test('an attribute of an object in the value of another', () => {
             assert.deepStrictEqual(
                 links(skills, 'a:', '  Skills:', '  - skill{s=[ - summon{mob=Zed} ]}'),
@@ -383,6 +480,28 @@ suite('Links', () => {
             let found: Link[] = [];
             assertQuick(() => (found = findLinks(text, skills)));
             assert.strictEqual(found.length, 9000);
+        });
+
+        test('a list of thousands of lines, each with lists in its attributes, is read at once', () => {
+            const row = '  - rally{types=Zed,Ann 2, Bo;radius=1,2} @Self';
+            const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
+            let found: Link[] = [];
+            assertQuick(() => (found = findLinks(text, skills)));
+            assert.strictEqual(found.length, 9000);
+        });
+
+        test('thousands of lines with a lone `-` after a comma, which is no name, are read at once', () => {
+            const row = '  - rally{types=Zed, - Ann,-}';
+            const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
+            let found: Link[] = [];
+            assertQuick(() => (found = findLinks(text, skills)));
+            assert.strictEqual(found.length, 3000);
+        });
+
+        test('a comma before thousands of blank rows, or before 50,000 letters, is read at once', () => {
+            const list = (after: string) => `a:\n  Skills:\n  - rally{types=Zed,${after}}`;
+            assertQuick(() => findLinks(list(blankRows), skills));
+            assertQuick(() => findLinks(list(`${'a'.repeat(50_000)}<`), skills));
         });
 
         test('`skill:`', () => {
@@ -495,6 +614,99 @@ suite('Links', () => {
                 linkAt(fileType('metaskill'), 'a:\n  Skills:\n  - message{m=<caster.stat.S|TR>}'),
                 'stat STR'
             );
+        });
+
+        for (const written of [
+            '<constructor.x>',
+            '<caster.constructor.x>',
+            '<caster.toString.x>',
+        ]) {
+            test(`${written}, where a segment is a name that every object of JavaScript has, is none`, () => {
+                assert.deepStrictEqual(links(fileType('mob'), 'a:', `  Display: ${written}`), []);
+            });
+        }
+
+        suite('whether or not a file defines the name', () => {
+            // Each segment finds its Enum now: after the Composed Enums.
+            setup(() => {
+                getScribeEnumHandler().addLambdaEnum('side', ['LEFT']);
+                const placeholder = { aliases: [], description, returnType: 'ALL' };
+                initializePlaceholders({
+                    'caster.stat.[Stat]': placeholder,
+                    'caster.reagent.[Reagent]': placeholder,
+                    'caster.reagent.[Side]': placeholder,
+                    'caster.reagent.max': placeholder,
+                    'skill.[Metaskill].charges': placeholder,
+                    'mythicitem.[Item].lore': placeholder,
+                });
+                initializeMetaKeywords(
+                    ['abs', 'round', 'toDouble', 'uppercase'].map((keyword) => ({
+                        keyword,
+                        originType: 'ALL',
+                        returnType: 'ALL',
+                        returnValue: '',
+                    }))
+                );
+            });
+            suiteTeardown(() => initializeMetaKeywords([]));
+
+            const named = (...placeholders: string[]) =>
+                links(fileType('mob'), 'a:', `  Display: ${placeholders.join(' ')}`);
+
+            test('each name in the place of a Node is a Link', () => {
+                assert.deepStrictEqual(named('<caster.stat.NOPE>', '<caster.reagent.Mana>'), [
+                    'placeholder stat NOPE',
+                    'placeholder reagent Mana',
+                ]);
+                assert.deepStrictEqual(named('<caster.stat.>', '<caster.nothing.NOPE>'), []);
+            });
+
+            test('a segment written out, or one that another Enum holds, is none', () => {
+                assert.deepStrictEqual(named('<caster.reagent.max>', '<caster.reagent.LEFT>'), []);
+            });
+
+            test('the last segment is one only where a placeholder can end', () => {
+                assert.deepStrictEqual(named('<skill.Foo.charges>'), ['placeholder metaskill Foo']);
+                // A parameter of the metaskill that holds the line.
+                assert.deepStrictEqual(named('<skill.Foo>'), []);
+            });
+
+            test('a placeholder can end at a name whatever the order of the Placeholders', () => {
+                const placeholder = { aliases: [], description, returnType: 'ALL' };
+                const longer = { 'skill.[Metaskill].charges': placeholder };
+                const shorter = { 'skill.[Metaskill]': placeholder };
+                for (const placeholders of [
+                    { ...shorter, ...longer },
+                    { ...longer, ...shorter },
+                ]) {
+                    initializePlaceholders(placeholders);
+                    assert.deepStrictEqual(named('<skill.Foo>'), ['placeholder metaskill Foo']);
+                }
+            });
+
+            test('a parameter of a metaskill with meta keywords after it is none', () => {
+                assert.deepStrictEqual(
+                    named('<skill.damage.uppercase>', '<skill.damage.toDouble.round>'),
+                    []
+                );
+            });
+
+            test('a name with a known segment after it is one, and so is one where a placeholder can end, with meta keywords after it', () => {
+                assert.deepStrictEqual(named('<skill.Foo.charges>', '<skill.Foo.charges.abs>'), [
+                    'placeholder metaskill Foo',
+                    'placeholder metaskill Foo',
+                ]);
+                assert.deepStrictEqual(named('<caster.stat.ZPOWER.round>'), [
+                    'placeholder stat ZPOWER',
+                ]);
+            });
+
+            test('a name before a misspelled segment is none where no placeholder can end at the name', () => {
+                assert.deepStrictEqual(named('<mythicitem.ZSword.lroe>'), []);
+                assert.deepStrictEqual(named('<mythicitem.ZSword.lore>'), [
+                    'placeholder item ZSword',
+                ]);
+            });
         });
     });
 

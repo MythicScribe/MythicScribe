@@ -123,6 +123,47 @@ suite('Placeholder completions', () => {
     });
 });
 
+suite('Placeholder completions of a placeholder that another one goes on from', () => {
+    const longer = { 'caster.item.amount': placeholder({ returnType: 'INTEGER' }) };
+    const shorter = {
+        'caster.item': placeholder({ returnType: 'ITEM', description: 'The item in hand' }),
+    };
+    const metaKeyword = (keyword: string, originType: string) => ({
+        keyword,
+        originType,
+        returnType: 'STRING',
+        returnValue: '',
+    });
+
+    for (const [order, placeholders] of [
+        ['before', { ...shorter, ...longer }],
+        ['after', { ...longer, ...shorter }],
+    ] as const) {
+        test(`it is offered finished, and its meta keywords after it, when it comes ${order} the longer one`, () => {
+            initializePlaceholders(placeholders);
+            initializeMetaKeywords([
+                metaKeyword('serialized', 'ITEM'),
+                metaKeyword('abs', 'INTEGER'),
+            ]);
+            assert.deepStrictEqual(labelsAt('  - message{m=<caster.|'), ['item>', 'item']);
+            const row = '  - message{m=<caster.';
+            assert.deepStrictEqual(
+                placeholderCompletionsAt(row, row.length)?.map((item) => [
+                    item.detail,
+                    item.documentation,
+                ]),
+                Array(2).fill(['ITEM', { kind: 'markdown', value: 'The item in hand' }])
+            );
+            assert.deepStrictEqual(labelsAt('  - message{m=<caster.item.|'), [
+                'amount>',
+                'amount',
+                'serialized',
+            ]);
+            assert.deepStrictEqual(labelsAt('  - message{m=<caster.item.amount.|'), ['abs']);
+        });
+    }
+});
+
 suite('Placeholder segments', () => {
     suiteSetup(() => {
         initializePlaceholders({

@@ -15,6 +15,11 @@
     "type": "Static"
   },
   {
+    "id": "builtinstat",
+    "path": "mythic/builtinstat.json",
+    "type": "Static"
+  },
+  {
     "id": "chargerestoreorder",
     "path": "mythic/chargerestoreorder.json",
     "type": "Static"
@@ -777,6 +782,16 @@
   {
     "id": "mob",
     "path": "composed/mob.json",
+    "type": "Composed"
+  },
+  {
+    "id": "moborentity",
+    "path": "composed/moborentity.json",
+    "type": "Composed"
+  },
+  {
+    "id": "moborvanillaentity",
+    "path": "composed/moborvanillaentity.json",
     "type": "Composed"
   },
   {

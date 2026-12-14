@@ -60,7 +60,7 @@ function newRowCompletions(
     if (!found) {
         return undefined;
     }
-    const indentation = ' '.repeat(Math.max(0, found.column - column));
+    const indentation = ' '.repeat(found.column - column);
     switch (found.kind) {
         case 'list':
             return [

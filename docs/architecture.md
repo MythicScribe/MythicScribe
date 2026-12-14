@@ -28,6 +28,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Does an Enum hold every Node of a kind? (`drawsFromEveryNodeOf`: inline skill lists)          | `datasets/composedEnums.ts`                          |
 | Which Options name templates, and which must not repeat a name? (their `template`, `unique`)  | `findLinks` in `links.ts`                            |
 | Where is each segment of a written placeholder, and what completes after its `<` or a `.`?    | `datasets/ScribePlaceholder.ts`                      |
+| Which segments of a written placeholder name a Node? (also one that no file defines)          | `datasets/ScribePlaceholder.ts`                      |
 | What is in this file: its Nodes, Links, findings and marks?                                   | `mythicnodes/readNodes.ts`                           |
 | What does a Finding of a name that no Dataset knows say, and which name does it suggest?      | `unknownNames.ts`                                    |
 | What is known of every document, and when is it replaced or forgotten?                        | `mythicnodes/nodeStore.ts`                           |

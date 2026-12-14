@@ -55,7 +55,7 @@ export interface SchemaHere {
     valueStart: number;
 }
 
-/** What can go on a new line, and where it starts. */
+/** What can go on a new line, and where it starts: at the column of the line, or to its right. */
 export type SchemaOptions = { column: number } & (
     | { kind: 'options'; options: Schema }
     | {
@@ -134,12 +134,12 @@ interface Frame {
     /** Where its text starts: the key, or the dash of a list entry. */
     column: number;
     entry: boolean;
-    /** The line of its key, if it is one. */
-    line?: number;
+    /** The line of its key or dash. The root, above the first line, has -1. */
+    line: number;
     element?: SchemaElement;
     /** What goes below it. */
     scope?: Scope;
-    /** Where what goes below it starts, if not one indent to the right of it. */
+    /** Where what goes below it starts while it has no rows, if not one indent to the right. */
     childColumn?: number;
     offered: boolean;
     context: SchemaContext;
@@ -152,6 +152,7 @@ function rootFrame(schema: Schema, options: SearchOptions, text: string): Frame 
     return {
         column: -1,
         entry: false,
+        line: -1,
         scope: wholeFile ? { kind: 'options', schema: () => schema } : { kind: 'names', schema },
         childColumn: 0,
         offered: true,
@@ -213,13 +214,14 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
     };
 }
 
-function entryFrame(parent: Frame, column: number, content: number): Frame {
+function entryFrame(parent: Frame, line: number, column: number, content: number): Frame {
     const list = parent.scope?.kind === 'list' ? parent.scope.element : undefined;
     const keys = list?.type === SchemaElementTypes.LIST ? list.keys : undefined;
     let schema: Schema | undefined;
     return {
         column,
         entry: true,
+        line,
         element: list,
         scope: keys
             ? { kind: 'options', schema: () => (schema ??= getKeySchema(keys, parent.context)) }
@@ -249,7 +251,7 @@ function walk(
             while (top().column > read.dash || (top().column === read.dash && top().entry)) {
                 stack.pop();
             }
-            stack.push(entryFrame(top(), read.dash, read.content));
+            stack.push(entryFrame(top(), i, read.dash, read.content));
         } else if (read.key) {
             while (top().column >= read.indent) {
                 stack.pop();
@@ -316,8 +318,9 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions = 
 }
 
 /**
- * What can go on a new line that starts at `column`, below the lines before it. The options
- * of a plugin that is off are left out.
+ * What can go on a new line that starts at `column`, between the lines before and after it. It
+ * goes in the column of the rows that it is beside, so nothing can go on a line deeper than them.
+ * The options of a plugin that is off are left out.
  */
 export function findOptions(
     text: string,
@@ -327,16 +330,27 @@ export function findOptions(
     options: SearchOptions & { indent?: number } = {}
 ): SchemaOptions | undefined {
     const lines = rowsOf(text);
+    // Left of the row after it, a new line would take that row from what holds it: it goes in the
+    // column of that row. The editor takes the blanks of an empty line away.
+    const next = nextRow(lines, line + 1);
+    column = Math.max(column, next?.indent ?? 0);
     const holders = holdersAt(walk(lines, rootFrame(schema, options, text), line), column);
     const frame = holders[holders.length - 1];
-    const indent = options.indent ?? INDENT;
-    const inside = () => whatGoesIn(frame, frame.childColumn ?? frame.column + indent, frame);
-    const beside = () => whatGoesIn(holders[holders.length - 2], frame.column, frame);
+    const inside = () => {
+        const start = rowsColumn(lines, frame);
+        if (start !== undefined && start < column) {
+            return undefined;
+        }
+        const first = firstRowColumn(frame, options.indent ?? INDENT);
+        return whatGoesIn(frame, start ?? Math.max(first, column));
+    };
+    const beside = () =>
+        frame.column === column ? whatGoesIn(holders[holders.length - 2], column) : undefined;
     // Below a key with no options, or with its value on its own line, its siblings can go.
     if (!frame.scope || hasValue(lines, frame)) {
         return beside();
     }
-    if (frame.line === undefined || frame.column !== column) {
+    if (frame.column !== column) {
         return inside();
     }
     // A key in the column of the new line takes it only while it has no rows: what goes in it
@@ -350,8 +364,28 @@ export function findOptions(
     }
     // The dashes of a list can be in the column of its key: both can go there, but between two
     // dashes an option would end the list.
-    const betweenDashes = nextRow(lines, line + 1)?.dash === column;
-    return betweenDashes ? inside() : withSiblings(inside(), beside());
+    return next?.dash === column ? inside() : withSiblings(inside(), beside());
+}
+
+/**
+ * Where the rows below a frame start, also those after the new line: the first one says it. None
+ * while it has no rows.
+ */
+function rowsColumn(lines: string[], frame: Frame): number | undefined {
+    if (frame.entry && blankComments(lines[frame.line]).trimEnd().length > frame.childColumn!) {
+        // The first one is on the line of the dash.
+        return frame.childColumn;
+    }
+    const row = nextRow(lines, frame.line + 1);
+    if (frame.scope?.kind === 'list') {
+        return row?.dash !== undefined && row.dash >= frame.column ? row.dash : undefined;
+    }
+    return row && row.indent > frame.column ? row.indent : undefined;
+}
+
+/** Where the first row below a frame starts at the least. The dash of a list can be below its key. */
+function firstRowColumn({ scope, childColumn, column }: Frame, indent: number): number {
+    return scope?.kind === 'list' ? column : (childColumn ?? column + indent);
 }
 
 /**
@@ -392,40 +426,34 @@ function nextRow(lines: string[], from: number, until = lines.length): YamlLine 
 }
 
 /**
- * Whether the key of a frame has its value on its own line, such as `Skills: []`, so that no rows
- * can go below it. An anchor (`&name`) and a tag (`!name`) come before a value, and are none.
+ * Whether the key or the dash of a frame has its value on its own line, such as `Skills: []` or
+ * `- a`, so that no rows can go below it. An anchor (`&name`) and a tag (`!name`) come before a
+ * value, and are none; a key after a dash is the first row of its entry.
  */
-function hasValue(lines: string[], { line }: Frame): boolean {
-    const row = line === undefined ? '' : blankComments(lines[line]);
+function hasValue(lines: string[], { line, entry, childColumn }: Frame): boolean {
+    if (line < 0) {
+        return false;
+    }
+    const row = blankComments(lines[line]);
     const key = keyOfLine(row);
-    return (
-        key !== undefined &&
-        row
-            .substring(key.end + 1)
-            .split(/\s+/)
-            .some((word) => word !== '' && !/^[&!]/.test(word))
-    );
+    if (entry && key) {
+        return false;
+    }
+    return row
+        .substring(key ? key.end + 1 : childColumn!)
+        .split(/\s+/)
+        .some((word) => word !== '' && !/^[&!]/.test(word));
 }
 
-/** What can go at a column in the scope of `holder`, below the last frame before it, `above`. */
-function whatGoesIn(
-    holder: Frame | undefined,
-    column: number,
-    above: Frame
-): SchemaOptions | undefined {
-    const scope = holder?.offered ? holder.scope : undefined;
+/** What can go at a column in the scope of `holder`. */
+function whatGoesIn(holder: Frame, column: number): SchemaOptions | undefined {
+    const scope = holder.offered ? holder.scope : undefined;
     switch (scope?.kind) {
         case 'options':
             return { kind: 'options', options: offeredOptions(scope.schema()), column };
         case 'list':
-            // A new dash goes in the column of the dashes before it, or of the key.
-            return {
-                kind: 'list',
-                element: scope.element,
-                column: above.entry ? above.column : holder!.column,
-            };
         case 'map':
-            return { kind: 'map', element: scope.element, column };
+            return { kind: scope.kind, element: scope.element, column };
         default:
             return undefined;
     }

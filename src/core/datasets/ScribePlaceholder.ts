@@ -8,6 +8,7 @@ import {
 import { retriggerCompletionsCommand } from '../completionCommands';
 import { getSettings } from '../settings';
 import { generateNumbersInRange } from '../utils/schemautils';
+import { drawsFromNodes } from './composedEnums';
 import { MythicAttribute } from './ScribeMechanic';
 import { getScribeEnumHandler } from './ScribeEnum';
 import {
@@ -148,49 +149,67 @@ export class PlaceholderNode {
     /** What a whole placeholder or Meta keyword that ends here returns. */
     public description?: string;
     public attributes: MythicAttribute[] = [];
-    public children: Record<string, PlaceholderNode> = {};
+    public readonly children = new Map<string, PlaceholderNode>();
     constructor(value: PlaceholderSegment, returnType?: string) {
         this.value = value;
         this.returnType = returnType;
     }
     public isEnd: boolean = false;
 
+    /** What a case is called, without its brackets: `stat` of `[Stat]`, the name of an Enum. */
+    get caseName(): string | undefined {
+        return this.value instanceof ScriptedPlaceholderSegment
+            ? this.value.identifier.slice(1, -1)
+            : undefined;
+    }
+
     toString(): string {
         return this.value.toString();
     }
 
+    /**
+     * Adds the nodes, each below the one before it. A node of a segment that is there already goes
+     * on from that one, which becomes the end of a placeholder when the new node is one, so that
+     * the order of the Placeholders does not matter: `caster.item` can come after
+     * `caster.item.amount`. One that is an end already keeps what it returns.
+     */
     addNodes(nodes: PlaceholderNode[]) {
         const headNode = nodes.shift();
         if (headNode) {
             const headNodeHash = headNode.toString();
-            const existingNode = this.children[headNodeHash];
+            const existingNode = this.children.get(headNodeHash);
             if (existingNode) {
+                if (headNode.isEnd && !existingNode.isEnd) {
+                    existingNode.isEnd = true;
+                    existingNode.returnType = headNode.returnType;
+                    existingNode.description = headNode.description;
+                }
                 existingNode.addNodes(nodes);
             } else {
-                this.children[headNodeHash] = headNode;
+                this.children.set(headNodeHash, headNode);
                 headNode.addNodes(nodes);
             }
         }
     }
 
     mergeNode(node: PlaceholderNode) {
-        Object.values(node.children).forEach((child) => {
-            const existingChild = this.children[child.toString()];
+        node.children.forEach((child) => {
+            const existingChild = this.children.get(child.toString());
             if (existingChild) {
                 existingChild.mergeNode(child);
             } else {
-                this.children[child.toString()] = child;
+                this.children.set(child.toString(), child);
             }
         });
     }
 
     getChild(key: string): PlaceholderNode | undefined {
-        return this.children[key];
+        return this.children.get(key);
     }
 
     printTree(indent = 0): string {
         let output = ' '.repeat(indent) + this.toString() + ' -> ' + this.value.get() + '\n';
-        Object.values(this.children).forEach((child) => {
+        this.children.forEach((child) => {
             output += child.printTree(indent + 2);
         });
         return output;
@@ -199,9 +218,9 @@ export class PlaceholderNode {
     generateCompletions(): CompletionItem[] {
         const completions: CompletionItem[] = [];
 
-        Object.values(this.children).forEach((child) => {
+        this.children.forEach((child) => {
             child.value.get().forEach((value) => {
-                if (Object.keys(child.children).length > 0) {
+                if (child.children.size > 0) {
                     if (child.isEnd) {
                         completions.push(child.newCompletion(value + '>'));
                     }
@@ -244,20 +263,39 @@ function parsePlaceholder(placeholder: string): Placeholder {
     return new Placeholder(...args);
 }
 
-function findMatchingChildNodeByValue(
+/** The child of a node that a written segment is, if it is one. */
+type FindChild = (node: PlaceholderNode, segment: string) => PlaceholderNode | undefined;
+
+/** Whether a node is a case that holds a written segment now. */
+function holdsNow({ value }: PlaceholderNode, segment: string): boolean {
+    return value instanceof ScriptedPlaceholderSegment && value.isOwnValue(segment);
+}
+
+/** The child written out, else a case that holds the segment now. */
+function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode | undefined {
+    return (
+        node.children.get(segment) ??
+        [...node.children.values()].find((child) => holdsNow(child, segment))
+    );
+}
+
+/**
+ * As {@link childThatHolds}, whatever Nodes were read: a case whose Enum draws from Nodes takes any
+ * segment that can be the name of one and that no other child takes.
+ */
+function childThatCanName(
     node: PlaceholderNode,
-    value: string
+    segment: string,
+    canBeNodeName: (segment: string) => boolean
 ): PlaceholderNode | undefined {
-    const foundNode = node.children[value];
-    if (foundNode) {
-        return foundNode;
-    }
-    return Object.values(node.children).find((child) => {
-        if (child.value instanceof ScriptedPlaceholderSegment) {
-            return child.value.isOwnValue(value);
-        }
-        return false;
-    });
+    const children = [...node.children.values()];
+    return (
+        node.children.get(segment) ??
+        children.find((child) => !drawsFromNodes(child.caseName) && holdsNow(child, segment)) ??
+        (canBeNodeName(segment)
+            ? children.find((child) => drawsFromNodes(child.caseName))
+            : undefined)
+    );
 }
 
 /** The place of a segment of a written placeholder: from its first character to its `.` or end. */
@@ -299,20 +337,16 @@ export interface PlaceholderSegmentAt {
     end: number;
 }
 
-/**
- * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
- * with its node and place, up to the first that is not known; `parsed` says whether every segment
- * is known. The one parser of placeholders.
- */
-export function parseWrittenPlaceholder(text: string): {
-    segments: PlaceholderSegmentAt[];
-    parsed: boolean;
-} {
+/** The segments of a written placeholder up to the first that is no child of the one before it. */
+function knownSegments(
+    text: string,
+    findChild: FindChild
+): { segments: PlaceholderSegmentAt[]; parsed: boolean } {
     const segments: PlaceholderSegmentAt[] = [];
     let currentNode = ScribePlaceholderRoot;
     for (const { start, end } of writtenSegments(text)) {
         const name = withoutAttributes(text.slice(start, end));
-        const node = findMatchingChildNodeByValue(currentNode, name);
+        const node = findChild(currentNode, name);
         if (!node) {
             return { segments, parsed: false };
         }
@@ -320,6 +354,40 @@ export function parseWrittenPlaceholder(text: string): {
         currentNode = node;
     }
     return { segments, parsed: true };
+}
+
+/**
+ * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
+ * with its node and place, up to the first that is not known; `parsed` says whether every segment
+ * is known. A name of a Node is known once a file that defines it is read.
+ */
+export function parseWrittenPlaceholder(text: string): {
+    segments: PlaceholderSegmentAt[];
+    parsed: boolean;
+} {
+    return knownSegments(text, childThatHolds);
+}
+
+/**
+ * The segments of a written placeholder that name a Node, whether or not a file defines it: each
+ * whose case is an Enum of Nodes and that `canBeNodeName` takes. Such a segment names one only where
+ * a known segment follows it, or where a placeholder can end. So `<caster.stat.Name.round>`, with a
+ * Meta keyword, names a stat, while `<mythicitem.Name>` is unfinished and names no item, whatever
+ * unknown segment follows. MythicMobs reads the first segment that no placeholder goes on with as
+ * a Meta keyword.
+ */
+export function nodeNamesInPlaceholder(
+    text: string,
+    canBeNodeName: (segment: string) => boolean
+): PlaceholderSegmentAt[] {
+    const { segments } = knownSegments(text, (node, segment) =>
+        childThatCanName(node, segment, canBeNodeName)
+    );
+    const lastKnown = segments.at(-1);
+    return segments.filter(
+        (segment) =>
+            drawsFromNodes(segment.node.caseName) && (segment !== lastKnown || segment.node.isEnd)
+    );
 }
 
 /**
@@ -358,7 +426,7 @@ export function placeholderCompletionsAt(
 /** Replaces the placeholders with those of the Placeholder Datasets, merged into one. */
 export function initializePlaceholders(placeholderDataset: PlaceholderDataset) {
     ScriptedPlaceholderSegmentHandler.clearSegments();
-    ScribePlaceholderRoot.children = {};
+    ScribePlaceholderRoot.children.clear();
 
     // Generate scripted placeholder segments from enums
     getScribeEnumHandler().enums.forEach((enumNode) => {
@@ -504,7 +572,7 @@ function variableNameNodes(): PlaceholderNode[] {
     const visited = new WeakSet<PlaceholderNode>();
 
     function visitScopes(node: PlaceholderNode) {
-        for (const scope of Object.values(node.children)) {
+        for (const scope of node.children.values()) {
             if (visited.has(scope)) {
                 continue;
             }
@@ -539,7 +607,7 @@ function linkReturnTypesToMetaKeywords() {
             });
         }
 
-        Object.values(node.children).forEach(stampNode);
+        node.children.forEach(stampNode);
     }
 
     stampNode(ScribePlaceholderRoot);

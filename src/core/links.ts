@@ -5,11 +5,12 @@
  */
 import {
     composedEnumHoldsWord,
+    drawsFromNodes,
     type NodeLookup,
     nodeSourcesOf,
 } from '@core/datasets/composedEnums';
 import { getArgumentEnum, getConditionActions } from '@core/datasets/conditionActions';
-import { parseWrittenPlaceholder, PlaceholderNode } from '@core/datasets/ScribePlaceholder';
+import { nodeNamesInPlaceholder } from '@core/datasets/ScribePlaceholder';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@core/fileType';
 import {
@@ -116,11 +117,6 @@ function nameInEnum(identifier: string | undefined, word: Word): EnumName | unde
 /** The Link of a word that names a Node. */
 function enumLink(kind: LinkKind, { nodeKinds, word, fromEnum }: NamedWord): Link {
     return { ...newLink(kind, nodeKinds, word.text, word.start), ...(fromEnum && { fromEnum }) };
-}
-
-/** Whether an Enum draws from Nodes. */
-function namesNodes(identifier: string | undefined): boolean {
-    return !!identifier && nodeSourcesOf(identifier).length > 0;
 }
 
 /**
@@ -385,9 +381,16 @@ function wordsOf(identifier: string | undefined, words: Word[]): EnumWord[] {
 
 // --- Mechanic lines ---
 
-/** `summon{mob=Zed}`: the value of an attribute whose Enum names Nodes. */
+/**
+ * `summon{mob=Zed}`, `randomskill{skills=Foo 1,Bar 2}`: the first word of each entry of the value
+ * of an attribute whose Enum names Nodes, not the weight or amount after it. A word that is no name,
+ * such as `Boss_<caster.var.x>` or a lone `-`, gives none.
+ */
 function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
-    const values = [...text.matchAll(/=\s*([\w-]+)(?=\s*[;}])/g)].map((match) => ({
+    // The regex finds the words after a `=` or a `,`, where an entry starts. The reader says which
+    // of them are words of a value: none is a part of a longer word, or in quotes. A lone `-` is
+    // not asked: the reader reads its list from the start again for each one.
+    const values = [...text.matchAll(/[=,]\s*(?!-[\s,;}])([\w-]+)(?=[\s,;}])/g)].map((match) => ({
         name: match[1],
         start: match.index + match[0].length - match[1].length,
     }));
@@ -402,7 +405,7 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
             text: name,
             start,
         });
-        return here?.on === 'value' && named ? [enumLink('attribute', named)] : [];
+        return here?.valueWordStart === start && named ? [enumLink('attribute', named)] : [];
     });
 }
 
@@ -418,7 +421,9 @@ function findSkillLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
 function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
-    const actions = getConditionActions().filter((action) => namesNodes(getArgumentEnum(action)));
+    const actions = getConditionActions().filter((action) =>
+        drawsFromNodes(getArgumentEnum(action))
+    );
     if (actions.length === 0) {
         return [];
     }
@@ -442,29 +447,17 @@ function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 // --- Placeholders and comments ---
 
-/** `<caster.stat.Name>`: each segment whose case is an Enum of Nodes. */
+/** `<caster.stat.Name>`: each segment that names a Node, whether or not a file defines it. */
 function findPlaceholderLinks(text: string): Link[] {
-    const links: Link[] = [];
-    for (const match of text.matchAll(/<([\w\-.]+)>/g)) {
-        for (const { node, name, start } of parseWrittenPlaceholder(match[1]).segments) {
-            const named = nameInEnum(enumOfPlaceholder(node), {
-                text: name,
-                start: match.index + 1 + start,
-            });
-            if (named) {
-                links.push(enumLink('placeholder', named));
+    return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
+        nodeNamesInPlaceholder(match[1], (name) => NAME.test(name)).flatMap(
+            ({ node, name, start }) => {
+                const word = { text: name, start: match.index + 1 + start };
+                const named = nameInEnum(node.caseName, word);
+                return named ? [enumLink('placeholder', named)] : [];
             }
-        }
-    }
-    return links;
-}
-
-/** A case such as `[Stat]` is an Enum. */
-function enumOfPlaceholder(node: PlaceholderNode): string | undefined {
-    const identifier = node.value.identifier;
-    return identifier.startsWith('[') && identifier.endsWith(']')
-        ? identifier.slice(1, -1)
-        : undefined;
+        )
+    );
 }
 
 /**
