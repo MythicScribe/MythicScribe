@@ -10,6 +10,10 @@
 ### Path: `mythic/builtinreagent.json`
 ### Type: `Static`
 
+# `builtinstat`
+### Path: `mythic/builtinstat.json`
+### Type: `Static`
+
 # `chargerestoreorder`
 ### Path: `mythic/chargerestoreorder.json`
 ### Type: `Static`
@@ -620,6 +624,14 @@
 
 # `mob`
 ### Path: `composed/mob.json`
+### Type: `Composed`
+
+# `moborentity`
+### Path: `composed/moborentity.json`
+### Type: `Composed`
+
+# `moborvanillaentity`
+### Path: `composed/moborvanillaentity.json`
 ### Type: `Composed`
 
 # `mobschema`

@@ -1,6 +1,7 @@
 achievementcriteria
 audience
 builtinreagent
+builtinstat
 chargerestoreorder
 clickcomboinput
 clickcombomode
@@ -154,6 +155,8 @@ menuschema
 metaskill
 metaskillschema
 mob
+moborentity
+moborvanillaentity
 mobschema
 mythicitem
 pin
