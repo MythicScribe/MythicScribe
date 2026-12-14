@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 import * as sinon from 'sinon';
@@ -6,6 +8,7 @@ import * as vscode from 'vscode';
 
 import type { MythicScribeApi } from '../../../src/MythicScribe';
 import { waitFor, waitForMythicScript } from '..';
+import { removeTestFolder } from '../removeTestFolder';
 
 /** What the extension sends the webview of the graph. */
 interface GraphData {
@@ -202,5 +205,69 @@ suite('The graph view', () => {
         ]);
         const ids = graph.data.edges.map(({ data }) => data.id);
         assert.strictEqual(new Set(ids).size, 2, `one id for both: ${ids.join(', ')}`);
+    });
+
+    suite('of a kind whose names ignore capital letters', () => {
+        let folder: string;
+
+        suiteSetup(async function () {
+            this.timeout(60000);
+            folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
+            const dataset = path.join(folder, 'dialogs.json');
+            const dialog = {
+                title: 'Dialog',
+                plugin: 'MythicMobs',
+                folder: 'Dialogs',
+                nodes: true,
+                namesIgnoreCase: true,
+            };
+            fs.writeFileSync(
+                dataset,
+                JSON.stringify({ shape: 3, datasets: { 'meta/filetypes.json': { dialog } } })
+            );
+            await settings().update(
+                'customDatasets',
+                [{ source: 'File', pathOrUrl: vscode.Uri.file(dataset).toString() }],
+                global
+            );
+            await vscode.commands.executeCommand('MythicScribe.loadDatasets');
+        });
+
+        suiteTeardown(async function () {
+            this.timeout(60000);
+            await settings().update('customDatasets', undefined, global);
+            await vscode.commands.executeCommand('MythicScribe.loadDatasets');
+            removeTestFolder(folder);
+        });
+
+        test('a Link in another case is an edge, and the edge leads to the Link', async function () {
+            this.timeout(20000);
+            await createFile('dialogs/graphcase.yml', 'GraphCase:\n  Title: Hi\n');
+            const speaker = await createFile(
+                'mobs/graphshouter.yml',
+                'GraphShouter:\n  # @dialog: GRAPHCASE\n  Health: 1\n'
+            );
+            await scanned(speaker, new vscode.Position(1, 16));
+
+            await showGraph();
+
+            assert.deepStrictEqual(edges(posted[0]), [
+                'dialog_GraphCase -association-> mob_GraphShouter',
+            ]);
+
+            receive({ type: 'goToEdge', data: posted[0].data.edges[0].data });
+
+            const selected = await waitFor(
+                'the editor to select the Link',
+                () => {
+                    const editor = vscode.window.visibleTextEditors.find(
+                        ({ document }) => document.uri.toString() === speaker.toString()
+                    );
+                    return Promise.resolve(editor?.document.getText(editor.selection) ?? '');
+                },
+                (text) => text !== ''
+            );
+            assert.strictEqual(selected, 'GRAPHCASE');
+        });
     });
 });

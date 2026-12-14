@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { getLogger } from '@common/providers/loggerProvider';
 import { ConfigProvider } from '@common/providers/configProvider';
 import { composedEnumHolds } from '@core/datasets/composedEnums';
-import { type NodeKind, nodeKinds } from '@core/fileType';
+import { lookedUpName, type NodeKind, nodeKinds } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
 
@@ -249,6 +249,19 @@ function getIdName(id: NodeKind | MythicNode, name?: string): string {
     return `${id.type}_${id.name.text}`;
 }
 
+/**
+ * The Node that the graph draws under a name, as its file writes it: two Nodes whose names differ
+ * only in case are drawn apart, also where they are one name.
+ */
+function drawnNode(type: NodeKind, name: string): MythicNode | undefined {
+    return nodeStore.getNodes(type, name).find((node) => node.name.text === name);
+}
+
+/** Whether a name that a file writes names the drawn Node, as its kind looks names up. */
+function isSameName(drawn: { registry: NodeKind; name: string }, name: string): boolean {
+    return lookedUpName(drawn.registry, name) === lookedUpName(drawn.registry, drawn.name);
+}
+
 /** The URIs of the documents that a scope of the graph starts from. */
 function fetchSelectedElements(selectedElements: selectedElementsType): string[] {
     switch (selectedElements) {
@@ -377,7 +390,7 @@ function processMessage(
         (message) => {
             switch (message.type) {
                 case 'goToNode':
-                    const node = nodeStore.getNode(
+                    const node = drawnNode(
                         message.data.registry as NodeKind,
                         message.data.label as string
                     );
@@ -404,11 +417,13 @@ function processMessage(
                     const target = getData('target');
 
                     if (type === 'inheritance') {
-                        const sourceNode = nodeStore.getNode(source.registry, source.name);
+                        const sourceNode = drawnNode(source.registry, source.name);
                         if (!sourceNode) {
                             return;
                         }
-                        const template = sourceNode.templates.get(target.name)?.[0];
+                        const template = [...sourceNode.templates].find(([name]) =>
+                            isSameName(target, name)
+                        )?.[1][0];
                         if (template) {
                             vscode.window.showTextDocument(toVsUri(sourceNode.uri), {
                                 selection: toVsRange(template),
@@ -417,7 +432,7 @@ function processMessage(
                         return;
                     }
 
-                    const targetNode = nodeStore.getNode(target.registry, target.name);
+                    const targetNode = drawnNode(target.registry, target.name);
                     if (!targetNode) {
                         return;
                     }
@@ -425,8 +440,8 @@ function processMessage(
                         .linksOf(targetNode)
                         .find(
                             ({ link }) =>
-                                link.name === source.name &&
-                                link.nodeKinds.includes(source.registry)
+                                link.nodeKinds.includes(source.registry) &&
+                                isSameName(source, link.name)
                         );
                     if (link) {
                         vscode.window.showTextDocument(toVsUri(targetNode.uri), {
@@ -435,7 +450,7 @@ function processMessage(
                     }
                     break;
                 case 'discoverNode':
-                    const newNode = nodeStore.getNode(
+                    const newNode = drawnNode(
                         message.data.registry as NodeKind,
                         message.data.label as string
                     );

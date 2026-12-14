@@ -54,6 +54,7 @@ suite('The Schema element of a place', () => {
             plugin: OFF,
             keys: { Inner: option('Inside it') },
         }),
+        OffList: option('A list of a plugin that is off', { type: 'list', plugin: OFF }),
         Pets: option('The pets', {
             type: 'section',
             keys: { Hidden: option('Off', { plugin: OFF }), Shown: option('On') },
@@ -249,6 +250,51 @@ suite('The Schema element of a place', () => {
             // With no dash yet, what goes next is the first one.
             const empty = findOptions('set:\n  Bonuses:\n  ', 2, 2, schema);
             assert.ok(empty?.kind === 'list' && !empty.siblings);
+        });
+
+        test('between two dashes in the column of their key, only a dash', () => {
+            const siblings = (rest: string) => {
+                const at = place(`set:\n  Bonuses:\n  - Pieces: 2\n  |\n${rest}`);
+                const found = findOptions(at.text, at.line, at.character, schema);
+                assert.strictEqual(found?.kind, 'list');
+                return found.kind === 'list' && found.siblings !== undefined;
+            };
+            assert.ok(!siblings('  - Pieces: 3\n'));
+            assert.ok(!siblings('\n  # a comment\n  - Pieces: 3\n'));
+            // Of a plugin that is off, not even that.
+            assert.strictEqual(options('mob:\n  OffList:\n  - a\n  |\n  - b'), undefined);
+            // After the last dash, the options beside the key can go too.
+            assert.ok(siblings('  BossBar:\n  - Pieces: 3\n'));
+            assert.ok(siblings('other:\n  Bonuses:\n  - Pieces: 3\n'));
+        });
+
+        test('in the column of a key whose rows are no plain keys, its siblings', () => {
+            const all = options('mob:\n  |');
+            for (const row of ['minecraft:stone: 1', 'my key: 1', '{ a: 1 }']) {
+                assert.deepStrictEqual(options(`mob:\n  Drops:\n    ${row}\n  |`), all, row);
+                assert.deepStrictEqual(options(`mob:\n  BossBar:\n    ${row}\n  |`), all, row);
+                // A row beside the key ends it too.
+                assert.deepStrictEqual(options(`mob:\n  Drops:\n  ${row}\n  |`), all, row);
+            }
+            assert.deepStrictEqual(options('mob:\n  Drops:\n    my key: 1\n    |'), ['map', 4]);
+        });
+
+        test('below a key with its value on its own row, its siblings', () => {
+            const all = options('mob:\n  |');
+            for (const key of ['Bonuses: []', 'BossBar: {}', 'Drops: { a: 1 } # b', 'Extra: {}']) {
+                assert.deepStrictEqual(options(`mob:\n  ${key}\n  |`), all, key);
+            }
+            // A comment, an anchor and a tag are no value.
+            assert.deepStrictEqual(options('mob:\n  BossBar: # {}\n  |'), [['Title'], 4]);
+            assert.deepStrictEqual(options('mob:\n  BossBar: &bar\n  |'), [['Title'], 4]);
+            assert.deepStrictEqual(options('mob:\n  BossBar: !!map &bar # b\n  |'), [['Title'], 4]);
+        });
+
+        test('in the column of an empty section or list of a plugin that is off, its siblings', () => {
+            const all = options('mob:\n  |');
+            assert.deepStrictEqual(options('mob:\n  Extra:\n  |'), all);
+            assert.deepStrictEqual(options('mob:\n  OffList:\n  |'), all);
+            assert.strictEqual(options('mob:\n  OffList:\n    |'), undefined);
         });
 
         test('below an option of a plugin that is off, its siblings', () => {

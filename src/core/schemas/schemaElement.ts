@@ -15,7 +15,7 @@ import {
     SchemaElementTypes,
 } from '../objectInfos';
 import { getSettings } from '../settings';
-import { isCommentRow, rowsOf } from '../textPlaces';
+import { blankComments, isCommentRow, rowsOf } from '../textPlaces';
 
 export interface SearchOptions {
     /**
@@ -134,6 +134,8 @@ interface Frame {
     /** Where its text starts: the key, or the dash of a list entry. */
     column: number;
     entry: boolean;
+    /** The line of its key, if it is one. */
+    line?: number;
     element?: SchemaElement;
     /** What goes below it. */
     scope?: Scope;
@@ -186,13 +188,14 @@ function scopeBelow(element: SchemaElement | undefined, context: SchemaContext):
     }
 }
 
-function keyFrame(parent: Frame, name: string, column: number): Frame {
+function keyFrame(parent: Frame, name: string, line: number, column: number): Frame {
     const scope = parent.scope;
     if (scope?.kind === 'names') {
         const context = { ...parent.context, node: name };
         return {
             column,
             entry: false,
+            line,
             scope: { kind: 'options', schema: () => scope.schema },
             offered: parent.offered,
             context,
@@ -202,6 +205,7 @@ function keyFrame(parent: Frame, name: string, column: number): Frame {
     return {
         column,
         entry: false,
+        line,
         element,
         scope: scopeBelow(element, parent.context),
         offered: parent.offered && isOffered(element),
@@ -254,7 +258,7 @@ function walk(
             continue;
         }
         if (read.key) {
-            stack.push(keyFrame(top(), read.key.name, read.key.start));
+            stack.push(keyFrame(top(), read.key.name, i, read.key.start));
         }
         visit?.(i, read, stack);
     }
@@ -322,9 +326,39 @@ export function findOptions(
     schema: Schema,
     options: SearchOptions & { indent?: number } = {}
 ): SchemaOptions | undefined {
-    const stack = walk(rowsOf(text), rootFrame(schema, options, text), line);
-    // The deepest key in a column before or at the new line. An entry of a list holds
-    // the line only if it is to the right of the dash.
+    const lines = rowsOf(text);
+    const holders = holdersAt(walk(lines, rootFrame(schema, options, text), line), column);
+    const frame = holders[holders.length - 1];
+    const indent = options.indent ?? INDENT;
+    const inside = () => whatGoesIn(frame, frame.childColumn ?? frame.column + indent, frame);
+    const beside = () => whatGoesIn(holders[holders.length - 2], frame.column, frame);
+    // Below a key with no options, or with its value on its own line, its siblings can go.
+    if (!frame.scope || hasValue(lines, frame)) {
+        return beside();
+    }
+    if (frame.line === undefined || frame.column !== column) {
+        return inside();
+    }
+    // A key in the column of the new line takes it only while it has no rows: what goes in it
+    // is written deeper, as its rows are. Of a plugin that is off, it takes nothing.
+    const firstRow = nextRow(lines, frame.line + 1, line);
+    if (!firstRow) {
+        return inside() ?? beside();
+    }
+    if (frame.scope.kind !== 'list' || firstRow.dash !== column) {
+        return beside();
+    }
+    // The dashes of a list can be in the column of its key: both can go there, but between two
+    // dashes an option would end the list.
+    const betweenDashes = nextRow(lines, line + 1)?.dash === column;
+    return betweenDashes ? inside() : withSiblings(inside(), beside());
+}
+
+/**
+ * The frames that a new line at `column` is below, the one it belongs to last: the deepest key in a
+ * column before or at it. An entry of a list holds the line only if it is to the right of the dash.
+ */
+function holdersAt(stack: Frame[], column: number): Frame[] {
     let top = stack.length - 1;
     while (stack[top].column > column || (stack[top].entry && stack[top].column >= column)) {
         top--;
@@ -333,32 +367,44 @@ export function findOptions(
     const limit = stack.findIndex(
         ({ element }) => element?.type === SchemaElementTypes.KEY && element.maxDepth
     );
-    if (limit !== -1 && limit < top) {
-        top = limit;
-    }
-    const frame = stack[top];
-    const indent = options.indent ?? INDENT;
-    const inside = () => whatGoesIn(frame, frame.childColumn ?? frame.column + indent, frame);
-    const beside = () => whatGoesIn(stack[top - 1], frame.column, frame);
-    // Below a key with no options, its siblings can go.
-    if (!frame.scope) {
-        return beside();
-    }
-    // A key in the column of the new line takes it only while it has no rows: what goes in it
-    // is written deeper, as its rows are.
-    const firstRow = frame.column === column ? stack[top + 1] : undefined;
-    if (!firstRow) {
-        return inside();
-    }
-    if (frame.scope.kind !== 'list' || firstRow.column !== column) {
-        return beside();
-    }
-    // The dashes of a list can be in the column of its key: both can go there.
-    const dash = inside();
-    const siblings = beside();
+    return stack.slice(0, (limit === -1 ? top : Math.min(limit, top)) + 1);
+}
+
+/** A dash, with the options that can go in its column too; or the one of the two that can go. */
+function withSiblings(
+    dash: SchemaOptions | undefined,
+    siblings: SchemaOptions | undefined
+): SchemaOptions | undefined {
     return dash?.kind === 'list' && siblings?.kind === 'options'
         ? { ...dash, siblings: siblings.options }
         : (dash ?? siblings);
+}
+
+/** The first line from `from` on, before `until`, that is not blank and no comment. */
+function nextRow(lines: string[], from: number, until = lines.length): YamlLine | undefined {
+    for (let i = from; i < until; i++) {
+        const read = readLine(lines[i]);
+        if (read) {
+            return read;
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Whether the key of a frame has its value on its own line, such as `Skills: []`, so that no rows
+ * can go below it. An anchor (`&name`) and a tag (`!name`) come before a value, and are none.
+ */
+function hasValue(lines: string[], { line }: Frame): boolean {
+    const row = line === undefined ? '' : blankComments(lines[line]);
+    const key = keyOfLine(row);
+    return (
+        key !== undefined &&
+        row
+            .substring(key.end + 1)
+            .split(/\s+/)
+            .some((word) => word !== '' && !/^[&!]/.test(word))
+    );
 }
 
 /** What can go at a column in the scope of `holder`, below the last frame before it, `above`. */

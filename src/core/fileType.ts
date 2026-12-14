@@ -81,6 +81,14 @@ export function builtInNamesOf(kind: NodeKind): string | undefined {
     return isNodeKind(kind) ? fileTypes[kind].builtInNames : undefined;
 }
 
+/**
+ * A name of a kind of Node as its Plugin looks it up: two names of the kind are the same name when
+ * these are equal. It is in lower case where the File type says `namesIgnoreCase`, else as written.
+ */
+export function lookedUpName(kind: NodeKind, name: string): string {
+    return isNodeKind(kind) && fileTypes[kind].namesIgnoreCase ? name.toLowerCase() : name;
+}
+
 /** The kinds of Node of the Datasets in use, in the order of their list of File types. */
 export function nodeKinds(): NodeKind[] {
     return Object.keys(fileTypes).filter(isNodeKind);

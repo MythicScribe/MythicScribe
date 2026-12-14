@@ -28,6 +28,7 @@ export const Check = [
     'duplicate-template',
     'duplicate-entry',
     'missing-node',
+    'name-case',
     'unknown-name',
     'disabled-plugin-name',
 ] as const;
@@ -39,6 +40,8 @@ export const checkDescriptions: Record<Check, string> = {
     'duplicate-entry':
         "The same name twice in a list that must be unique, such as a stat's `TriggerStats`.",
     'missing-node': 'A name of a mob, item, metaskill or the like that no file defines.',
+    'name-case':
+        'A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent. `information` is suggested: the name works.',
     'unknown-name':
         'A name on a mechanic line that no dataset knows. `warning` is suggested: MythicMobs rejects an unknown mechanic.',
     'disabled-plugin-name':

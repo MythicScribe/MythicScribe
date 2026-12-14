@@ -331,6 +331,10 @@
                     "description": "Its top-level keys are Nodes: the names of config objects, such as mobs, that\nother config files can name. Without it, they are not.",
                     "type": "boolean"
                 },
+                "namesIgnoreCase": {
+                    "description": "The Plugin finds a Node of this type by its name whatever its capital letters.\nWithout it, the exact name counts. It has a meaning only with `nodes`.",
+                    "type": "boolean"
+                },
                 "builtInNames": {
                     "description": "The Enum of its Built-in names: the names that a Plugin or Minecraft already\nknows, so that no file of this type has to define them, such as `material` for\nitems.",
                     "pattern": "^[^A-Z]+$",

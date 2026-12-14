@@ -17,6 +17,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What kind of file is this, with which Schema?                                                 | `fileType.ts`                                        |
 | Which names are kinds of Node? (the File types whose `nodes` is true)                         | `isNodeKind` and `nodeKinds` in `fileType.ts`        |
 | Which Enum lists a kind's Built-in names? (its File type's `builtInNames`)                    | `builtInNamesOf` in `fileType.ts`                    |
+| Are two names of a kind the same name? (its File type's `namesIgnoreCase`)                    | `lookedUpName` in `fileType.ts`                      |
 | Which keys hold mechanic lines? Only a File type's Schema says: a file with none has none.    | `keysOfLines` in `mechanicLine.ts`                   |
 | Which object and attribute is the cursor on? (from a text and an offset)                      | `mechanicLine.ts`                                    |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objectsOfMechanicLines` in `mechanicLine.ts`        |
@@ -30,7 +31,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What is in this file: its Nodes, Links, findings and marks?                                   | `mythicnodes/readNodes.ts`                           |
 | What does a Finding of a name that no Dataset knows say, and which name does it suggest?      | `unknownNames.ts`                                    |
 | What is known of every document, and when is it replaced or forgotten?                        | `mythicnodes/nodeStore.ts`                           |
-| When are the Links of other documents checked again? (a name or a `where` Option changes)     | `namesChangedBy` in `mythicnodes/nodeStore.ts`       |
+| When are the Links of other documents checked again? (a name, its spelling, a `where` Option) | `namesChangedBy` in `mythicnodes/nodeStore.ts`       |
 | Which Checks are there, at which level, and which does a line comment silence?                | `checks.ts`                                          |
 | Which marks does an edit make wrong, with `parseOnModification` off?                          | `edited` in `mythicnodes/nodeStore.ts`               |
 | When do the Findings show while the user types?                                               | `mythicnodes/heldFindings.ts`                        |

@@ -346,6 +346,40 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
+        for (const [namesIgnoreCase, finding] of [
+            [true, 'name-case: Zzzwidget `COG` is written `Cog` where it is defined'],
+            [undefined, 'missing-node: Unresolved zzzwidget at Gear -> COG'],
+        ] as const) {
+            test(`a Custom File type ${namesIgnoreCase ? 'with' : 'without'} namesIgnoreCase finds its Nodes by ${namesIgnoreCase ? 'their names whatever the capital letters' : 'the exact name'}`, async function () {
+                this.timeout(60000);
+                setSettings(
+                    defaultSettings({
+                        customDatasets: () => Promise.resolve(customDatasets),
+                        checkLevel: () => 'warning',
+                    })
+                );
+                await load({
+                    ...widgets,
+                    'meta/filetypes.json': {
+                        zzzwidget: { ...widget, ...(namesIgnoreCase && { namesIgnoreCase }) },
+                    },
+                });
+                const store = new NodeStore();
+                const uri = fileIn('ZzzWidgets', 'w.yml');
+                store.replaceDocument(
+                    uri,
+                    getNodeFileType(uri)!,
+                    'Gear:\n  Parent: COG\nCog:\n  Parent: Gear\n'
+                );
+
+                assert.deepStrictEqual(
+                    store.findingsOf(uri).map(({ check, message }) => `${check}: ${message}`),
+                    [finding]
+                );
+                assert.deepStrictEqual(errors, []);
+            });
+        }
+
         test('a Custom File type at a built-in key replaces the whole entry: without nodes, its files hold no Nodes', async function () {
             this.timeout(60000);
             const { nodes, ...withoutNodes } = shippedFileTypes().mob;

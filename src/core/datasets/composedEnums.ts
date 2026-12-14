@@ -340,7 +340,8 @@ function partHoldsNode(part: NodesPart, node: NodeOfFile, nodes: NodeLookup): bo
 
 /**
  * Whether the Composed Enum of the name holds the word, its prefix and all, with the Nodes that
- * `nodes` finds: a Node by its name as written, any other value whatever its capital letters.
+ * `nodes` finds: a Node by its name as `nodes` looks it up, any other value whatever its capital
+ * letters.
  * Undefined when no Composed Enum has the name. Only the parts that the word can be in are
  * read, and a Node is looked up by its name, so asking it of each word of a file costs no more
  * as the files hold more Nodes.
