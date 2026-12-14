@@ -443,6 +443,11 @@ suite('Links', () => {
             assertAttributeLinks('  - dropitem{items=Sword[a,b,c] 1,«E»}');
         });
 
+        test('a name before a blank is a Link while the braces are not closed', () => {
+            assertAttributeLinks('  - summon{mob=«Zed» @Self');
+            assertAttributeLinks('  - rally{types=«Foo»,«Bar» @Self');
+        });
+
         test('a list of an attribute whose Enum names no Nodes, or that has none, gives none', () => {
             assertAttributeLinks('  - rally{radius=1,2}');
             assertAttributeLinks('  - rally{color=RED,BLUE}');

@@ -8,7 +8,7 @@ import {
 import { retriggerCompletionsCommand } from '../completionCommands';
 import { getSettings } from '../settings';
 import { generateNumbersInRange } from '../utils/schemautils';
-import { nodeSourcesOf } from './composedEnums';
+import { drawsFromNodes } from './composedEnums';
 import { MythicAttribute } from './ScribeMechanic';
 import { getScribeEnumHandler } from './ScribeEnum';
 import {
@@ -291,14 +291,11 @@ function childThatCanName(
     const children = [...node.children.values()];
     return (
         node.children.get(segment) ??
-        children.find((child) => !drawsFromNodes(child) && holdsNow(child, segment)) ??
-        (canBeNodeName(segment) ? children.find(drawsFromNodes) : undefined)
+        children.find((child) => !drawsFromNodes(child.caseName) && holdsNow(child, segment)) ??
+        (canBeNodeName(segment)
+            ? children.find((child) => drawsFromNodes(child.caseName))
+            : undefined)
     );
-}
-
-/** Whether a node is a case whose Enum draws from Nodes, such as `[Stat]`. */
-function drawsFromNodes({ caseName }: PlaceholderNode): boolean {
-    return caseName !== undefined && nodeSourcesOf(caseName).length > 0;
 }
 
 /** The place of a segment of a written placeholder: from its first character to its `.` or end. */
@@ -388,7 +385,8 @@ export function nodeNamesInPlaceholder(
     );
     const lastKnown = segments.at(-1);
     return segments.filter(
-        (segment) => drawsFromNodes(segment.node) && (segment !== lastKnown || segment.node.isEnd)
+        (segment) =>
+            drawsFromNodes(segment.node.caseName) && (segment !== lastKnown || segment.node.isEnd)
     );
 }
 

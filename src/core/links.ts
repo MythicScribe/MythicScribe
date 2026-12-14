@@ -5,6 +5,7 @@
  */
 import {
     composedEnumHoldsWord,
+    drawsFromNodes,
     type NodeLookup,
     nodeSourcesOf,
 } from '@core/datasets/composedEnums';
@@ -116,11 +117,6 @@ function nameInEnum(identifier: string | undefined, word: Word): EnumName | unde
 /** The Link of a word that names a Node. */
 function enumLink(kind: LinkKind, { nodeKinds, word, fromEnum }: NamedWord): Link {
     return { ...newLink(kind, nodeKinds, word.text, word.start), ...(fromEnum && { fromEnum }) };
-}
-
-/** Whether an Enum draws from Nodes. */
-function namesNodes(identifier: string | undefined): boolean {
-    return !!identifier && nodeSourcesOf(identifier).length > 0;
 }
 
 /**
@@ -391,9 +387,9 @@ function wordsOf(identifier: string | undefined, words: Word[]): EnumWord[] {
  * such as `Boss_<caster.var.x>` or a lone `-`, gives none.
  */
 function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
-    // The regex finds the words after a `=` or a `,`; the reader says which start an entry of a
-    // value, not a part of a quote. A lone `-` is not asked: the reader reads its list from the
-    // start again for each one.
+    // The regex finds the words after a `=` or a `,`, where an entry starts. The reader says which
+    // of them are words of a value: none is a part of a longer word, or in quotes. A lone `-` is
+    // not asked: the reader reads its list from the start again for each one.
     const values = [...text.matchAll(/[=,]\s*(?!-[\s,;}])([\w-]+)(?=[\s,;}])/g)].map((match) => ({
         name: match[1],
         start: match.index + match[0].length - match[1].length,
@@ -425,7 +421,9 @@ function findSkillLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
 function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
-    const actions = getConditionActions().filter((action) => namesNodes(getArgumentEnum(action)));
+    const actions = getConditionActions().filter((action) =>
+        drawsFromNodes(getArgumentEnum(action))
+    );
     if (actions.length === 0) {
         return [];
     }

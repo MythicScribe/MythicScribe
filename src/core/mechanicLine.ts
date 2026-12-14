@@ -61,8 +61,9 @@ export interface MechanicLineHere {
     /** The attribute whose name or value the cursor is on. */
     attribute?: LineAttribute;
     /**
-     * On a word of the value: where the word starts, after a space, a `,` or the `=`. None in what
-     * the value holds in quotes, or in brackets or braces that are not of an object.
+     * On a word of the value: where the word starts. Any word, not only the first of an entry: `2`
+     * in `Foo 2,Bar`. Blanks, a `,`, quotes, brackets and braces end a word, and what the value holds
+     * in quotes, or in brackets or braces that are not of an object, has none.
      */
     valueWordStart?: number;
     /**

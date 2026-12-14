@@ -290,6 +290,11 @@ export function nodeSourcesOf(identifier: string): NodeSource[] {
     return sources;
 }
 
+/** Whether an Enum of the Enums in use draws from Nodes of any kind. No name is no Enum. */
+export function drawsFromNodes(identifier: string | undefined): boolean {
+    return !!identifier && drawnKindsOf(identifier).length > 0;
+}
+
 /**
  * Whether an Enum of the Enums in use holds every Node of the kind, with nothing before its name:
  * `metaskill` holds every metaskill, `spell` only those with `Spell: true`.
