@@ -1,27 +1,53 @@
 {
-    "$schema": "../../../../custom-datasets-v3.schema.json",
-    "shape": 3,
-    "datasets": {
-        "mechanics/MyPlugin.json": [
-            {
-                "plugin": "MyPlugin",
-                "class": "MyMechanic",
-                "name": ["mymechanic", "mm"],
-                "description": "What it does",
-                "link": "https://example.com",
-                "attributes": [
-                    {
-                        "name": ["amount", "a"],
-                        "type": "integer",
-                        "description": "How many",
-                        "default_value": "1"
-                    }
-                ]
-            }
-        ],
-        "mythic/mymode.json": { "FIRST": { "description": "The first mode" } },
-        "versions/26.4/minecraft/sound.json": {
-            "my.custom.sound": { "description": "", "sounds": [] }
+  "$schema": "../../../../json-schemas/custom-datasets-v4.schema.json",
+  "shape": 4,
+  "datasets": {
+    "objects": {
+      "mechanic": {
+        "MyPlugin": [
+          {
+            "class": "MyMechanic",
+            "name": ["mymechanic", "mm"],
+            "description": "What it does",
+            "link": "https://example.com",
+            "attributes": [
+              { "name": ["amount", "a"], "type": "integer", "description": "How many", "default_value": "1" },
+              { "name": ["block"], "type": "enum", "enum": "material", "description": "", "default_value": "" },
+              { "name": ["mobs"], "type": "list", "of": "mob", "description": "", "default_value": "" },
+              { "name": ["conditions"], "type": "list", "lines": "condition", "description": "", "default_value": "" },
+              { "name": ["mode"], "type": "enum", "values": ["SET", "ADD"], "description": "", "default_value": "" },
+              { "name": ["level"], "type": "integer", "values": [{ "from": 1, "to": 10, "step": 1 }], "description": "", "default_value": "" }
+            ]
+          }
+        ]
+      }
+    },
+    "enums": {
+      "mymode": {
+        "values": {
+          "FIRST": { "description": "The first mode" },
+          "SECOND": { "description": "The second mode", "versions": ["26.4", "26.3"] }
         }
-    }
+      },
+      "sound": { "values": { "my.custom.sound": { "description": "", "sounds": [] } } },
+      "mywidget": { "parts": [{ "source": "nodes", "fileType": "mywidget" }] }
+    },
+    "schemas": {
+      "mywidget": {
+        "Mode": { "type": "enum", "enum": "mymode", "description": "What it starts in" },
+        "Skills": { "type": "list", "lines": "mechanic", "triggers": ["Mob"], "description": "What it casts" }
+      }
+    },
+    "fileTypes": {
+      "mywidget": { "title": "Widget", "plugin": "MyPlugin", "folder": "Widgets", "schema": "mywidget", "nodes": true }
+    },
+    "placeholders": {
+      "MyPlugin": {
+        "caster.mystat": { "aliases": ["caster.ms"], "description": "What it returns", "returnType": "Integer" }
+      }
+    },
+    "metaKeywords": [
+      { "keyword": "twice", "originType": "INTEGER", "returnType": "INTEGER", "returnValue": "The value times two" }
+    ]
+  }
 }

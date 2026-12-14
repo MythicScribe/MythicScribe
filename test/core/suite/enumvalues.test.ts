@@ -12,13 +12,15 @@ import {
 } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { setSettings } from '../../../src/core/settings';
+import { type Enum } from '../../../src/core/datasets/types/Enum';
+import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
-import { publishedText } from '../testDatasets';
+import { customDatasetFile, publishedText } from '../testDatasets';
 
-// Published datasets of this test alone, read by the loader as the Bundled copy is.
-suite('The values of a built-in Enum', () => {
+// Published datasets of this test alone, read by the loader as the Bundled copy is, with Custom
+// datasets on top.
+suite('The values of an Enum', () => {
     let folder: string;
 
     setup(() => {
@@ -32,10 +34,23 @@ suite('The values of a built-in Enum', () => {
         fs.rmSync(folder, { recursive: true });
     });
 
-    /** Puts these Datasets in use, with this Minecraft version in the settings. */
-    async function load(datasets: Datasets, minecraftVersion?: string) {
+    /**
+     * Puts these Datasets in use, with this Minecraft version in the settings, and a Custom
+     * dataset of each of the `custom` ones, in their order.
+     */
+    async function load(datasets: Datasets, minecraftVersion?: string, ...custom: Datasets[]) {
         fs.writeFileSync(path.join(folder, PUBLISHED_DATASETS_FILE), publishedText(datasets));
-        setSettings(defaultSettings({ minecraftVersion: () => minecraftVersion }));
+        const customDatasets = custom.map((each, index): CustomDataset => {
+            const file = path.join(folder, `custom${index}.json`);
+            fs.writeFileSync(file, JSON.stringify(customDatasetFile(each)));
+            return { source: 'File', pathOrUrl: URI.file(file).toString() };
+        });
+        setSettings(
+            defaultSettings({
+                minecraftVersion: () => minecraftVersion,
+                customDatasets: () => Promise.resolve(customDatasets),
+            })
+        );
         const bundledFolder = URI.file(folder).toString();
         assert.ok(await readAndUseDatasets({ ...nodeDatasetHost(folder), bundledFolder }));
     }
@@ -187,5 +202,62 @@ suite('The values of a built-in Enum', () => {
 
         const mechanic = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzz');
         assert.ok(mechanic?.getAttributeByName('radius'));
+    });
+
+    /** Datasets with this Enum alone. */
+    const ofEnum = (zzzenum: Enum): Datasets => ({ minecraftVersions, enums: { zzzenum } });
+
+    test('a Custom value with `versions` replaces the built-in one in those Minecraft versions alone', async () => {
+        const builtIn = ofEnum({
+            values: {
+                SHARED: { description: 'built-in' },
+                VARIED: [
+                    { description: 'built-in, new', versions: ['3', '2'] },
+                    { description: 'built-in, old', versions: ['1'] },
+                ],
+            },
+        });
+        const custom = ofEnum({
+            values: {
+                SHARED: { description: 'custom', versions: ['3', '1'] },
+                VARIED: [{ description: 'custom, old', versions: ['1'] }],
+            },
+        });
+
+        await load(builtIn, '3', custom);
+        assert.deepStrictEqual(valuesOf('zzzenum'), { SHARED: 'custom', VARIED: 'built-in, new' });
+        await load(builtIn, '2', custom);
+        assert.deepStrictEqual(valuesOf('zzzenum'), {
+            SHARED: 'built-in',
+            VARIED: 'built-in, new',
+        });
+        await load(builtIn, '1', custom);
+        assert.deepStrictEqual(valuesOf('zzzenum'), { SHARED: 'custom', VARIED: 'custom, old' });
+    });
+
+    test('the parts of a Custom Enum win over the values of the built-in one, its own values over its parts, and a later Custom dataset over both', async () => {
+        const described = (description: string, ...names: string[]): Enum['values'] =>
+            Object.fromEntries(names.map((name) => [name, { description }]));
+        const of = (source: string) => [{ source: 'enum' as const, enum: source }];
+
+        await load(
+            ofEnum({ values: described('built-in', 'A', 'B', 'C', 'D') }),
+            '3',
+            ofEnum({ parts: of('zzzfirst'), values: described('first, values', 'C', 'D') }),
+            {
+                enums: {
+                    zzzfirst: { values: described('first, parts', 'B', 'C', 'D') },
+                    zzzsecond: { values: described('second, parts', 'D') },
+                },
+            },
+            { enums: { zzzenum: { parts: of('zzzsecond') } } }
+        );
+
+        assert.deepStrictEqual(valuesOf('zzzenum'), {
+            A: 'built-in',
+            B: 'first, parts',
+            C: 'first, values',
+            D: 'second, parts',
+        });
     });
 });

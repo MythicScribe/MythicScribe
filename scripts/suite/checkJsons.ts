@@ -3,9 +3,8 @@ import * as path from 'path';
 
 import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020';
 
-import bundleSchema from '../../custom-datasets-bundle.schema.json';
-import customDatasetSchema from '../../custom-datasets-v3.schema.json';
-import shapeOfCustomDatasets from '../../datasets-v3.shape.json';
+import bundleSchema from '../../json-schemas/custom-datasets-bundle.schema.json';
+import customDatasetSchema from '../../json-schemas/custom-datasets-v4.schema.json';
 import shape from '../../json-schemas/datasets-v4.shape.json';
 import packageJson from '../../package.json';
 import {
@@ -22,12 +21,11 @@ const fitsShape = new Ajv2020({ allErrors: true }).compile(shape);
 
 /**
  * The schemas for those who write Custom datasets by hand, by their file names, as VS Code reads
- * them: their `$ref` names the Dataset shape by its file, beside them. Custom datasets are still of
- * shape 3.
+ * them: their `$ref` names the Dataset shape by its file, beside them in `json-schemas/`.
  */
 const authorSchemas = new Ajv2020({ allErrors: true })
-    .addSchema(shapeOfCustomDatasets, 'datasets-v3.shape.json')
-    .addSchema(customDatasetSchema, 'custom-datasets-v3.schema.json')
+    .addSchema(shape, 'datasets-v4.shape.json')
+    .addSchema(customDatasetSchema, 'custom-datasets-v4.schema.json')
     .addSchema(bundleSchema, 'custom-datasets-bundle.schema.json');
 
 /** The schema for authors of this file name: none for another name. */
@@ -35,7 +33,7 @@ function authorSchema(file: string): ValidateFunction | undefined {
     return authorSchemas.getSchema(file);
 }
 
-const fitsCustomDatasetSchema = authorSchema('custom-datasets-v3.schema.json')!;
+const fitsCustomDatasetSchema = authorSchema('custom-datasets-v4.schema.json')!;
 const fitsBundleSchema = authorSchema('custom-datasets-bundle.schema.json')!;
 
 /** The places where a file does not fit a schema, and why: none when it fits. */
@@ -131,7 +129,7 @@ export function checkDatasetShape(published: unknown): void {
 }
 
 /**
- * The places where a Custom dataset does not fit `custom-datasets-v3.schema.json`, and why: none
+ * The places where a Custom dataset does not fit `custom-datasets-v4.schema.json`, and why: none
  * when it fits.
  */
 export function customDatasetErrors(file: unknown): string[] {

@@ -164,7 +164,7 @@ suite('Shared names', () => {
         addCustomMechanics([
             {
                 kind: 'mechanics',
-                registry: 'mechanic',
+                objectType: 'mechanic',
                 source: 'custom.json',
                 mechanics: [mechanic('Custom', ['share'], ['custom'])],
             },

@@ -1,13 +1,23 @@
-import { LegacyEnum, LegacyMechanic, readLegacyEnum, readLegacyMechanics } from './legacyDatasets';
+import {
+    type LegacyEnum,
+    type LegacyMechanic,
+    readLegacyEnum,
+    readLegacyMechanics,
+    withLinesOfWords,
+} from './legacyDatasets';
 import { type FileType } from '../fileTypes';
-import { type ComposedEnumPart, type EnumValues } from './types/Enum';
+import {
+    type ComposedEnumPart,
+    type Enum,
+    type EnumDatasetValue,
+    type EnumValues,
+} from './types/Enum';
 import { type Attribute } from './types/Attribute';
 import { Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type Placeholder, type PlaceholderDataset } from './types/Placeholder';
-import { withLinesOfWord } from './attributeValues';
 import { extendsKnownRegistry } from './ScribeMechanic';
-import { isObject } from './publishedDatasets';
+import { type BuiltInDatasets, isObject, mapValues } from './publishedDatasets';
 
 const VERSION = 2;
 
@@ -15,26 +25,32 @@ const VERSION = 2;
 type WrittenMechanic = Omit<Mechanic, 'attributes'> & Partial<Pick<Mechanic, 'attributes'>>;
 
 /**
- * The Mechanics of a Custom dataset's file, whatever its shape. It throws when it cannot, or when
- * one of them extends a Mechanic of a registry that is not known, as `nosuch:Foo`.
+ * The Mechanics of a file of the old format, with a `version` or without. It throws when it
+ * cannot, or when one of them extends a Mechanic of a registry that is not known, as `nosuch:Foo`.
  */
 export function parseCustomMechanics(content: unknown): Mechanic[] {
-    return parse(content, (data, isLegacy) => {
+    const mechanics = parse(content, (data, isLegacy) => {
         if (!isLegacy) {
-            return readMechanicDataset(data);
+            return readWrittenMechanics(data);
         }
         if (!Array.isArray(data)) {
             throw new Error('It is not a list of mechanics');
         }
         return readMechanics(readLegacyMechanics(data as LegacyMechanic[]));
     });
+    return mechanics.map(withLinesOfWords);
 }
 
 /**
- * The Mechanics of a Dataset of Mechanics in the shape of today. It throws when it cannot, or
- * when one of them extends a Mechanic of a registry that is not known.
+ * The Mechanics of a Dataset of the Dataset shape, which are of the Plugin that it is under. It
+ * throws when it cannot, or when one of them extends a Mechanic of a registry that is not known.
  */
-export function readMechanicDataset(data: unknown): Mechanic[] {
+export function readMechanicDataset(data: unknown, plugin: string): Mechanic[] {
+    return readWrittenMechanics(data).map((mechanic) => ({ ...mechanic, plugin }));
+}
+
+/** The Mechanics of a list whose Attributes say their types themselves. */
+function readWrittenMechanics(data: unknown): Mechanic[] {
     if (!Array.isArray(data)) {
         throw new Error('It is not a list of mechanics');
     }
@@ -75,8 +91,8 @@ function readMechanics(mechanics: Mechanic[]): Mechanic[] {
 }
 
 /**
- * An Attribute, with the Object type of its lines where it writes a word for them. It throws when
- * it lacks what a Mechanic reads of it: its names, its Enum's name.
+ * An Attribute. It throws when it lacks what a Mechanic reads of it: its names, and the names of
+ * its Enum and of the Object type of its lines.
  */
 function readAttribute(attribute: unknown, of: string): Attribute {
     if (!isObject(attribute)) {
@@ -86,9 +102,10 @@ function readAttribute(attribute: unknown, of: string): Attribute {
         name: [isListOfText, 'a list of names', true],
         enum: [isText, 'text'],
         of: [isText, 'text'],
+        lines: [isText, 'text'],
         values: [isListOfValues, 'a list of values'],
     });
-    return withLinesOfWord(attribute as unknown as Attribute);
+    return attribute as unknown as Attribute;
 }
 
 /** What a field must be: a check, what it is in words, and whether it must be there. */
@@ -115,35 +132,67 @@ function checkRegistryOfExtends({ class: name, extends: parent }: Mechanic): voi
     }
 }
 
-/** The values of a Custom dataset's Enum file, whatever its shape. It throws when it cannot. */
+/** The values of an Enum of the old format, with a `version` or without. It throws when it cannot. */
 export function parseCustomEnum(content: unknown): EnumValues {
     return parse(content, (data, isLegacy) => {
         if (typeof data !== 'object' || data === null) {
             throw new Error('It is not a set of values');
         }
-        return readEnumValues(isLegacy ? readLegacyEnum(data as LegacyEnum) : (data as EnumValues));
+        const values: Record<string, unknown> = isLegacy
+            ? readLegacyEnum(data as LegacyEnum)
+            : { ...data };
+        return mapValues(values, (value, key) =>
+            withLinesOfWords(readEnumValue(value, `The value ${key}`))
+        );
     });
 }
 
 /**
- * The values of an Enum, once each has what the Enums read of it: it is an object, its names a
- * list of text, its Attributes those of a Mechanic. It throws for the first one that does not.
+ * The parts and the values of an Enum of the Dataset shape. It throws when it is no Enum, or for
+ * the first part or value that lacks what the Enums read of it.
  */
-function readEnumValues(values: EnumValues): EnumValues {
-    const read = Object.entries(values).map(([key, value]) => {
-        const about = `The value ${key}`;
-        if (!isObject(value)) {
-            throw new Error(`${about} is not an object`);
-        }
-        checkFields(value, about, {
-            name: [isListOfText, 'a list of names'],
-            attributes: [Array.isArray, 'a list of attributes'],
-        });
-        const written = value.attributes as unknown[] | undefined;
-        const attributes = written?.map((attribute) => readAttribute(attribute, about));
-        return [key, attributes ? { ...value, attributes } : value];
+export function readEnumDataset(data: unknown): Enum {
+    if (!isObject(data)) {
+        throw new Error('It is not an Enum');
+    }
+    const { parts, values } = data;
+    return {
+        ...(parts === undefined ? {} : { parts: readParts(parts) }),
+        ...(values === undefined ? {} : { values: readEnumValues(values) }),
+    };
+}
+
+/** The values that an Enum lists, each alone or as the list of its variants. */
+function readEnumValues(values: unknown): Enum['values'] {
+    if (!isObject(values)) {
+        throw new Error('Its values are not a set of values');
+    }
+    return mapValues(values, (value, key) =>
+        Array.isArray(value)
+            ? value.map((variant: unknown, index) =>
+                  readEnumValue(variant, `Variant ${index + 1} of the value ${key}`)
+              )
+            : readEnumValue(value, `The value ${key}`)
+    ) as Enum['values'];
+}
+
+/**
+ * A value of an Enum, once it has what the Enums read of it: it is an object, its names and its
+ * Minecraft versions are lists of text, its Attributes those of a Mechanic. It throws when it does
+ * not.
+ */
+function readEnumValue(value: unknown, about: string): EnumDatasetValue {
+    if (!isObject(value)) {
+        throw new Error(`${about} is not an object`);
+    }
+    checkFields(value, about, {
+        name: [isListOfText, 'a list of names'],
+        versions: [isListOfText, 'a list of Minecraft versions'],
+        attributes: [Array.isArray, 'a list of attributes'],
     });
-    return Object.fromEntries(read) as EnumValues;
+    const written = value.attributes as unknown[] | undefined;
+    const attributes = written?.map((attribute) => readAttribute(attribute, about));
+    return attributes ? { ...value, attributes } : value;
 }
 
 function parse<T>(content: unknown, read: (data: unknown, isLegacy: boolean) => T): T {
@@ -164,14 +213,6 @@ function isVersioned(content: unknown): content is { version: unknown; data?: un
         'version' in content &&
         (typeof content.version === 'number' || typeof content.version === 'string')
     );
-}
-
-/** The values of an Enum Dataset in the shape of today. It throws when it is no set of values. */
-export function readEnumDataset(data: unknown): EnumValues {
-    if (!isObject(data)) {
-        throw new Error('It is not a set of values');
-    }
-    return readEnumValues(data as EnumValues);
 }
 
 /** An object of objects by key, such as the options of a Schema. It throws for anything else. */
@@ -217,6 +258,7 @@ function checkOption(option: unknown, about: string): void {
         triggers: [isListOfText, 'a list of names'],
         enum: [isText, 'text'],
         of: [isText, 'text'],
+        lines: [isText, 'text'],
         names: [isText, 'text'],
         extends: [isText, 'text'],
         keys: [isObject, 'a set of options'],
@@ -252,15 +294,33 @@ export function readFileTypeDataset(data: unknown): Record<string, FileType> {
 }
 
 /**
- * The parts of a Composed Enum. It throws when it has no list of them, or when one lacks what the
+ * The Object types of a Dataset of them, by their ids: one that only adds to a built-in type can
+ * be without a title. It throws when one has a field of another kind than the Dataset shape says.
+ */
+export function readObjectTypeDataset(data: unknown): BuiltInDatasets['objectTypes'] {
+    const objectTypes = readObjectsByKey(data, 'Object types');
+    for (const [id, objectType] of Object.entries(objectTypes)) {
+        checkFields(objectType, `The Object type ${id}`, {
+            title: [isText, 'text'],
+            signs: [isObjectOfText, 'a set of signs'],
+            followedBy: [isListOfText, 'a list of names'],
+            once: [isTrueOrFalse, 'true or false'],
+            inValues: [isTrueOrFalse, 'true or false'],
+        });
+    }
+    return objectTypes;
+}
+
+/**
+ * The parts of a Composed Enum. It throws when they are no list, or when one lacks what the
  * Composed Enums read of it: its prefix, and what its source names.
  */
-export function readComposedEnumParts(data: unknown): ComposedEnumPart[] {
-    if (!isObject(data) || !Array.isArray(data.parts)) {
-        throw new Error('It is not a Composed Enum: it has no list of parts');
+function readParts(parts: unknown): ComposedEnumPart[] {
+    if (!Array.isArray(parts)) {
+        throw new Error('Its parts are not a list');
     }
-    data.parts.forEach((part: unknown, index) => checkPart(part, `Part ${index + 1}`));
-    return data.parts as ComposedEnumPart[];
+    parts.forEach((part: unknown, index) => checkPart(part, `Part ${index + 1}`));
+    return parts as ComposedEnumPart[];
 }
 
 /** What a part of each source must have, besides its prefix. */

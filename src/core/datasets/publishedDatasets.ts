@@ -4,8 +4,8 @@ import type { Datasets, PublishedDatasets as PublishedDatasetsFile } from './typ
 
 export type { Datasets } from './types/generated';
 
-/** The shape of the Published datasets that this version of the extension reads. */
-const DATASET_SHAPE = 4;
+/** The shape of the Datasets, built-in and Custom, that this version of the extension reads. */
+export const DATASET_SHAPE = 4;
 
 /** The Published datasets file: the Bundled copy is at the root of the extension. */
 export const PUBLISHED_DATASETS_FILE = `datasets-v${DATASET_SHAPE}.json`;
@@ -38,27 +38,35 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The Published datasets in this text. It throws, saying why, when the text is not whole, valid
- * JSON of the shape this version reads, with a build number: such a file counts as unreadable.
+ * The sections of Datasets of a file of the Dataset shape, whatever is in them. It throws, saying
+ * why, for a file of another shape, or without an object of Datasets.
  */
-export function parsePublishedDatasets(text: string): PublishedDatasets {
-    const file: unknown = JSON.parse(text);
+export function sectionsOfFile(file: unknown): Record<string, unknown> {
     if (!isObject(file)) {
         throw new Error('it is not a JSON object');
     }
     if (file.shape !== DATASET_SHAPE) {
-        throw new Error(`its shape is ${JSON.stringify(file.shape)}, not ${DATASET_SHAPE}`);
-    }
-    if (!Number.isInteger(file.build)) {
-        throw new Error(`its build number is ${JSON.stringify(file.build)}, not a whole number`);
+        throw new Error(
+            `its shape is ${JSON.stringify(file.shape)}, and the one that is read is ${DATASET_SHAPE}`
+        );
     }
     if (!isObject(file.datasets)) {
         throw new Error('it has no object of Datasets');
     }
-    return {
-        ...(file as unknown as PublishedDatasetsFile),
-        datasets: builtInDatasets(file.datasets),
-    };
+    return file.datasets;
+}
+
+/**
+ * The Published datasets in this text. It throws, saying why, when the text is not whole, valid
+ * JSON of the shape this version reads, with a build number: such a file counts as unreadable.
+ */
+export function parsePublishedDatasets(text: string): PublishedDatasets {
+    const file = JSON.parse(text) as PublishedDatasetsFile;
+    const datasets = builtInDatasets(sectionsOfFile(file));
+    if (!Number.isInteger(file.build)) {
+        throw new Error(`its build number is ${JSON.stringify(file.build)}, not a whole number`);
+    }
+    return { ...file, datasets };
 }
 
 /**
@@ -70,7 +78,9 @@ export function builtInDatasets(datasets: Datasets = {}): BuiltInDatasets {
         plugins: listOf(datasets.plugins),
         minecraftVersions: listOf(datasets.minecraftVersions),
         objectTypes: objectsIn(datasets.objectTypes),
-        objects: mapValues(objectsIn(datasets.objects), (plugins) => mapValues(plugins, listOf)),
+        objects: mapValues(objectsIn(datasets.objects), (plugins) =>
+            mapValues(plugins, (mechanics) => listOf(mechanics))
+        ),
         schemas: objectsIn(datasets.schemas),
         fileTypes: objectsIn(datasets.fileTypes),
         enums: objectsIn(datasets.enums),
@@ -89,6 +99,10 @@ function objectsIn<T extends object>(section: Record<string, T> | undefined): Re
     return mapValues(objects, (dataset) => (isObject(dataset) ? dataset : ({} as T)));
 }
 
-function mapValues<T, R>(object: Record<string, T>, map: (value: T) => R): Record<string, R> {
-    return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, map(value)]));
+/** The object with what `map` makes of each of its values. */
+export function mapValues<T, R>(
+    object: Record<string, T>,
+    map: (value: T, key: string) => R
+): Record<string, R> {
+    return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, map(value, key)]));
 }

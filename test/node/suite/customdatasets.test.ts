@@ -411,10 +411,18 @@ suite('Custom Datasets', () => {
         return quickPick;
     }
 
-    /** A Custom dataset of the Dataset shape, with a Mechanic of this name. */
+    /**
+     * A Custom dataset of the Dataset shape, with a Mechanic of this name. An Attribute of it says
+     * the Object type of its lines, where the old format has the Enum `conditions`.
+     */
     function inDatasetShape(name: string) {
+        const { enum: _word, ...when } = newAttributes.at(-1)!;
+        const attributes = [
+            ...newAttributes.slice(0, -1),
+            { ...when, type: 'list', lines: 'condition' },
+        ];
         return customDatasetFile({
-            objects: { mechanic: { MyPlugin: mechanics(name, newAttributes) as Mechanic[] } },
+            objects: { mechanic: { MyPlugin: mechanics(name, attributes) as Mechanic[] } },
         });
     }
 

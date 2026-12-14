@@ -5,13 +5,14 @@
  * "Composed Enum" in `GLOSSARY.md`.
  */
 import { isNodeKind, type NodeKind } from '@core/fileType';
-import { getLogger } from '@core/log';
 
 import { getListedValues } from './attributeValues';
+import { valuesInVersion } from './enumSources';
 import { getSchema } from './schemaDatasets';
 import {
     AbstractScribeEnum,
     attributesOfValues,
+    FormatEnum,
     getScribeEnumHandler,
     type ScribeEnumHandlerImpl,
 } from './ScribeEnum';
@@ -83,7 +84,7 @@ function unlessOnPath<Item, Result>(
 
 /**
  * A part of the code's own, which no Dataset writes: the `values` that an Enum lists beside its
- * `parts`, or those of a Custom dataset's Enum at its name, each with its description.
+ * `parts`, or those of another Dataset at its name, each with its description.
  */
 interface ListedPart {
     source: 'listed';
@@ -138,9 +139,9 @@ class ComposedScribeEnum extends AbstractScribeEnum {
 }
 
 /**
- * Adds the Composed Enums to the Enums: those of a Custom dataset after the built-in ones. One at
- * a name that a Composed Enum has already adds its parts to it; one at the name of another Enum
- * is left out.
+ * Adds the Composed Enums to the Enums. One at a name that an Enum has already adds its parts to
+ * it, after the parts and the values it has: an Enum with values alone becomes a Composed Enum. One
+ * at the name of an Enum that opens the colour picker throws.
  */
 export function addComposedEnums(handler: ScribeEnumHandlerImpl, files: ComposedEnumFile[]): void {
     for (const { name, recipe } of files) {
@@ -149,11 +150,35 @@ export function addComposedEnums(handler: ScribeEnumHandlerImpl, files: Composed
         const existing = handler.getEnum(identifier);
         if (existing instanceof ComposedScribeEnum) {
             existing.parts.push(...parts);
-        } else if (existing) {
-            getLogger().warn(`The Composed Enum ${name} has the name of another Enum: left out`);
+        } else if (existing instanceof FormatEnum) {
+            throw new Error(`The Enum ${name} opens the colour picker, and takes no parts`);
         } else {
-            handler.enums.set(identifier, new ComposedScribeEnum(identifier, [...parts], handler));
+            const listed: Part[] = existing
+                ? [{ source: 'listed', values: existing.getDataset() }]
+                : [];
+            handler.enums.set(
+                identifier,
+                new ComposedScribeEnum(identifier, [...listed, ...parts], handler)
+            );
         }
+    }
+}
+
+/**
+ * Adds the Enum of a Dataset to the Enums: its parts, then its values in the Minecraft version, so
+ * that the values win, each after what an Enum of the name has already.
+ */
+export function addEnumDataset(
+    handler: ScribeEnumHandlerImpl,
+    name: string,
+    { parts, values }: Enum,
+    minecraftVersion: string | undefined
+): void {
+    if (parts) {
+        addComposedEnums(handler, [{ name, recipe: { parts } }]);
+    }
+    if (values || !parts) {
+        handler.addEnum(name, valuesInVersion(values, minecraftVersion));
     }
 }
 

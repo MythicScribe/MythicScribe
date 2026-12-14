@@ -2,10 +2,9 @@ import { setFileTypes } from '../fileType';
 import { getLogger } from '../log';
 import { getSettings } from '../settings';
 import { timeCounter } from '../utils/timeUtils';
-import { addComposedEnums } from './composedEnums';
+import { addEnumDataset } from './composedEnums';
 import { CONDITION_ACTIONS_ENUM, setConditionActions } from './conditionActions';
 import {
-    addCustomComposedEnums,
     addCustomEnums,
     addCustomMechanics,
     type DatasetOfCustom,
@@ -14,7 +13,6 @@ import {
     customPlaceholders,
     readCustomDatasets,
 } from './customDatasets';
-import { valuesInVersion } from './enumSources';
 import { readPublishedDatasets } from './datasetCopies';
 import { type DatasetHost } from './datasetHost';
 import { type BuiltInDatasets, builtInDatasets, type PublishedDatasets } from './publishedDatasets';
@@ -123,14 +121,9 @@ function addBuiltInEnums(
     handler: ScribeEnumHandlerImpl,
     { datasets, minecraftVersion }: BuiltInFile
 ): void {
-    for (const [name, { values, parts }] of Object.entries(datasets.enums)) {
+    for (const [name, data] of Object.entries(datasets.enums)) {
         try {
-            if (parts) {
-                addComposedEnums(handler, [{ name, recipe: { parts } }]);
-            }
-            if (values || !parts) {
-                handler.addEnum(name, valuesInVersion(values, minecraftVersion));
-            }
+            addEnumDataset(handler, name, data, minecraftVersion);
         } catch (error) {
             getLogger().error(error, `Couldn't load the Enum ${name}`);
         }
@@ -181,8 +174,6 @@ function putInUse({ builtIn, custom }: DatasetFiles): void {
     const enums = new ScribeEnumHandlerImpl();
     addBuiltInEnums(enums, builtIn);
     enums.initializeFormatEnums();
-    // Before the Custom Enums: one at the name of a new Composed Enum joins it as a part.
-    addCustomComposedEnums(enums, custom);
     addCustomEnums(enums, custom, minecraftVersion);
     setScribeEnumHandler(enums);
 

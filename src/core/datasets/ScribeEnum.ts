@@ -106,7 +106,7 @@ class LambdaScribeEnum extends AbstractScribeEnum {
 }
 
 /** An Enum that the code builds to a format, such as `color`: asking for its values runs it. */
-class FormatEnum extends AbstractScribeEnum {
+export class FormatEnum extends AbstractScribeEnum {
     private callback: () => Map<string, EnumDatasetValue> | void;
     constructor({
         identifier,

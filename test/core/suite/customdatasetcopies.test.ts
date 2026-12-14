@@ -56,6 +56,11 @@ function schemaOf(option: unknown) {
     return { schemas: { zzzschema: { Opt: option } } };
 }
 
+/** An Object type, with these fields. */
+function objectTypes(objectType: object) {
+    return { objectTypes: { zzz: objectType } };
+}
+
 /** A File type. */
 function fileTypes(fileType: unknown) {
     return { fileTypes: { zzz: fileType } };
@@ -237,7 +242,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
     }
 
     for (const [title, text] of [
-        ['another shape', JSON.stringify({ shape: 4, datasets: {} })],
+        ['another shape', JSON.stringify({ shape: 3, datasets: {} })],
         ['neither a Bundle nor a Custom dataset', JSON.stringify({ datasets: {} })],
     ] as const) {
         test(`a Custom dataset of the Dataset shape whose new answer is of ${title} keeps the stored copy`, async () => {
@@ -303,7 +308,6 @@ suite('The stored copies of Custom datasets at a URL', () => {
         ['a Mechanic that is null', mechanics([null])],
         ['a Mechanic whose name is no list', mechanics([mechanicWith({ name: 'x' })])],
         ['a Mechanic whose class is no text', mechanics([mechanicWith({ class: 1 })])],
-        ['a Mechanic whose plugin is no text', mechanics([mechanicWith({ plugin: 1 })])],
         ['a Mechanic whose names is no text', mechanics([mechanicWith({ names: 1 })])],
         ['a Mechanic whose attributes are no list', mechanics([mechanicWith({ attributes: {} })])],
         ['an Attribute that is null', mechanics([mechanicWith({ attributes: [null] })])],
@@ -319,7 +323,19 @@ suite('The stored copies of Custom datasets at a URL', () => {
             'an Attribute whose values hold null',
             mechanics([mechanicWith({ attributes: [{ name: ['x'], values: [null] }] })]),
         ],
+        [
+            'an Attribute whose lines is no text',
+            mechanics([mechanicWith({ attributes: [{ name: ['x'], type: 'list', lines: 1 }] })]),
+        ],
+        ['an Enum that is null', { enums: { zzzenum: null } }],
+        ['an Enum whose values are a list', { enums: { zzzenum: { values: [] } } }],
+        ['an Enum whose parts are no list', { enums: { zzzenum: { parts: {} } } }],
         ['an Enum value that is null', enumOfValue(null)],
+        ['an Enum value whose versions are no list', enumOfValue({ versions: '26.4' })],
+        [
+            'a variant of an Enum value whose name is no list',
+            enumOfValue([{ versions: ['26.4'] }, { versions: ['26.3'], name: 'b' }]),
+        ],
         ['an Enum value whose name is no list', enumOfValue({ name: 'b' })],
         ['an Enum value whose attributes are no list', enumOfValue({ attributes: {} })],
         [
@@ -328,6 +344,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
         ],
         ['an Option whose aliases are no list', schemaOf(option({ aliases: 'x' }))],
         ['an Option whose values hold null', schemaOf(option({ values: [null] }))],
+        ['an Option whose lines is no text', schemaOf(option({ type: 'list', lines: 1 }))],
         ['an Option whose triggers are no list', schemaOf(option({ triggers: 'x' }))],
         ['an Option whose extends is no text', schemaOf(option({ type: 'section', extends: 1 }))],
         [
@@ -339,6 +356,8 @@ suite('The stored copies of Custom datasets at a URL', () => {
             schemaOf(option({ type: 'section', keys: { Inner: option({ aliases: 'x' }) } })),
         ],
         ['a part of a tuple that is null', schemaOf(option({ type: 'tuple', parts: [null] }))],
+        ['an Object type whose signs are a list', objectTypes({ signs: ['$'] })],
+        ['an Object type whose followedBy is no list', objectTypes({ followedBy: 'targeter' })],
         ['a File type whose identifiers are no list', fileTypes(fileType({ identifiers: 'x' }))],
         ['a File type whose folder is no text', fileTypes(fileType({ folder: 1 }))],
         ['a File type whose sections are not text', fileTypes(fileType({ sections: { a: 1 } }))],
@@ -395,6 +414,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
             'Mechanic',
             [mechanicWith({ attributes: [{ name: 'x' }] })],
         ],
+        ['a Mechanic whose plugin is no text', 'Mechanic', [mechanicWith({ plugin: 1 })]],
         ['an Enum value that is null', 'Enum', { A: null }],
         ['an Enum value whose name is no list', 'Enum', { version: 2, data: { A: { name: 'b' } } }],
     ] as const) {
@@ -410,6 +430,28 @@ suite('The stored copies of Custom datasets at a URL', () => {
 
             assert.deepStrictEqual(files, before);
             assert.ok(warnings[0].includes(url), warnings[0]);
+            assert.deepStrictEqual(errors, []);
+        });
+    }
+
+    for (const [title, datasets, place] of [
+        ['Enums that are a list', { enums: [] }, 'enums'],
+        [
+            'an Object type whose Mechanics are a list',
+            { objects: { mechanic: [] } },
+            'objects.mechanic',
+        ],
+    ] as const) {
+        test(`a Custom dataset of the Dataset shape whose new answer has ${title}, not by their names, keeps the stored copy`, async () => {
+            customDatasets = [{ source: 'Link', pathOrUrl: url }];
+            answer(url, datasetsOf('first'), 200, '"first"');
+            await readCustomDatasets(host());
+            answer(url, datasetsFile(datasets), 200, '"broken"');
+
+            const files = await readCustomDatasets(host());
+
+            assert.deepStrictEqual(mechanicNames(files), ['first']);
+            assert.ok(warnings[0].includes(`Some of it cannot be read: ${place}: `), warnings[0]);
             assert.deepStrictEqual(errors, []);
         });
     }

@@ -3,26 +3,20 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import bundleSchema from '../../../custom-datasets-bundle.schema.json';
+import bundleSchema from '../../../json-schemas/custom-datasets-bundle.schema.json';
 import packageJson from '../../../package.json';
-import { startedCustomDataset } from '../../../src/core/datasets/customDatasetsOfShape3';
+import { startedCustomDataset } from '../../../src/core/datasets/customDatasets';
 import { BUNDLE_ENDING, CUSTOM_DATASET_ENDING } from '../../../src/core/packageData';
 import {
     bundleErrors,
     customDatasetErrors,
     schemaSampleErrors,
 } from '../../../scripts/suite/checkJsons';
+import { checkoutRoot } from '../shippedDatasets';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
 function mechanic(name: string) {
-    return {
-        plugin: 'MyPlugin',
-        class: name,
-        name: [name],
-        description: '',
-        link: '',
-        attributes: [],
-    };
+    return { class: name, name: [name], description: '', link: '', attributes: [] };
 }
 
 /** The files that VS Code checks against this schema, as `jsonValidation` in package.json says. */
@@ -30,20 +24,23 @@ function fileMatchOf(schema: string): string | undefined {
     return packageJson.contributes.jsonValidation.find(({ url }) => url === schema)?.fileMatch;
 }
 
-// `custom-datasets-v3.schema.json`: the editor's warnings for those who write a Custom dataset.
+// `custom-datasets-v4.schema.json`: the editor's warnings for those who write a Custom dataset.
 suite('The schema of a Custom dataset', () => {
     function customDataset(datasets: Record<string, unknown>, more: object = {}) {
         return {
-            $schema: './custom-datasets-v3.schema.json',
-            shape: 3,
+            $schema: './custom-datasets-v4.schema.json',
+            shape: 4,
             ...more,
-            datasets: { 'mechanics/MyPlugin.json': [mechanic('MyMechanic')], ...datasets },
+            datasets: {
+                objects: { mechanic: { MyPlugin: [mechanic('MyMechanic')] } },
+                ...datasets,
+            },
         };
     }
 
     test('is for the files that "Add Custom Dataset" saves, by their ending', () => {
         assert.strictEqual(
-            fileMatchOf('./custom-datasets-v3.schema.json'),
+            fileMatchOf('./json-schemas/custom-datasets-v4.schema.json'),
             `*${CUSTOM_DATASET_ENDING}`
         );
     });
@@ -58,20 +55,34 @@ suite('The schema of a Custom dataset', () => {
         ]);
     });
 
-    // The loader leaves out every list of meta/ in a Custom dataset but the File types.
-    for (const path of ['meta/plugins.json', 'meta/minecraftversions.json']) {
-        test(`fails one with ${path}, which the loader leaves out`, () => {
-            const errors = customDatasetErrors(customDataset({ [path]: ['MyPlugin'] }));
-            assert.deepStrictEqual(errors, [
-                `/datasets/${path.replace('/', '~1')} boolean schema is false`,
-            ]);
+    test('fails one of shape 3, which the loader leaves out', () => {
+        assert.deepStrictEqual(customDatasetErrors(customDataset({}, { shape: 3 })), [
+            '/shape must be equal to constant',
+        ]);
+    });
+
+    for (const section of ['plugins', 'minecraftVersions']) {
+        test(`fails one with \`${section}\`, which the loader leaves out`, () => {
+            const errors = customDatasetErrors(customDataset({ [section]: ['MyPlugin'] }));
+            assert.deepStrictEqual(errors, [`/datasets/${section} boolean schema is false`]);
         });
     }
 
-    test('passes meta/filetypes.json, which the Dataset shape checks', () => {
-        const fileTypes = { mob: { title: 'Mob', plugin: 'MythicMobs' } };
+    test('passes every other section of the Dataset shape', () => {
+        const sections = {
+            objectTypes: { reward: { title: 'reward', signs: { $: '' } } },
+            schemas: { mywidget: { Size: { type: 'integer', description: '' } } },
+            fileTypes: { mywidget: { title: 'Widget', plugin: 'MyPlugin' } },
+            enums: { mymode: { values: { FIRST: { versions: ['26.4'] } } } },
+            placeholders: { MyPlugin: { a: { aliases: [], description: '', returnType: '' } } },
+            metaKeywords: [],
+        };
+        assert.deepStrictEqual(customDatasetErrors(customDataset(sections)), []);
+    });
+
+    test('passes an Object type without a title, as one that only adds a sign to a built-in type', () => {
         assert.deepStrictEqual(
-            customDatasetErrors(customDataset({ 'meta/filetypes.json': fileTypes })),
+            customDatasetErrors(customDataset({ objectTypes: { aigoal: { signs: { $: '' } } } })),
             []
         );
     });
@@ -79,10 +90,10 @@ suite('The schema of a Custom dataset', () => {
     test('fails a Mechanic without `link`, as the Dataset shape does', () => {
         const { link: _link, ...withoutLink } = mechanic('MyMechanic');
         const errors = customDatasetErrors(
-            customDataset({ 'mechanics/MyPlugin.json': [withoutLink] })
+            customDataset({ objects: { mechanic: { MyPlugin: [withoutLink] } } })
         );
         assert.deepStrictEqual(errors, [
-            "/datasets/mechanics~1MyPlugin.json/0 must have required property 'link'",
+            "/datasets/objects/mechanic/MyPlugin/0 must have required property 'link'",
         ]);
     });
 
@@ -90,23 +101,26 @@ suite('The schema of a Custom dataset', () => {
         const started = startedCustomDataset();
         assert.deepStrictEqual(customDatasetErrors(started), []);
         assert.deepStrictEqual(started.datasets, {
-            'mechanics/MyPlugin.json': [
-                {
-                    plugin: 'MyPlugin',
-                    class: 'MyMechanic',
-                    name: ['mymechanic'],
-                    description: null,
-                    link: '',
-                    attributes: [],
+            objects: {
+                mechanic: {
+                    MyPlugin: [
+                        {
+                            class: 'MyMechanic',
+                            name: ['mymechanic'],
+                            description: null,
+                            link: '',
+                            attributes: [],
+                        },
+                    ],
                 },
-            ],
+            },
         });
     });
 
-    test('fails a path that the Dataset shape does not know', () => {
-        const errors = customDatasetErrors(customDataset({ 'mechanic/MyPlugin.json': [] }));
+    test('fails a section that the Dataset shape does not know, such as a path of shape 3', () => {
+        const errors = customDatasetErrors(customDataset({ 'mechanics/MyPlugin.json': [] }));
         assert.deepStrictEqual(errors, [
-            '/datasets must NOT have additional properties: mechanic/MyPlugin.json',
+            '/datasets must NOT have additional properties: mechanics/MyPlugin.json',
         ]);
     });
 });
@@ -143,7 +157,7 @@ suite('The schema of a Bundle', () => {
 
     test('is for the files that "Create Bundle Dataset" saves, by their ending', () => {
         assert.strictEqual(
-            fileMatchOf('./custom-datasets-bundle.schema.json'),
+            fileMatchOf('./json-schemas/custom-datasets-bundle.schema.json'),
             `*${BUNDLE_ENDING}`
         );
     });
@@ -165,6 +179,16 @@ suite('The schema of a Bundle', () => {
 suite('The samples of the schemas for authors', () => {
     test('each good sample fits its schema, and each bad one does not', () => {
         assert.deepStrictEqual(schemaSampleErrors(), []);
+    });
+
+    test('one of them is the example of the README', () => {
+        const read = (file: string) => fs.readFileSync(path.join(checkoutRoot(), file), 'utf8');
+        const section = read('README.md').split(/^# Custom Datasets$/m)[1];
+        const example = /^```json\r?\n(.*?)^```/ms.exec(section)![1];
+        const { $schema: _schema, ...sample } = JSON.parse(
+            read('test/fixtures/datasets/good/readme-example.mythicdatasets.json')
+        ) as Record<string, unknown>;
+        assert.deepStrictEqual(sample, JSON.parse(example));
     });
 
     test('names a good sample that does not fit, and a bad one that does', () => {

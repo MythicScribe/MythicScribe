@@ -29,10 +29,10 @@ suite('The schemas for authors in the editor', () => {
         assert.deepStrictEqual(warnings, ['Missing property "link".']);
     });
 
-    test('a Custom dataset with meta/plugins.json warns of it', async function () {
+    test('a Custom dataset with `plugins` warns of it', async function () {
         this.timeout(60000);
-        const warnings = await warningsOf('bad/meta-plugins.mythicdatasets.json');
-        assert.deepStrictEqual(warnings, ['Property meta/plugins.json is not allowed.']);
+        const warnings = await warningsOf('bad/plugins.mythicdatasets.json');
+        assert.deepStrictEqual(warnings, ['Property plugins is not allowed.']);
     });
 
     test('a Bundle with `path` in place of `pathOrUrl` warns of both', async function () {

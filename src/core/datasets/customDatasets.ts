@@ -1,16 +1,16 @@
 import { URI, Utils } from 'vscode-uri';
 
-import { ScribeMechanicHandler } from './ScribeMechanic';
+import { registryOf } from './ScribeMechanic';
 import { type ScribeEnumHandlerImpl } from './ScribeEnum';
-import { addComposedEnums } from './composedEnums';
+import { addEnumDataset } from './composedEnums';
 import { type CustomPlaceholderFiles } from './ScribePlaceholder';
 import {
     parseCustomEnum,
     parseCustomMechanics,
-    readComposedEnumParts,
     readEnumDataset,
     readFileTypeDataset,
     readMechanicDataset,
+    readObjectTypeDataset,
     readSchemaDataset,
     readMetaKeywordDataset,
     readPlaceholderDataset,
@@ -26,18 +26,17 @@ import { type DatasetHost } from './datasetHost';
 import { getLogger } from '../log';
 import { CustomDatasetElementType, CustomDatasetSource } from '../packageData';
 import { type CustomDataset, getSettings } from '../settings';
-import {
-    customDatasetKindOf,
-    fileTypesOfToday,
-    parseCustomDatasets,
-    partOfToday,
-    schemaOfToday,
-} from './customDatasetsOfShape3';
 import { datasetName } from './legacyDatasets';
-import { isObject } from './publishedDatasets';
+import {
+    type BuiltInDatasets,
+    DATASET_SHAPE,
+    type Datasets,
+    isObject,
+    sectionsOfFile,
+} from './publishedDatasets';
 import { type NamedSchema } from './schemaDatasets';
 import { type FileType } from '../fileTypes';
-import { type ComposedEnumPart, type EnumValues } from './types/Enum';
+import { type Enum } from './types/Enum';
 import { type Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
@@ -49,55 +48,34 @@ import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
 type CustomDatasetReading = Pick<DatasetHost, 'files'> & UrlDatasetReading;
 
 type MechanicElementType = Exclude<CustomDatasetElementType, 'Bundle' | 'Enum'>;
-type RegistryKey = keyof typeof ScribeMechanicHandler.registry;
 
-/**
- * A Dataset of a Custom dataset, read. `source` is the path or URL of its file; `path` is its
- * path in that file, which the log names, and none in a file of the old format, which holds one
- * Dataset.
- */
-export type DatasetOfCustom =
-    | {
-          kind: 'mechanics';
-          source: string;
-          path?: string;
-          registry: RegistryKey;
-          mechanics: Mechanic[];
-      }
-    | {
-          kind: 'enum';
-          source: string;
-          path?: string;
-          identifier: string;
-          values: EnumValues;
-          /** The Minecraft version it is used with alone: none for every version. */
-          minecraftVersion?: string;
-      }
-    | { kind: 'schema'; source: string; path: string; name: string; data: SchemaDataset }
-    | { kind: 'file types'; source: string; path: string; fileTypes: Record<string, FileType> }
-    | {
-          kind: 'composed enum';
-          source: string;
-          path: string;
-          name: string;
-          parts: ComposedEnumPart[];
-      }
-    | { kind: 'metakeywords'; source: string; path: string; metaKeywords: MetaKeyword[] }
-    | {
-          kind: 'placeholders';
-          source: string;
-          path: string;
-          plugin: string;
-          placeholders: PlaceholderDataset;
-      };
-type EnumOfCustom = Extract<DatasetOfCustom, { kind: 'enum' }>;
-type MechanicsOfCustom = Extract<DatasetOfCustom, { kind: 'mechanics' }>;
-type SchemaOfCustom = Extract<DatasetOfCustom, { kind: 'schema' }>;
-type FileTypesOfCustom = Extract<DatasetOfCustom, { kind: 'file types' }>;
-type ComposedEnumOfCustom = Extract<DatasetOfCustom, { kind: 'composed enum' }>;
+/** Where a Dataset of a Custom dataset comes from. */
+interface DatasetOrigin {
+    /** The path or URL of its file. */
+    source: string;
+    /**
+     * Its place in that file, which the log names: its section and the names below it, such as
+     * `enums.mymode`. None in a file of the old format, which holds one Dataset.
+     */
+    place?: string;
+}
 
-/** The registry of the Mechanics of an old-format entry, by its `elementType`. */
-const registryOfElementType: Record<MechanicElementType, RegistryKey> = {
+/** A Dataset of a Custom dataset, read. */
+export type DatasetOfCustom = DatasetOrigin &
+    (
+        | { kind: 'mechanics'; objectType: string; mechanics: Mechanic[] }
+        | { kind: 'enum'; name: string; data: Enum }
+        | { kind: 'schema'; name: string; data: SchemaDataset }
+        | { kind: 'file types'; fileTypes: Record<string, FileType> }
+        /** Read and checked, and used by nothing yet. */
+        | { kind: 'object types'; objectTypes: BuiltInDatasets['objectTypes'] }
+        | { kind: 'metakeywords'; metaKeywords: MetaKeyword[] }
+        | { kind: 'placeholders'; plugin: string; placeholders: PlaceholderDataset }
+    );
+type DatasetOfKind<Kind extends DatasetOfCustom['kind']> = Extract<DatasetOfCustom, { kind: Kind }>;
+
+/** The Object type of the Mechanics of an old-format entry, by its `elementType`. */
+const objectTypeOfElementType: Record<MechanicElementType, string> = {
     Mechanic: 'mechanic',
     Targeter: 'targeter',
     Condition: 'condition',
@@ -140,14 +118,14 @@ async function readCustomDatasetEntry(
         return readEntryByContent(reading, entry, stack);
     }
     if (elementType === 'Enum') {
-        const identifier = datasetName(source);
+        const name = datasetName(source);
         return loadEntry(reading, entry, readWhole(parseCustomEnum), (values) => [
-            { kind: 'enum', source, identifier, values },
+            { kind: 'enum', source, name, data: { values } },
         ]);
     }
-    const registry = registryOfElementType[elementType];
+    const objectType = objectTypeOfElementType[elementType];
     return loadEntry(reading, entry, readWhole(parseCustomMechanics), (mechanics) => [
-        { kind: 'mechanics', source, registry, mechanics },
+        { kind: 'mechanics', source, objectType, mechanics },
     ]);
 }
 
@@ -193,7 +171,7 @@ function readContent(source: string, content: unknown): ReadText<EntryContent> {
         return { content: { bundle: bundleEntries(content) }, unread: [] };
     }
     if (typeof content === 'object' && content !== null && 'shape' in content) {
-        const { content: datasets, unread } = datasetsOfFile(source, parseCustomDatasets(content));
+        const { content: datasets, unread } = datasetsOfFile(source, sectionsOfFile(content));
         return { content: { datasets }, unread };
     }
     throw new Error(
@@ -231,64 +209,130 @@ async function readEntryByContent(
 }
 
 /**
- * The Datasets of a file of the Dataset shape, by the kind of their paths. A Dataset that cannot
- * be read is among the unread parts, at its path; one that the loader leaves out is not, and the
- * log says why.
+ * The Datasets in the sections of a file of the Dataset shape. One that cannot be read is among
+ * the unread parts, by its place; one that the loader leaves out is not, and the log says why.
  */
 function datasetsOfFile(
     source: string,
-    datasets: Record<string, unknown>
+    sections: Record<string, unknown>
 ): ReadText<DatasetOfCustom[]> {
+    const content: DatasetOfCustom[] = [];
     const unread: UnreadPart[] = [];
-    const content = Object.entries(datasets).flatMap(([path, dataset]): DatasetOfCustom[] => {
-        const kind = customDatasetKindOf(path);
+    /** Reads what is at a place of the file: what throws is an unread part of it. */
+    const readAt = (place: string, read: () => void) => {
         try {
-            switch (kind.kind) {
-                case 'mechanics': {
-                    const mechanics = readMechanicDataset(dataset);
-                    return [
-                        { kind: 'mechanics', source, path, registry: kind.registry, mechanics },
-                    ];
-                }
-                case 'enum': {
-                    const values = readEnumDataset(dataset);
-                    const { identifier, minecraftVersion } = kind;
-                    return [{ kind: 'enum', source, path, identifier, values, minecraftVersion }];
-                }
-                case 'schema': {
-                    const data = schemaOfToday(readSchemaDataset(dataset));
-                    return [{ kind: 'schema', source, path, name: kind.name, data }];
-                }
-                case 'file types': {
-                    const fileTypes = fileTypesOfToday(readFileTypeDataset(dataset));
-                    return [{ kind: 'file types', source, path, fileTypes }];
-                }
-                case 'composed enum': {
-                    const parts = readComposedEnumParts(dataset).map(partOfToday);
-                    return [{ kind: 'composed enum', source, path, name: kind.name, parts }];
-                }
-                case 'metakeywords': {
-                    const metaKeywords = readMetaKeywordDataset(dataset);
-                    return [{ kind: 'metakeywords', source, path, metaKeywords }];
-                }
-                case 'placeholders': {
-                    const placeholders = readPlaceholderDataset(dataset);
-                    const { plugin } = kind;
-                    return [{ kind: 'placeholders', source, path, plugin, placeholders }];
-                }
-                case 'left out':
-                    getLogger().warn(
-                        `The custom dataset ${source} has ${path}, which is left out: ${kind.why}`,
-                        { silent: true }
-                    );
-                    return [];
-            }
+            read();
         } catch (error) {
-            unread.push({ part: path, error });
-            return [];
+            unread.push({ part: place, error });
         }
-    });
+    };
+    /** Reads each thing of an object by its name, which is the next of its place. */
+    const readEach = (
+        place: string,
+        data: unknown,
+        read: (data: unknown, name: string, origin: Required<DatasetOrigin>) => void
+    ) =>
+        readAt(place, () => {
+            if (!isObject(data)) {
+                throw new Error('It is not an object of Datasets by their names');
+            }
+            for (const [name, named] of Object.entries(data)) {
+                const at = `${place}.${name}`;
+                readAt(at, () => read(named, name, { source, place: at }));
+            }
+        });
+
+    for (const [section, data] of Object.entries(sections)) {
+        const origin = { source, place: section };
+        switch (section) {
+            case 'objectTypes':
+                readAt(section, () => {
+                    const objectTypes = readObjectTypeDataset(data);
+                    content.push({ kind: 'object types', ...origin, objectTypes });
+                });
+                break;
+            case 'objects':
+                readEach(section, data, (plugins, objectType, { place }) =>
+                    readEach(place, plugins, (dataset, plugin, from) => {
+                        const mechanics = readMechanicDataset(dataset, plugin);
+                        content.push({ kind: 'mechanics', ...from, objectType, mechanics });
+                    })
+                );
+                break;
+            case 'schemas':
+                readEach(section, data, (dataset, name, from) =>
+                    content.push({
+                        kind: 'schema',
+                        ...from,
+                        name,
+                        data: readSchemaDataset(dataset),
+                    })
+                );
+                break;
+            case 'fileTypes':
+                readAt(section, () => {
+                    const fileTypes = readFileTypeDataset(data);
+                    content.push({ kind: 'file types', ...origin, fileTypes });
+                });
+                break;
+            case 'enums':
+                readEach(section, data, (dataset, name, from) =>
+                    content.push({ kind: 'enum', ...from, name, data: readEnumDataset(dataset) })
+                );
+                break;
+            case 'placeholders':
+                readEach(section, data, (dataset, plugin, from) => {
+                    const placeholders = readPlaceholderDataset(dataset);
+                    content.push({ kind: 'placeholders', ...from, plugin, placeholders });
+                });
+                break;
+            case 'metaKeywords':
+                readAt(section, () => {
+                    const metaKeywords = readMetaKeywordDataset(data);
+                    content.push({ kind: 'metakeywords', ...origin, metaKeywords });
+                });
+                break;
+            case 'plugins':
+            case 'minecraftVersions':
+                logLeftOut(origin, 'only the built-in Datasets have this list');
+                break;
+            default:
+                logLeftOut(origin, 'no section of Datasets has this name');
+        }
+    }
     return { content, unread };
+}
+
+/** Says in the log, with no message, that a Dataset which can be read is not used, and why. */
+function logLeftOut({ source, place }: DatasetOrigin, why: string): void {
+    getLogger().warn(`The custom dataset ${source} has ${place}, which is left out: ${why}`, {
+        silent: true,
+    });
+}
+
+/**
+ * A new Custom dataset, as "Add Custom Dataset" starts one: with one example Mechanic whose empty
+ * fields are written out, so that the author sees each field to fill in.
+ */
+export function startedCustomDataset(): { shape: number; datasets: Datasets } {
+    return {
+        shape: DATASET_SHAPE,
+        datasets: {
+            objects: {
+                mechanic: {
+                    MyPlugin: [
+                        {
+                            class: 'MyMechanic',
+                            name: ['mymechanic'],
+                            description: null,
+                            link: '',
+                            attributes: [],
+                        },
+                    ],
+                },
+            },
+        },
+    };
 }
 
 /**
@@ -311,43 +355,40 @@ async function readCustomDatasetJson<T>(
 }
 
 /**
- * Adds the Enums of the Custom datasets, but those of another Minecraft version than
- * `minecraftVersion` (of any version, without one), as for the built-in ones. Added after the
- * built-in ones, a value of theirs wins over a built-in one. One that cannot be read is left out,
- * and its error goes to the log.
+ * Adds the Enums of the Custom datasets after the built-in ones, in their order, each with its
+ * values for the Minecraft version, or those of every version without one: a later value wins. One
+ * that cannot be added is left out, and its error goes to the log.
  */
 export function addCustomEnums(
     handler: ScribeEnumHandlerImpl,
     files: DatasetOfCustom[],
     minecraftVersion?: string
 ): void {
-    addEach(
-        files.filter(
-            (file): file is EnumOfCustom =>
-                file.kind === 'enum' &&
-                (file.minecraftVersion === undefined || file.minecraftVersion === minecraftVersion)
-        ),
-        (file) => handler.addEnum(file.identifier, file.values)
+    addEach(files, 'enum', ({ name, data }) =>
+        addEnumDataset(handler, name, data, minecraftVersion)
     );
 }
 
 /**
  * Adds the Mechanics of the Custom datasets to the registries in use. Added after the built-in
- * ones, a name of theirs wins over a built-in one, a Shared name too. A file with a Mechanic that
- * cannot be read is left out, and its error goes to the log.
+ * ones, a name of theirs wins over a built-in one, a Shared name too. A Dataset with a Mechanic
+ * that cannot be read is left out, and its error goes to the log, which also names one of an
+ * Object type that has no registry.
  */
 export function addCustomMechanics(files: DatasetOfCustom[]) {
-    addEach(
-        files.filter((file): file is MechanicsOfCustom => file.kind === 'mechanics'),
-        (file) => ScribeMechanicHandler.registry[file.registry].addCustomMechanic(...file.mechanics)
-    );
+    addEach(files, 'mechanics', ({ objectType, mechanics, ...origin }) => {
+        const registry = registryOf(objectType);
+        if (registry) {
+            registry.addCustomMechanic(...mechanics);
+        } else {
+            logLeftOut(origin, `no Object type is called ${objectType}`);
+        }
+    });
 }
 
 /** The Schemas of the Custom datasets, in their order. */
 export function customSchemas(files: DatasetOfCustom[]): NamedSchema[] {
-    return files
-        .filter((file): file is SchemaOfCustom => file.kind === 'schema')
-        .map(({ name, data }) => ({ name, data }));
+    return ofKind(files, 'schema').map(({ name, data }) => ({ name, data }));
 }
 
 /**
@@ -356,25 +397,8 @@ export function customSchemas(files: DatasetOfCustom[]): NamedSchema[] {
 export function customFileTypes(files: DatasetOfCustom[]): Record<string, FileType> {
     return Object.assign(
         {},
-        ...files
-            .filter((file): file is FileTypesOfCustom => file.kind === 'file types')
-            .map(({ fileTypes }) => fileTypes)
+        ...ofKind(files, 'file types').map(({ fileTypes }) => fileTypes)
     ) as Record<string, FileType>;
-}
-
-/**
- * Adds the Composed Enums of the Custom datasets to the Enums, after the built-in ones: one at the
- * name of a Composed Enum adds its parts after those it has. One that cannot be added is left
- * out, and its error goes to the log.
- */
-export function addCustomComposedEnums(
-    handler: ScribeEnumHandlerImpl,
-    files: DatasetOfCustom[]
-): void {
-    addEach(
-        files.filter((file): file is ComposedEnumOfCustom => file.kind === 'composed enum'),
-        ({ name, parts }) => addComposedEnums(handler, [{ name, recipe: { parts } }])
-    );
 }
 
 /**
@@ -383,24 +407,33 @@ export function addCustomComposedEnums(
  */
 export function customPlaceholders(files: DatasetOfCustom[]): CustomPlaceholderFiles {
     return {
-        datasets: files.flatMap((file) =>
-            file.kind === 'placeholders'
-                ? [{ plugin: file.plugin, dataset: file.placeholders }]
-                : []
-        ),
-        metaKeywords: files.flatMap((file) =>
-            file.kind === 'metakeywords' ? file.metaKeywords : []
-        ),
+        datasets: ofKind(files, 'placeholders').map(({ plugin, placeholders }) => ({
+            plugin,
+            dataset: placeholders,
+        })),
+        metaKeywords: ofKind(files, 'metakeywords').flatMap(({ metaKeywords }) => metaKeywords),
     };
 }
 
-/** Adds each of these files: one that cannot be added is left out, and its error goes to the log. */
-function addEach<T extends DatasetOfCustom>(files: T[], add: (file: T) => void): void {
-    for (const file of files) {
+/** Those of a kind, in their order. */
+function ofKind<Kind extends DatasetOfCustom['kind']>(
+    files: DatasetOfCustom[],
+    kind: Kind
+): DatasetOfKind<Kind>[] {
+    return files.filter((file): file is DatasetOfKind<Kind> => file.kind === kind);
+}
+
+/** Adds each of a kind: one that cannot be added is left out, and its error goes to the log. */
+function addEach<Kind extends DatasetOfCustom['kind']>(
+    files: DatasetOfCustom[],
+    kind: Kind,
+    add: (file: DatasetOfKind<Kind>) => void
+): void {
+    for (const file of ofKind(files, kind)) {
         try {
             add(file);
         } catch (error) {
-            const where = file.path ? `${file.path} of ` : '';
+            const where = file.place ? `${file.place} of ` : '';
             getLogger().error(error, `Couldn't load ${where}the custom dataset ${file.source}`);
         }
     }

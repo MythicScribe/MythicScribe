@@ -17,7 +17,7 @@ import {
 import { customDatasetFile } from '../testDatasets';
 import { completionsAt } from '../../../src/core/completions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { getScribeEnumHandler, setColorInserter } from '../../../src/core/datasets/ScribeEnum';
 import { type SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
@@ -251,19 +251,68 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('one at the name of an Enum that is not composed is left out and logged', async function () {
+        /** A shipped Enum with `values` alone, none of them in some Minecraft versions only. */
+        function listedEnum(): [name: string, values: string[]] {
+            const found = Object.entries(shippedDatasets().enums).find(
+                ([, { parts, values }]) =>
+                    !parts &&
+                    Object.values(values ?? {}).some(
+                        (value) => !Array.isArray(value) && !value.versions
+                    )
+            )!;
+            return [found[0], valuesOf(found[0])];
+        }
+
+        test('one at the name of a built-in Enum with `values` adds its parts to it: the Enum holds the values of both', async function () {
             this.timeout(60000);
-            const [name] = Object.entries(shippedDatasets().enums).find(([, { parts }]) => !parts)!;
-            const before = valuesOf(name);
+            await load({});
+            const [name, before] = listedEnum();
             await load({
-                enums: { [name]: { parts: [{ source: 'values', values: ['ZZZNOT'] }] } },
+                enums: { [name]: { parts: [{ source: 'values', values: ['ZZZADDED'] }] } },
+                schemas: ofMobs({ ZzzPick: { type: 'enum', enum: name, description } }),
             });
 
-            assert.deepStrictEqual(valuesOf(name), before);
-            assert.ok(
-                warnings.some((warning) => warning.includes(name) && warning.includes('left out')),
-                warnings.join('\n')
+            assert.deepStrictEqual(valuesOf(name), [...before, 'ZZZADDED']);
+            const offered = labelsAt(mobFile(), 'a:\n  ZzzPick: |');
+            assert.ok(offered.includes(before[0]) && offered.includes('ZZZADDED'), offered.join());
+            assert.deepStrictEqual([...warnings, ...errors], []);
+        });
+
+        test('one that draws from Nodes makes Links of the names of a built-in Enum with `values`', async function () {
+            this.timeout(60000);
+            await load({});
+            const [name] = listedEnum();
+            await load({
+                enums: { [name]: { parts: [{ source: 'nodes', fileType: 'mob' }] } },
+                schemas: ofMobs({ ZzzPick: { type: 'enum', enum: name, description } }),
+            });
+
+            assert.deepStrictEqual(
+                findLinks('a:\n  ZzzPick: Zed\n', getFileType(mobFile())!).map(
+                    ({ nodeKinds, name: named }) => `${nodeKinds.join('|')} ${named}`
+                ),
+                ['mob Zed']
             );
+        });
+
+        test('one at the name of an Enum that opens the colour picker is left out, with an error that names it', async function () {
+            this.timeout(60000);
+            const inserted: string[] = [];
+            setColorInserter((color) => {
+                inserted.push(color);
+                return Promise.resolve();
+            });
+            try {
+                await load({
+                    enums: { color: { parts: [{ source: 'values', values: ['ZZZNOT'] }] } },
+                });
+                assert.deepStrictEqual(inserted, []);
+                assert.deepStrictEqual(valuesOf('color'), []);
+                assert.strictEqual(errors.length, 1, errors.join('\n'));
+                assert.match(errors[0], /enums\.color of the custom dataset .*custom\.json/);
+            } finally {
+                setColorInserter(() => Promise.resolve());
+            }
         });
     });
 

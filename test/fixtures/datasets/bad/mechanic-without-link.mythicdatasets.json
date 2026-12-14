@@ -1,14 +1,17 @@
 {
-    "shape": 3,
+    "shape": 4,
     "datasets": {
-        "mechanics/MyPlugin.json": [
-            {
-                "plugin": "MyPlugin",
-                "class": "MyMechanic",
-                "name": ["mymechanic"],
-                "description": "What it does",
-                "attributes": []
+        "objects": {
+            "mechanic": {
+                "MyPlugin": [
+                    {
+                        "class": "MyMechanic",
+                        "name": ["mymechanic"],
+                        "description": "What it does",
+                        "attributes": []
+                    }
+                ]
             }
-        ]
+        }
     }
 }

@@ -1,6 +1,6 @@
 // The only code that knows the old shape of the Datasets, which custom datasets can have.
 
-import { readEnumText } from './attributeValues';
+import { readEnumText, withLinesOfWord } from './attributeValues';
 import { Attribute, TypeWord } from './types/Attribute';
 import { EnumDatasetValue, EnumValues } from './types/Enum';
 import { Mechanic } from './types/Mechanic';
@@ -69,6 +69,16 @@ export function readLegacyEnum(values: LegacyEnum): EnumValues {
             return [key, { ...value, attributes: value.attributes.map(readLegacyAttribute) }];
         })
     );
+}
+
+/**
+ * A Mechanic, or a value of an Enum, of the old format, whose Attributes can write a word in place
+ * of the Object type of their lines, as `conditions`, in a file with a `version` too.
+ */
+export function withLinesOfWords<T extends { attributes?: Attribute[] }>(named: T): T {
+    return named.attributes
+        ? { ...named, attributes: named.attributes.map(withLinesOfWord) }
+        : named;
 }
 
 function readLegacyAttribute(legacy: LegacyAttribute): Attribute {

@@ -13,12 +13,14 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
+import { getSchema } from '../../../src/core/datasets/schemaDatasets';
+import { isNodeKind } from '../../../src/core/fileType';
 import { setLogger } from '../../../src/core/log';
 import { quiet } from '../quietLogger';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
-import { shippedDatasets } from '../shippedDatasets';
+import { checkoutRoot, shippedDatasets } from '../shippedDatasets';
 import { customDatasetFile, nameInLog } from '../testDatasets';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
@@ -167,6 +169,44 @@ suite('Custom datasets in the Dataset shape', () => {
         return { source: 'File', pathOrUrl: write(name, content) };
     }
 
+    /** An entry of the setting for a sample of the schemas for authors. */
+    function sample(name: string): CustomDataset {
+        const file = path.join(checkoutRoot(), 'test/fixtures/datasets/good', name);
+        return { source: 'File', pathOrUrl: URI.file(file).toString() };
+    }
+
+    test('the example of the README loads each of its Datasets, with no line in the log', async function () {
+        this.timeout(60000);
+        await load(sample('readme-example.mythicdatasets.json'));
+
+        const { mechanic: mechanics } = ScribeMechanicHandler.registry;
+        const loaded = mechanics.getMechanicByName('mymechanic');
+        assert.strictEqual(loaded?.plugin, 'MyPlugin');
+        assert.strictEqual(loaded.getAttributeByName('conditions')?.lines, 'condition');
+        assert.ok(enumKeys('mymode')?.includes('FIRST'));
+        assert.ok(enumKeys('sound')?.includes('my.custom.sound'));
+        assert.strictEqual(getSchema('mywidget').Mode.description, 'What it starts in');
+        assert.ok(isNodeKind('mywidget'));
+        assert.ok(completionOf('caster.', 'mystat'));
+        assert.ok(completionOf('caster.mystat.', 'twice'));
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a file with an Object type of its own loads, and the Mechanics of it are left out and logged', async function () {
+        this.timeout(60000);
+        await load(sample('object-types.mythicdatasets.json'));
+
+        assert.ok(isNodeKind('quest'));
+        for (const place of ['objects.objective.MyQuests', 'objects.reward.MyQuests']) {
+            assert.ok(
+                warnings.some((warning) => warning.includes(`${place}, which is left out`)),
+                `${place} in ${warnings.join('\n')}`
+            );
+        }
+        assert.deepStrictEqual(shownWarnings, []);
+        assert.deepStrictEqual(errors, []);
+    });
+
     test('a file with a Mechanic, an aura component, a versionless Enum and an Enum of one Minecraft version loads them all', async function () {
         this.timeout(60000);
         await load(
@@ -273,21 +313,18 @@ suite('Custom datasets in the Dataset shape', () => {
         const sounds = getScribeEnumHandler().getEnum('sound')!.getDataset();
         assert.ok(sounds.has('zzz.custom.sound'));
         assert.ok(!sounds.has('zzz.other.sound'));
-        assert.strictEqual(enumKeys('zzzotherversion'), undefined);
+        assert.deepStrictEqual(enumKeys('zzzotherversion'), []);
         assert.deepStrictEqual(errors, []);
     });
 
-    for (const shape of [2, 4]) {
-        test(`a file of shape ${shape} is left out, with an error that names the file and its shape`, async function () {
+    for (const shape of [2, 3]) {
+        test(`a file of shape ${shape}, with a path for each Dataset, is left out, with an error that names the file, its shape and the one that is read`, async function () {
             this.timeout(60000);
             await load(
-                entryOf(
-                    `shape${shape}.json`,
-                    customDatasetFile(
-                        { objects: { mechanic: { Custom: [mechanic(`zzzshape${shape}`)] } } },
-                        shape
-                    )
-                ),
+                entryOf(`shape${shape}.json`, {
+                    shape,
+                    datasets: { 'mechanics/Custom.json': [mechanic(`zzzshape${shape}`)] },
+                }),
                 entryOf(
                     'beside.json',
                     customDatasetFile({
@@ -301,52 +338,38 @@ suite('Custom datasets in the Dataset shape', () => {
             assert.ok(registry.mechanic.getMechanicByName('zzzbeside'));
             assert.strictEqual(errors.length, 1, errors.join('\n'));
             assert.ok(errors[0].includes(`shape${shape}.json`), errors[0]);
-            assert.ok(errors[0].includes(`shape is ${shape}`), errors[0]);
+            assert.ok(
+                errors[0].includes(`its shape is ${shape}, and the one that is read is 4`),
+                errors[0]
+            );
         });
     }
 
-    test('the lists of Minecraft versions and Plugins are left out and logged, and the rest of the file loads', async function () {
+    test('`plugins`, `minecraftVersions` and a section of no known name are left out and logged without a message, and the rest of the file loads', async function () {
         this.timeout(60000);
-        const [minecraftVersions, plugins] = [
-            { minecraftVersions: ['99.1'] },
-            { plugins: ['ZzzPlugin'] },
-        ];
         await load(
             entryOf(
-                'meta.json',
+                'leftout.json',
                 customDatasetFile({
-                    ...minecraftVersions,
-                    ...plugins,
-                    objects: { mechanic: { Custom: [mechanic('zzzwithmeta')] } },
-                })
+                    plugins: ['ZzzPlugin'],
+                    minecraftVersions: ['99.1'],
+                    nowhere: { Custom: {} },
+                    objects: { mechanic: { Custom: [mechanic('zzzbesideleftout')] } },
+                } as Datasets)
             )
         );
 
-        assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzwithmeta'));
-        for (const leftOut of [minecraftVersions, plugins].map(nameInLog)) {
+        assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesideleftout'));
+        for (const section of ['plugins', 'minecraftVersions', 'nowhere']) {
             assert.ok(
-                warnings.some(
-                    (warning) => warning.includes(leftOut) && warning.includes('meta.json')
+                warnings.some((warning) =>
+                    warning.includes(`leftout.json has ${section}, which is left out`)
                 ),
-                `${leftOut} in ${warnings.join('\n')}`
-            );
-        }
-        assert.deepStrictEqual(errors, []);
-    });
-
-    test('a Dataset that is left out, the list of Plugins or one of no kind, is logged without a message', async function () {
-        this.timeout(60000);
-        const plugins = { plugins: ['ZzzPlugin'] };
-        const ofNoKind = { nowhere: { Custom: {} } } as Datasets;
-        await load(entryOf('leftout.json', customDatasetFile({ ...plugins, ...ofNoKind })));
-
-        for (const leftOut of [plugins, ofNoKind].map(nameInLog)) {
-            assert.ok(
-                warnings.some((warning) => warning.includes(leftOut)),
-                `${leftOut} in ${warnings.join('\n')}`
+                `${section} in ${warnings.join('\n')}`
             );
         }
         assert.deepStrictEqual(shownWarnings, []);
+        assert.deepStrictEqual(errors, []);
     });
 
     test('a Custom Enum `conditionaction` adds a condition action', async function () {
