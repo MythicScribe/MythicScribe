@@ -679,7 +679,7 @@
                     "type": "object"
                 },
                 "followedBy": {
-                    "description": "The Object types that can come after one on the same line, in any order.",
+                    "description": "The Object types that can come after one on the same line, in any order. Their\nsigns are the only ones read and offered there: with an empty list, none is. Leaving\nit out is something else: when every Dataset that has the type does, every sign is\nread there, and none is offered. A Custom dataset takes nothing from a built-in\ntype: where that one leaves it out, every sign is still read, and those of the types\nthat the Custom dataset names are offered.",
                     "items": {
                         "pattern": "^[a-z0-9]+$",
                         "type": "string"

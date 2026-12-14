@@ -138,7 +138,12 @@ export interface ObjectType {
         [k: string]: string;
     };
     /**
-     * The Object types that can come after one on the same line, in any order.
+     * The Object types that can come after one on the same line, in any order. Their
+     * signs are the only ones read and offered there: with an empty list, none is. Leaving
+     * it out is something else: when every Dataset that has the type does, every sign is
+     * read there, and none is offered. A Custom dataset takes nothing from a built-in
+     * type: where that one leaves it out, every sign is still read, and those of the types
+     * that the Custom dataset names are offered.
      */
     followedBy?: string[];
     /**
