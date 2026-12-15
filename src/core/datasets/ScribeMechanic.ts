@@ -125,16 +125,20 @@ export class ScribeMechanicRegistry {
 
     /**
      * Adds the Mechanics of a Custom dataset, as {@link addMechanic} does, but a name that they
-     * take is theirs alone, even a Shared name. It throws, and adds none, also when one extends a
-     * Mechanic of a registry that does not exist, as `nosuch:Foo`.
+     * take is theirs alone, even a Shared name. One that extends a Mechanic of an Object type that
+     * no Dataset has, as `nosuch:Foo`, extends nothing, and the log names it: which Object types
+     * there are depends on the other Custom datasets, so its Dataset is still one to use.
      */
     addCustomMechanic(...mechanic: Mechanic[]): void {
-        for (const { class: name, extends: parent } of mechanic) {
+        for (const { class: name, plugin, extends: parent } of mechanic) {
             if (parent && !extendsKnownRegistry(parent)) {
-                throw unknownRegistryError(name, parent);
+                getLogger().warn(
+                    `${name} of ${plugin} extends ${parent}, but no Object type is called ${registryNameOf(parent)}: it inherits no attributes`,
+                    { silent: true }
+                );
             }
         }
-        this.add(mechanic, true);
+        this.add(mechanic.map(withKnownParent), true);
     }
 
     private add(mechanic: Mechanic[], custom: boolean): void {
@@ -297,12 +301,7 @@ export class ScribeMechanicRegistry {
     private lambdaBuiltFrom(definition: Mechanic): MythicMechanic {
         let mechanic = this.lambdaBuilt.get(definition);
         if (!mechanic) {
-            const { extends: parent } = definition;
-            const known = parent === undefined || extendsKnownRegistry(parent);
-            mechanic = new MythicMechanic(
-                known ? definition : { ...definition, extends: undefined },
-                this
-            );
+            mechanic = new MythicMechanic(withKnownParent(definition), this);
             this.lambdaBuilt.set(definition, mechanic);
         }
         return mechanic;
@@ -621,6 +620,14 @@ export function registryOf(objectType: string): ScribeMechanicRegistry | undefin
  */
 function extendsKnownRegistry(parent: string): boolean {
     return !parent.includes(':') || registryOf(registryNameOf(parent)) !== undefined;
+}
+
+/** The definition, but extending nothing when it extends one of an Object type that none has. */
+function withKnownParent(definition: Mechanic): Mechanic {
+    const { extends: parent } = definition;
+    return parent === undefined || extendsKnownRegistry(parent)
+        ? definition
+        : { ...definition, extends: undefined };
 }
 
 function unknownRegistryError(name: string, parent: string): Error {

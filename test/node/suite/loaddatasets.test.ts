@@ -266,7 +266,7 @@ suite('Loading the Datasets', () => {
         }
     });
 
-    test('a Custom Mechanic that extends one of an unknown registry is skipped and logged, and the others load', async function () {
+    test('a Custom Mechanic that extends one of an unknown registry loads, inherits nothing and is logged, and the others load', async function () {
         this.timeout(60000);
         const unknown = { ...mechanics('unknownregistry').data[0], extends: 'nosuch:Foo' };
         write('unknownregistry/unknown.json', { version: 2, data: [unknown] });
@@ -275,15 +275,15 @@ suite('Loading the Datasets', () => {
             customDataset('Mechanic', 'File', 'unknownregistry/unknown.json'),
             customDataset('Mechanic', 'File', 'unknownregistry/good.json'),
         ];
-        const errors = sinon.stub(getLogger(), 'error');
+        const warnings = sinon.stub(getLogger(), 'warn');
         await loadDatasetsAndScan(context);
-        assert.strictEqual(getMechanic('unknownregistry'), undefined);
+        assert.deepStrictEqual(getMechanic('unknownregistry')?.getAttributes(), []);
         assert.ok(getMechanic('goodmechanic'), 'goodmechanic did not load');
         assert.ok(getMechanic('message'), 'the built-in Mechanic message is gone');
-        const logged = errors.getCalls().map((call) => String(call.args[1]));
+        const logged = warnings.getCalls().map((call) => String(call.args[0]));
         assert.ok(
-            logged.some((message) => message.includes('unknown.json')),
-            `unknown.json is not in ${logged.join('\n')}`
+            logged.some((message) => message.startsWith('unknownregistry of MythicMobs extends')),
+            `unknownregistry is not in ${logged.join('\n')}`
         );
     });
 

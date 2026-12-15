@@ -318,6 +318,19 @@ suite('Custom datasets in the Dataset shape', () => {
         );
     });
 
+    test('a Mechanic that extends one of an Object type that no Dataset has loads with its own attributes alone, and the log names it', async function () {
+        this.timeout(60000);
+        const orphan = extending('zzzorphan', 'ZzzOrphan', 'zzznosuch:Foo', 'zzzown');
+        const datasets = { objects: { mechanic: { Zzz: [orphan, mechanic('zzzsibling')] } } };
+        await load(entryOf('orphan.json', customDatasetFile(datasets)));
+
+        assert.deepStrictEqual(attributesOf('zzzorphan'), ['zzzown']);
+        assert.deepStrictEqual(attributesOf('zzzsibling'), []);
+        assert.deepStrictEqual(errors, []);
+        assert.strictEqual(warnings.length, 1, warnings.join('\n'));
+        assert.ok(warnings[0].startsWith('ZzzOrphan of Zzz extends zzznosuch:Foo'), warnings[0]);
+    });
+
     test('an Enum value of a built-in Enum is replaced, and the others stay', async function () {
         this.timeout(60000);
         const [identifier, values] = Object.entries(shippedDatasets().enums)
