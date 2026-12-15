@@ -78,13 +78,15 @@ suite('A Custom Object type in the editor', () => {
     test('its sign opens the completions as it is typed', async () => {
         const document = await write('A:\n  Objectives:\n  - kill{mob=B} |\n');
         await vscode.commands.executeCommand('type', { text: '$' });
-        await waitFor(
+        const expected = '  - kill{mob=B} $money{}';
+        const line = await waitFor(
             'the one reward, taken from the completions that `$` opened',
             async () => {
                 await vscode.commands.executeCommand('acceptSelectedSuggestion');
                 return document.lineAt(2).text;
             },
-            (line) => line === '  - kill{mob=B} $money{}'
+            (found) => found === expected
         );
+        assert.strictEqual(line, expected);
     });
 });
