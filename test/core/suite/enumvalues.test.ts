@@ -302,5 +302,18 @@ suite('The values of an Enum', () => {
             assert.ok(!hasAttribute('radius'));
             assert.ok(!hasAttribute('width'));
         });
+
+        test(`in an Enum ${kind}, a value of a Custom part takes the attributes of the value it replaces from a Mechanic`, async () => {
+            const round = { attributes: [{ ...attribute, name: ['radius'] }] };
+            const flat = { attributes: [{ ...attribute, name: ['width'] }] };
+            const builtIn = ofEnum({ ...ofParts, values: { SPHERE: round, SQUARE: flat } });
+            const custom = ofEnum({ parts: [{ source: 'values', values: ['SPHERE'] }] });
+
+            await load(withMechanicOf('zzzenum', builtIn), '3', custom);
+
+            assert.strictEqual(valuesOf('zzzenum').SPHERE, '');
+            assert.ok(!hasAttribute('radius'));
+            assert.ok(hasAttribute('width'));
+        });
     }
 });

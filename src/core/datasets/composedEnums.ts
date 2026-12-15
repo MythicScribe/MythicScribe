@@ -123,14 +123,18 @@ class ComposedScribeEnum extends AbstractScribeEnum {
     }
 
     /**
-     * Those of the values that its Datasets list, the later of two at one name: no other part has
-     * values with Attributes.
+     * Those of its values that its Datasets list, where no later part has replaced them: no other
+     * part has values with Attributes.
      */
     override getAttributes(): Attribute[] {
-        const listed = this.parts.flatMap((part) =>
-            part.source === 'listed' ? [...part.values] : []
+        const listed = new Set(
+            this.parts.flatMap((part) =>
+                part.source === 'listed' ? [...part.values.values()] : []
+            )
         );
-        return attributesOfValues(new Map(listed).values());
+        return attributesOfValues(
+            [...this.getDataset().values()].filter((value) => listed.has(value))
+        );
     }
 }
 
