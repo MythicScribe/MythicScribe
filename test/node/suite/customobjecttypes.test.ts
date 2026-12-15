@@ -45,16 +45,15 @@ suite('A Custom Object type in the editor', () => {
 
     /** Puts the text in the editor of the quest file, with the cursor at its `|`. */
     async function write(textWithCursor: string): Promise<vscode.TextDocument> {
+        const [before, after, ...more] = textWithCursor.split('|');
+        assert.ok(after !== undefined && more.length === 0, 'the text has one `|`, the cursor');
         const document = await vscode.workspace.openTextDocument(file);
         const editor = await vscode.window.showTextDocument(document);
         await waitForMythicScript(document);
         await editor.edit((edit) =>
-            edit.replace(
-                new vscode.Range(0, 0, document.lineCount, 0),
-                textWithCursor.replace('|', '')
-            )
+            edit.replace(new vscode.Range(0, 0, document.lineCount, 0), before + after)
         );
-        const above = textWithCursor.split('|')[0].split('\n');
+        const above = before.split('\n');
         const cursor = new vscode.Position(above.length - 1, above.at(-1)!.length);
         editor.selection = new vscode.Selection(cursor, cursor);
         return document;
