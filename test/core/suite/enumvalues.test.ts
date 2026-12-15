@@ -10,7 +10,7 @@ import {
     type Datasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../../src/core/datasets/publishedDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { getScribeEnumHandler, setColorInserter } from '../../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
@@ -314,6 +314,25 @@ suite('The values of an Enum', () => {
             assert.strictEqual(valuesOf('zzzenum').SPHERE, '');
             assert.ok(!hasAttribute('radius'));
             assert.ok(hasAttribute('width'));
+        });
+
+        test(`in an Enum ${kind}, a Custom part of an Enum that opens the colour picker opens nothing as the Datasets load`, async () => {
+            const round = { attributes: [{ ...attribute, name: ['radius'] }] };
+            const builtIn = ofEnum({ ...ofParts, values: { SPHERE: round } });
+            const custom = ofEnum({ parts: [{ source: 'enum', enum: 'color' }] });
+            const inserted: string[] = [];
+            setColorInserter((color) => {
+                inserted.push(color);
+                return Promise.resolve();
+            });
+            try {
+                await load(withMechanicOf('zzzenum', builtIn), '3', custom);
+
+                assert.ok(hasAttribute('radius'));
+                assert.deepStrictEqual(inserted, []);
+            } finally {
+                setColorInserter(() => Promise.resolve());
+            }
         });
     }
 });

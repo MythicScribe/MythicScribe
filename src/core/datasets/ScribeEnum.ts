@@ -43,7 +43,11 @@ export abstract class AbstractScribeEnum {
     getCommaList(): string {
         return this.commalist;
     }
-    getDataset(): Map<string, EnumDatasetValue> {
+    /**
+     * Its values now. Asking an Enum that opens the colour picker for them opens it, unless
+     * `opensColourPicker` is false: then it gives none.
+     */
+    getDataset(_opensColourPicker = true): Map<string, EnumDatasetValue> {
         return this.dataset;
     }
     /** Whether it holds the value now: an Enum whose values change, such as a Composed one, too. */
@@ -121,7 +125,10 @@ export class FormatEnum extends AbstractScribeEnum {
         super(identifier);
         this.callback = callback;
     }
-    override getDataset(): Map<string, EnumDatasetValue> {
+    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
+        if (!opensColourPicker) {
+            return new Map();
+        }
         const ret = this.callback();
         if (ret) {
             return ret;

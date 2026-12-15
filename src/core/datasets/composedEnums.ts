@@ -102,11 +102,11 @@ class ComposedScribeEnum extends AbstractScribeEnum {
     }
 
     /** Its values now: the Nodes change as the files do. A later part wins over an earlier one. */
-    override getDataset(): Map<string, EnumDatasetValue> {
+    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
         return unlessOnPath(gathering, this, new Map<string, EnumDatasetValue>(), () => {
             const values = new Map<string, EnumDatasetValue>();
             for (const part of this.parts) {
-                for (const [value, about] of valuesOf(part, this.handler)) {
+                for (const [value, about] of valuesOf(part, this.handler, opensColourPicker)) {
                     values.set((part.prefix ?? '') + value, about);
                 }
             }
@@ -124,7 +124,7 @@ class ComposedScribeEnum extends AbstractScribeEnum {
 
     /**
      * Those of its values that its Datasets list, where no later part has replaced them: no other
-     * part has values with Attributes.
+     * part has values with Attributes. A part of a colour Enum opens no colour picker here.
      */
     override getAttributes(): Attribute[] {
         const listed = new Set(
@@ -132,8 +132,11 @@ class ComposedScribeEnum extends AbstractScribeEnum {
                 part.source === 'listed' ? [...part.values.values()] : []
             )
         );
+        if (listed.size === 0) {
+            return [];
+        }
         return attributesOfValues(
-            [...this.getDataset().values()].filter((value) => listed.has(value))
+            [...this.getDataset(false).values()].filter((value) => listed.has(value))
         );
     }
 }
@@ -177,13 +180,17 @@ export function addEnumDataset(
     }
 }
 
-/** The values that a part gives, before its prefix. */
-function valuesOf(part: Part, handler: ScribeEnumHandlerImpl): Map<string, EnumDatasetValue> {
+/** The values that a part gives, before its prefix: see {@link AbstractScribeEnum.getDataset}. */
+function valuesOf(
+    part: Part,
+    handler: ScribeEnumHandlerImpl,
+    opensColourPicker = true
+): Map<string, EnumDatasetValue> {
     switch (part.source) {
         case 'nodes':
             return nodesOf(part.fileType, part.where);
         case 'enum':
-            return handler.getEnum(part.enum)?.getDataset() ?? new Map();
+            return handler.getEnum(part.enum)?.getDataset(opensColourPicker) ?? new Map();
         case 'objects':
             return mechanicNamesOf(part.objectType);
         case 'options':
