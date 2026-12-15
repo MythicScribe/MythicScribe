@@ -1,7 +1,7 @@
 import { getLogger, logRejection } from '../log';
 import { formatEnums } from './enumSources';
 import { Attribute } from './types/Attribute';
-import { EnumDatasetValue, Enum } from './types/Enum';
+import { EnumDatasetValue, EnumValues } from './types/Enum';
 
 /**
  * Writes a colour where the cursor is and opens the colour picker. The core has no editor: the
@@ -16,16 +16,25 @@ export function setColorInserter(inserter: ColorInserter): void {
     insertColor = inserter;
 }
 
+/** The Attributes that these values add to a Mechanic: the last of those with the same names. */
+export function attributesOfValues(values: Iterable<EnumDatasetValue>): Attribute[] {
+    const byNames = new Map<string, Attribute>();
+    for (const { attributes } of values) {
+        for (const attribute of attributes ?? []) {
+            byNames.set(attribute.name.join(','), attribute);
+        }
+    }
+    return [...byNames.values()];
+}
+
 export abstract class AbstractScribeEnum {
     readonly identifier: string;
-    readonly path: string;
     protected dataset: Map<string, EnumDatasetValue> = new Map<string, EnumDatasetValue>();
     protected commalist: string = '';
     protected addedAttributes: Attribute[] = [];
 
-    constructor({ identifier, path }: { identifier: string; path: string }) {
+    constructor(identifier: string) {
         this.identifier = identifier;
-        this.path = path;
     }
 
     updateCommaList(): void {
@@ -34,7 +43,11 @@ export abstract class AbstractScribeEnum {
     getCommaList(): string {
         return this.commalist;
     }
-    getDataset(): Map<string, EnumDatasetValue> {
+    /**
+     * Its values now. Asking an Enum that opens the colour picker for them opens it, unless
+     * `opensColourPicker` is false: then it gives none.
+     */
+    getDataset(_opensColourPicker = true): Map<string, EnumDatasetValue> {
         return this.dataset;
     }
     /** Whether it holds the value now: an Enum whose values change, such as a Composed one, too. */
@@ -49,10 +62,17 @@ export abstract class AbstractScribeEnum {
     getAttributes(): Attribute[] {
         return this.addedAttributes;
     }
-    setDataset(data: Enum | Enum[]): void {
+    setDataset(data: EnumValues): void {
         this.dataset = new Map(Object.entries(data));
+        for (const value of [...this.dataset.values()]) {
+            value.name?.forEach((name) => this.dataset.set(name, value));
+        }
         this.finalizeDataset();
     }
+    /**
+     * Adds the values that another Enum of its name has, under all their names: each replaces the
+     * one that this has at that name, be it the key of a value or another name of one.
+     */
     expandDataset(data: Map<string, EnumDatasetValue>): void {
         getLogger().debug(`Expanding Enum ${this.identifier} with ${data.size} entries`);
         data.forEach((value, key) => {
@@ -60,24 +80,13 @@ export abstract class AbstractScribeEnum {
         });
         this.finalizeDataset();
     }
-    finalizeDataset(): void {
-        const attributeMap = new Map<string, Attribute>();
-        this.dataset.forEach((value) => {
-            if (value.name) {
-                value.name.forEach((name) => {
-                    this.dataset.set(name, value);
-                });
-            }
-            if (value.attributes) {
-                for (const attribute of value.attributes) {
-                    attributeMap.set(attribute.name.join(','), attribute);
-                }
-            }
-        });
+    private finalizeDataset(): void {
         this.updateCommaList();
-        if (attributeMap.size > 0) {
-            this.addedAttributes = Array.from(attributeMap.values());
-            getLogger().debug(`Enum ${this.identifier} added ${attributeMap.size} attributes`);
+        this.addedAttributes = attributesOfValues(this.dataset.values());
+        if (this.addedAttributes.length > 0) {
+            getLogger().debug(
+                `Enum ${this.identifier} added ${this.addedAttributes.length} attributes`
+            );
         }
         getLogger().debug(
             `Mapped Enum ${this.identifier.toLowerCase()}`,
@@ -90,21 +99,21 @@ export abstract class AbstractScribeEnum {
 
 /** An Enum of a Dataset: its values are there when it is made. */
 class DatasetScribeEnum extends AbstractScribeEnum {
-    constructor(identifier: string, path: string, values: Enum) {
-        super({ identifier, path });
+    constructor(identifier: string, values: EnumValues) {
+        super(identifier);
         this.setDataset(values);
     }
 }
 class LambdaScribeEnum extends AbstractScribeEnum {
     constructor(key: string, values: string[]) {
-        super({ identifier: key, path: '' });
+        super(key);
         this.dataset = new Map(values.map((value) => [value, { description: '' }]));
         this.updateCommaList();
     }
 }
 
 /** An Enum that the code builds to a format, such as `color`: asking for its values runs it. */
-class FormatEnum extends AbstractScribeEnum {
+export class FormatEnum extends AbstractScribeEnum {
     private callback: () => Map<string, EnumDatasetValue> | void;
     constructor({
         identifier,
@@ -113,10 +122,13 @@ class FormatEnum extends AbstractScribeEnum {
         identifier: string;
         callback: () => Map<string, EnumDatasetValue> | void;
     }) {
-        super({ identifier, path: '' });
+        super(identifier);
         this.callback = callback;
     }
-    override getDataset(): Map<string, EnumDatasetValue> {
+    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
+        if (!opensColourPicker) {
+            return new Map();
+        }
         const ret = this.callback();
         if (ret) {
             return ret;
@@ -141,8 +153,8 @@ export class ScribeEnumHandlerImpl {
      * it, and a value it has is replaced. It throws, and changes nothing, when the values cannot
      * be read.
      */
-    addEnum(identifier: string, path: string, values: Enum): void {
-        const enumObject = new DatasetScribeEnum(identifier, path, values);
+    addEnum(identifier: string, values: EnumValues): void {
+        const enumObject = new DatasetScribeEnum(identifier, values);
         const existing = this.enums.get(identifier.toLowerCase());
         if (existing) {
             getLogger().debug(`Enum ${identifier} already exists, adding new values to it instead`);

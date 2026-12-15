@@ -4,17 +4,22 @@ import * as vscode from 'vscode';
 
 import { aliasErrors, checkDatasetShape } from '../../../scripts/suite/checkJsons';
 import { getHoverForFileElement } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
-import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
+import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getKeySchema, Schema, SchemaElementTypes } from '../../../src/core/objectInfos';
 import { findOptions } from '../../../src/core/schemas/schemaElement';
+import { useShippedObjectTypes } from '../../core/shippedDatasets';
+import { publishedText } from '../../core/testDatasets';
 
 // An Alias is another name of an option in the same section: the same option, which
 // completion does not offer.
 suite('Aliases of a Schema option', () => {
+    // The lines of its list are of one of them.
+    useShippedObjectTypes();
+
     const data: SchemaDataset = {
         Armor: {
             type: 'section',
@@ -25,7 +30,7 @@ suite('Aliases of a Schema option', () => {
         Skills: {
             type: 'list',
             description: 'Its skills',
-            of: 'mechanic',
+            lines: 'mechanic',
             triggers: ['onDamaged'],
             aliases: ['Skill', 'Health'],
         },
@@ -121,9 +126,9 @@ suite('Aliases of a Schema option', () => {
     test('the Enum of the options of a file type leaves out Aliases', () => {
         const mob = getSchema('mob');
         mob.TestAlias = { ...schema.Armour };
-        addComposedEnums(getScribeEnumHandler(), [
-            { name: 'testmoboptions', recipe: { parts: [{ source: 'options', schema: 'mob' }] } },
-        ]);
+        addEnumDataset(getScribeEnumHandler(), 'testmoboptions', {
+            parts: [{ source: 'options', schema: 'mob' }],
+        });
         try {
             const options = getScribeEnumHandler().getEnum('testmoboptions')!.getDataset();
             assert.ok(!options.has('TestAlias'));
@@ -215,8 +220,8 @@ suite('Aliases of a Schema option', () => {
     });
 
     suite('the check of the Dataset shape', () => {
-        function published(schema: unknown) {
-            return { shape: 3, build: 0, datasets: { 'schemas/mob.json': schema } };
+        function published(mob: SchemaDataset): unknown {
+            return JSON.parse(publishedText({ schemas: { mob } }));
         }
 
         test('passes Published datasets that fit it', () => {
@@ -228,7 +233,7 @@ suite('Aliases of a Schema option', () => {
             assert.throws(
                 () => checkDatasetShape(published({ ...data, Armor: armor })),
                 (error: Error) => {
-                    assert.match(error.message, /\/datasets\/schemas~1mob\.json\/Armor\b.*colour/);
+                    assert.match(error.message, /\/datasets\/schemas\/mob\/Armor\b.*colour/);
                     assert.match(error.message, /MythicChecker changed the Dataset shape/);
                     assert.match(error.message, /`pixi run shape`.*`pnpm run scripts`/s);
                     assert.match(error.message, /older than the shape.*`pnpm run data`/);

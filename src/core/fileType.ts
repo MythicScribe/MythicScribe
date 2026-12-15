@@ -4,8 +4,9 @@
  */
 import { URI } from 'vscode-uri';
 import { getFileSchema, getLineKeys, getTriggerTypes } from '@core/datasets/schemaDatasets';
-import type { LineObjectType } from '@core/datasets/types/Schema';
+import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { type FileType, getFileRegex } from '@core/fileTypes';
+import { getLogger } from '@core/log';
 import type { Schema } from '@core/objectInfos';
 import { getSettings, onSettingsChange } from '@core/settings';
 
@@ -21,7 +22,7 @@ export interface FileTypeInfo {
     /** The kind of its Nodes, if its top-level keys are Nodes. */
     kind?: NodeKind;
     /** The keys of its Schema that hold lines of an Object type, such as `Conditions`. */
-    lineKeys(lines: LineObjectType): string[];
+    lineKeys(lines: ObjectTypeId): string[];
     /** The keys whose lines run on Triggers -> the types of those. */
     triggerTypes: Map<string, string[]>;
 }
@@ -56,7 +57,7 @@ export function setFileTypes(types: Record<string, FileType>): void {
                         key,
                         schema: getFileSchema(key, fileType),
                         kind: fileType.nodes ? key : undefined,
-                        lineKeys: (lines: LineObjectType) => getLineKeys(name, lines),
+                        lineKeys: (lines: ObjectTypeId) => getLineKeys(name, lines),
                         triggerTypes: getTriggerTypes(name),
                     },
                 ];
@@ -94,6 +95,32 @@ export function nodeKinds(): NodeKind[] {
     return Object.keys(fileTypes).filter(isNodeKind);
 }
 
+/** Each pattern of the settings asked about, and whether it is a regex. */
+const isRegex = new Map<string, boolean>();
+
+/**
+ * The pattern that `MythicScribe.fileRegex` has for a name: none when it is no regex, which a
+ * warning says once, so that one mistake there does not stop the lookup of every file.
+ */
+function patternOfSettings(name: string): string | undefined {
+    const pattern = getSettings().fileRegex(name);
+    if (pattern === undefined) {
+        return undefined;
+    }
+    if (!isRegex.has(pattern)) {
+        try {
+            new RegExp(pattern);
+            isRegex.set(pattern, true);
+        } catch (error) {
+            isRegex.set(pattern, false);
+            getLogger().warn(
+                `The pattern of \`${name}\` in MythicScribe.fileRegex is not used: ${String(error)}`
+            );
+        }
+    }
+    return isRegex.get(pattern) ? pattern : undefined;
+}
+
 /** `null` for a MythicMobs file with no file type, `undefined` outside MythicMobs. */
 function lookUp(uri: string): FileTypeInfo | null | undefined {
     if (known.has(uri)) {
@@ -101,13 +128,14 @@ function lookUp(uri: string): FileTypeInfo | null | undefined {
     }
     const settings = getSettings();
     const found = findFileType(URI.parse(uri).fsPath, {
-        mythicMobs: settings.fileRegex('MythicMobs'),
+        mythicMobs: patternOfSettings('MythicMobs'),
         alwaysEnabled: settings.alwaysEnabled(),
-        // A file type that the setting lacks, as it is newer than the extension, has the data's.
+        // A file type that the setting lacks, as it is newer than the extension, has the data's; so
+        // has one whose pattern there is no regex.
         types: Object.fromEntries(
             Object.entries(fileTypes).map(([key, fileType]) => [
                 key,
-                settings.fileRegex(fileType.title) ?? getFileRegex(fileType),
+                patternOfSettings(fileType.title) ?? getFileRegex(fileType),
             ])
         ),
     });

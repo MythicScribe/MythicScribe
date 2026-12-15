@@ -6,11 +6,15 @@ import type { Range } from 'vscode-languageserver-types';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { AbstractScribeEnum } from '../../../src/core/datasets/ScribeEnum';
-import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { lambdaMechanicOf, readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick, blankRows } from '../quick';
-import { shippedDatasets, useShippedComposedEnums, useShippedFileTypes } from '../shippedDatasets';
+import {
+    shippedDatasets,
+    useShippedComposedEnums,
+    useShippedFileTypes,
+    useShippedObjectTypes,
+} from '../shippedDatasets';
 
 const description = '';
 
@@ -30,6 +34,8 @@ function span(range: Range): string {
 suite('Reading Nodes', () => {
     // A name is a kind of Node while the Datasets in use say so.
     suiteSetup(() => useShippedFileTypes());
+    // So is a name an Object type, with a registry for its Mechanics.
+    suiteSetup(() => useShippedObjectTypes());
     // An Enum draws from Nodes while the Datasets in use say so.
     useShippedComposedEnums();
 
@@ -162,8 +168,7 @@ suite('Reading Nodes', () => {
     });
 
     suite('Stats, as the Bundled copy writes their Schema', () => {
-        const stat = () =>
-            nodeFileType('stat', shippedDatasets().object<SchemaDataset>('schemas/stat.json'));
+        const stat = () => nodeFileType('stat', shippedDatasets().schemas.stat);
 
         test('`ParentStats` is no template: a plain Link to each stat', () => {
             const text = 'A:\n  ParentStats:\n  - P\n  - Q\n';

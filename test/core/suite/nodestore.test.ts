@@ -6,7 +6,6 @@ import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
-import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { builtInNamesOf, setFileTypes } from '../../../src/core/fileType';
@@ -21,6 +20,7 @@ import {
     shippedFileTypes,
     useShippedComposedEnums,
     useShippedFileTypes,
+    useShippedObjectTypes,
 } from '../shippedDatasets';
 
 const a = 'untitled:a.yml';
@@ -30,6 +30,8 @@ const b = 'untitled:b.yml';
 suite('The document store', () => {
     // A name is a kind of Node while the Datasets in use say so.
     suiteSetup(() => useShippedFileTypes());
+    // So is a name an Object type, with a registry for its Mechanics.
+    suiteSetup(() => useShippedObjectTypes());
     // An Enum draws from Nodes while the Datasets in use say so.
     useShippedComposedEnums();
 
@@ -458,7 +460,7 @@ suite('The document store', () => {
 
         suite('of `Drops`, as the Bundled copy writes their Schemas', () => {
             const shipped = (kind: 'mob' | 'item') =>
-                nodeFileType(kind, shippedDatasets().object<SchemaDataset>(`schemas/${kind}.json`));
+                nodeFileType(kind, shippedDatasets().schemas[kind]);
             const drops = 'Dropper:\n  Drops:\n  - DIAMOND 1\n';
 
             suiteSetup(() => {

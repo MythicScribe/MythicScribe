@@ -1,20 +1,22 @@
-import {
-    type BuiltInDatasets,
-    VERSIONLESS_ENUMS_FOLDER,
-    versionEnumsFolder,
-} from './publishedDatasets';
+import type { Enum, EnumDatasetValue, EnumValues } from './types/Enum';
 
-/** The paths of the Enums that are the same in every Minecraft version. */
-export function versionlessEnumPaths(datasets: BuiltInDatasets): string[] {
-    return datasets.pathsIn(VERSIONLESS_ENUMS_FOLDER);
-}
-
-/** The paths of the Enums of this Minecraft version alone: none without a version. */
-export function versionEnumPaths(
-    datasets: BuiltInDatasets,
+/**
+ * The values that an Enum lists for a Minecraft version, by their keys: a value with no `versions`
+ * is in every one, and one with several variants is the variant of the version. Without a version,
+ * only those that every one has.
+ */
+export function valuesInVersion(
+    values: Enum['values'],
     minecraftVersion: string | undefined
-): string[] {
-    return minecraftVersion ? datasets.pathsIn(versionEnumsFolder(minecraftVersion)) : [];
+): EnumValues {
+    const isIn = ({ versions }: EnumDatasetValue) =>
+        !versions || (minecraftVersion !== undefined && versions.includes(minecraftVersion));
+    return Object.fromEntries(
+        Object.entries(values ?? {}).flatMap(([key, value]) => {
+            const about = Array.isArray(value) ? value.find(isIn) : value;
+            return about && isIn(about) ? [[key, about]] : [];
+        })
+    );
 }
 
 /**
@@ -25,9 +27,4 @@ export enum formatEnums {
     Color = 'color',
     RGBColor = 'rgbcolor',
     Boolean = 'boolean',
-}
-
-export enum attributeSpecialValues {
-    conditions = 'conditions',
-    auracomponents = 'auracomponents',
 }

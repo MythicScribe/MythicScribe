@@ -37,11 +37,11 @@ Something that MythicScribe shows at a row of a config file that is not in its t
 _Avoid_: decoration, annotation, lens
 
 **Mechanic line**:
-One entry of a list such as `Skills` or `Conditions`, like `- damage{amount=1} @Self ~onTimer ?incombat`. It may span several rows. The key above it decides the **Object type** of its first word. Only the Schema of a **File type** says which keys hold Mechanic lines: a file with no File type has none.
+One entry of a list such as `Skills` or `Conditions`, like `- damage{amount=1} @Self ~onTimer ?incombat`. It may span several rows. The key above it decides the **Object type** of its first word, and a sign, such as `@`, that of each word after it. Only the Schema of a **File type** says which keys hold Mechanic lines: a file with no File type has none.
 _Avoid_: skill line
 
 **Object type**:
-What a name on a **Mechanic line** is: a mechanic, targeter (`@`), trigger (`~`), condition, inline condition (`?`), AI goal, AI target, consume effect or aura component.
+What a name on a **Mechanic line** is, such as a mechanic, a targeter (`@`), a trigger (`~`) or a condition (`?` after a mechanic). The **Datasets** say which there are, which signs start one and which can follow which; a **Custom dataset** can add one.
 _Avoid_: registry, mechanic type
 
 **Lambda Mechanic**:
@@ -57,7 +57,7 @@ An enum whose values the extension gathers from the user's files and the other *
 _Avoid_: scripted enum, special enum
 
 **Custom dataset**:
-A file or URL that the user adds, which holds one or more **Datasets** in the **Dataset shape**. Where it and a built-in **Dataset** at the same place both define a name or value, its own is used.
+A file or URL that the user adds, which holds one or more **Datasets** in the **Dataset shape**. Where it and a built-in **Dataset** of the same kind and name both define something, such as a value of an enum or a mechanic, its own is used.
 _Avoid_: user dataset, link (a **Link** is a place in a config file)
 
 **Bundle**:

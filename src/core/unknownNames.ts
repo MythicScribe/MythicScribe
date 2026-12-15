@@ -1,23 +1,10 @@
 /**
- * What the Findings of a name on a Mechanic line that no Dataset knows say: the words of each
+ * What the Findings of a name on a Mechanic line that no Dataset knows say: the title of its
  * Object type, and the known name that `unknown-name` suggests. `mythicnodes/readNodes.ts` finds
  * the names.
  */
-import type { LineObjectKind } from '@core/mechanicLine';
+import { type ObjectTypeId, oneOf, titleOf } from '@core/datasets/objectTypes';
 import { lineCommentFor } from '@core/textPlaces';
-
-/** Each Object type of a Mechanic line, in the words of the glossary. */
-const objectTypeWords: Record<LineObjectKind, string> = {
-    mechanic: 'mechanic',
-    targeter: 'targeter',
-    trigger: 'trigger',
-    condition: 'condition',
-    inlinecondition: 'inline condition',
-    aigoal: 'AI goal',
-    aitarget: 'AI target',
-    consumeeffect: 'consume effect',
-    auracomponent: 'aura component',
-};
 
 /** The words, as `A`, `A and B` or `A, B and C`. */
 function listOf(words: string[]): string {
@@ -27,22 +14,18 @@ function listOf(words: string[]): string {
 }
 
 /** The message of `disabled-plugin-name`: the name, and the disabled plugins that know it. */
-export function disabledPluginMessage(
-    type: LineObjectKind,
-    name: string,
-    plugins: string[]
-): string {
+export function disabledPluginMessage(type: ObjectTypeId, name: string, plugins: string[]): string {
     return (
-        `\`${name}\` is a ${objectTypeWords[type]} of ${listOf(plugins)}, which ` +
+        `\`${name}\` is ${oneOf(type)} of ${listOf(plugins)}, which ` +
         `${plugins.length === 1 ? 'is' : 'are'} disabled in \`MythicScribe.enabledPlugins\`.`
     );
 }
 
 /** The message of `unknown-name`: the name, and the one known name near it, if one is. */
-export function unknownNameMessage(type: LineObjectKind, name: string, known: string[]): string {
+export function unknownNameMessage(type: ObjectTypeId, name: string, known: string[]): string {
     const near = nearName(name, known);
     return [
-        `Unknown ${objectTypeWords[type]} \`${name}\`.`,
+        `Unknown ${titleOf(type)} \`${name}\`.`,
         ...(near ? [`Did you mean \`${near}\`?`] : []),
         'If the name is right, add a Custom dataset that has it, set the Check to "off",',
         `or write \`${lineCommentFor('unknown-name')}\` above the line.`,

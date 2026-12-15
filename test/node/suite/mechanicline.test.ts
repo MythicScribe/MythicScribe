@@ -3,10 +3,15 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 
 import { splitCursor } from '../../core/cursorMarker';
-import { shippedDatasets, useShippedFileTypes } from '../../core/shippedDatasets';
-import { addComposedEnums, readComposedEnums } from '../../../src/core/datasets/composedEnums';
+import {
+    addShippedComposedEnums,
+    useShippedFileTypes,
+    useShippedObjectTypes,
+} from '../../core/shippedDatasets';
+import { objectTypeIds, type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { CursorLocationAction } from '../../../src/common/cursorLocationActions/cursorLocationAction';
 import {
@@ -15,11 +20,8 @@ import {
     MechanicLineHere,
     readMechanicLine,
 } from '../../../src/core/mechanicLine';
-import { lineObjectTypes, type LineObjectType } from '../../../src/core/datasets/types/Schema';
 
-type Registry = keyof typeof ScribeMechanicHandler.registry;
-
-const linesOfKey: Record<string, LineObjectType> = {
+const linesOfKey: Record<string, ObjectTypeId> = {
     Skills: 'mechanic',
     Conditions: 'condition',
     AIGoalSelectors: 'aigoal',
@@ -54,8 +56,11 @@ function read(textWithCursor: string): string {
     }
 }
 
-/** An object of the registry, with attributes by their names. An attribute `x:enum` has that Enum. */
-function addObject(registry: Registry, names: string[], attributes: string[] = []) {
+/**
+ * An object of the registry, with attributes by their names. An attribute `x:enum` has that Enum,
+ * and one `x=condition` a list of lines of that Object type.
+ */
+function addObject(registry: ObjectTypeId, names: string[], attributes: string[] = []) {
     const object: Mechanic = {
         plugin: 'MythicMobs',
         class: `${registry}-${names[0]}`,
@@ -63,12 +68,13 @@ function addObject(registry: Registry, names: string[], attributes: string[] = [
         description: '',
         link: '',
         attributes: attributes.map((attribute) => {
-            const [name, enumName] = attribute.split(':');
+            const [, name, enumName, lines] = /^([^:=]+)(?::(.+)|=(.+))?$/.exec(attribute)!;
             return {
                 name: name.split('|'),
                 description: '',
                 default_value: '',
                 ...(enumName ? { type: 'enum' as const, enum: enumName } : {}),
+                ...(lines ? { type: 'list' as const, lines: lines as Attribute['lines'] } : {}),
             };
         }),
     };
@@ -76,11 +82,11 @@ function addObject(registry: Registry, names: string[], attributes: string[] = [
 }
 
 async function addObjects() {
-    ScribeMechanicHandler.emptyDatasets();
+    useShippedObjectTypes();
     await addObject('mechanic', ['damage'], ['amount|a']);
-    await addObject('mechanic', ['skill'], ['skill|s', 'conditions:conditions']);
-    await addObject('mechanic', ['aura'], ['components:auracomponents', 'ontick:metaskill']);
-    await addObject('targeter', ['PlayersInRadius', 'PIR'], ['radius|r', 'conditions:conditions']);
+    await addObject('mechanic', ['skill'], ['skill|s', 'conditions=condition']);
+    await addObject('mechanic', ['aura'], ['components=auracomponent', 'ontick:metaskill']);
+    await addObject('targeter', ['PlayersInRadius', 'PIR'], ['radius|r', 'conditions=condition']);
     await addObject('targeter', ['Self']);
     await addObject('trigger', ['onTimer']);
     await addObject('condition', ['incombat']);
@@ -184,9 +190,9 @@ suite('Reading a mechanic line', () => {
                 };
                 assert.strictEqual(at('@PIR', 2), 'object targeter:PIR', key);
                 assert.strictEqual(at('~onTimer', 3), 'object trigger:onTimer', key);
-                assert.strictEqual(at('?incombat', 3), 'object inlinecondition:incombat', key);
-                assert.strictEqual(at('?!incombat', 3), 'object inlinecondition:incombat', key);
-                assert.strictEqual(at('?~!incombat', 5), 'object inlinecondition:incombat', key);
+                assert.strictEqual(at('?incombat', 3), 'object condition:incombat', key);
+                assert.strictEqual(at('?!incombat', 3), 'object condition:incombat', key);
+                assert.strictEqual(at('?~!incombat', 5), 'object condition:incombat', key);
             }
         });
 
@@ -229,7 +235,7 @@ suite('Reading a mechanic line', () => {
             ]);
             assert.deepStrictEqual(objects('Skills:\n- damage{a=1} ?incombat |'), [
                 'mechanic:damage',
-                'inlinecondition:incombat',
+                'condition:incombat',
             ]);
             // Only the entry the cursor is in, over several rows.
             assert.deepStrictEqual(objects('Skills:\n- damage @Self\n- skill{s=x}\n  @PIR |'), [
@@ -328,12 +334,7 @@ suite('Reading a mechanic line', () => {
 
     suite('Lists in a value', () => {
         // `ontick` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
-        suiteSetup(() =>
-            addComposedEnums(
-                getScribeEnumHandler(),
-                readComposedEnums(shippedDatasets()).filter(({ name }) => name === 'metaskill')
-            )
-        );
+        suiteSetup(() => addShippedComposedEnums((name) => name === 'metaskill'));
         suiteTeardown(() => getScribeEnumHandler().enums.delete('metaskill'));
 
         test('a list of conditions holds conditions', () => {
@@ -446,9 +447,11 @@ suite('Reading a mechanic line', () => {
 
 // Only the Schema of a file type says which keys hold lines; the extension runs on its data here.
 suite('The keys that hold lines', () => {
+    suiteSetup(() => useShippedObjectTypes());
+
     /** A file type whose Schema has one key of mechanic lines. */
     const typed = {
-        lineKeys: (lines: LineObjectType) => (lines === 'mechanic' ? ['OnlySchema'] : []),
+        lineKeys: (lines: ObjectTypeId) => (lines === 'mechanic' ? ['OnlySchema'] : []),
     };
 
     test('in a file with a type, only its Schema counts', () => {
@@ -458,7 +461,7 @@ suite('The keys that hold lines', () => {
     });
 
     test('in a file with no type, no key holds lines', () => {
-        for (const lines of lineObjectTypes) {
+        for (const lines of objectTypeIds()) {
             assert.deepStrictEqual(keysOfLines(undefined, lines), [], lines);
         }
         for (const key of ['Skills', 'Conditions', 'AIGoalSelectors', 'OnlySchema']) {

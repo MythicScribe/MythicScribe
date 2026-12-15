@@ -1,6 +1,0 @@
-{
-    "shape": 3,
-    "datasets": {
-        "meta/keyaliases.json": { "Skills": ["Skill"] }
-    }
-}

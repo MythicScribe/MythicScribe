@@ -16,7 +16,7 @@ Names, comments and test names use the words of [GLOSSARY.md](GLOSSARY.md) and n
 
 ## What users notice goes in the changelog
 
-A change to what a user sees (a suggestion, a hover, a warning, a Link, a setting) has a line in `CHANGELOG.md`. Flag a line that claims a change no user reaches with the bundled data: for a fix in a dataset's code, check in `datasets-v3.json` that some entry takes that path.
+A change to what a user sees (a suggestion, a hover, a warning, a Link, a setting) has a line in `CHANGELOG.md`. Flag a line that claims a change no user reaches with the bundled data: for a fix in a dataset's code, check in `datasets-v4.json` that some entry takes that path.
 
 ## A fixed bug has a test that failed before
 
@@ -24,7 +24,7 @@ A bug fix comes with a test that fails without the fix, committed before or with
 
 ## Tests ask the shipped data for its names
 
-A test that runs on the shipped Datasets (`useShippedFileTypes`, `useShippedComposedEnums`, `shippedDatasets()`, in `test/core/shippedDatasets.ts`) gets each name the data could rename from the data, as the code does: a File type's `builtInNames` through `shippedBuiltInNames(kind)`, which asks `builtInNamesOf`, an Option's `of` from its Schema, a Composed Enum's parts. Flag a test that writes such a name by hand. A test Dataset written inside the test may name anything.
+A test that runs on the shipped Datasets (`useShippedFileTypes`, `useShippedObjectTypes`, `useShippedComposedEnums`, `shippedDatasets()`, in `test/core/shippedDatasets.ts`) gets each name the data could rename from the data, as the code does: a File type's `builtInNames` through `shippedBuiltInNames(kind)`, which asks `builtInNamesOf`, the signs of an Object type through `shippedSigns(type)`, an Option's `of` from its Schema, a Composed Enum's parts. Flag a test that writes such a name by hand. A test Dataset written inside the test may name anything.
 
 ## A node test waits for what it checks
 

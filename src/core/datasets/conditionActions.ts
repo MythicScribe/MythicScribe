@@ -1,21 +1,18 @@
-import { type BuiltInDatasets, CONDITION_ACTIONS_DATASET } from './publishedDatasets';
-import { Enum, EnumDatasetValue } from './types/Enum';
+import { EnumDatasetValue, EnumValues } from './types/Enum';
+
+/** The Enum whose values are the condition actions. */
+export const CONDITION_ACTIONS_ENUM = 'conditionaction';
 
 /** The condition actions by their names, in lower case, the short ones included. */
 const actions = new Map<string, EnumDatasetValue>();
 
-export function setConditionActions(data: Enum): void {
+export function setConditionActions(data: EnumValues): void {
     actions.clear();
     for (const [name, action] of Object.entries(data)) {
         for (const alias of [name, ...(action.name ?? [])]) {
             actions.set(alias.toLowerCase(), action);
         }
     }
-}
-
-/** Read with the Datasets, as the scan of the user's files needs them. */
-export function readConditionActions(datasets: BuiltInDatasets): Enum {
-    return datasets.object(CONDITION_ACTIONS_DATASET);
 }
 
 export function getConditionActions(): string[] {

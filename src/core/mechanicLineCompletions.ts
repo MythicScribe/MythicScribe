@@ -1,8 +1,8 @@
 /**
  * What can be written at a place of a Mechanic line: the objects of a line after its dash, the
- * conditions and their grammar, `?`, `@` and `~` after an object, the targeters, triggers and
- * inline conditions after their prefix, metaskills, and the attributes of an object and their
- * values. It reads the place with `mechanicLine.ts` and `textPlaces.ts`, from plain text.
+ * conditions and their grammar, the signs that can follow an object, such as `?`, `@` and `~`, the
+ * objects of a sign after it, metaskills, and the attributes of an object and their values. It
+ * reads the place with `mechanicLine.ts` and `textPlaces.ts`, from plain text.
  */
 import {
     type CompletionItem,
@@ -17,15 +17,20 @@ import {
     isConditionAction,
 } from '@core/datasets/conditionActions';
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import { ScribeMechanicHandler } from '@core/datasets/ScribeMechanic';
-import type { LineObjectType } from '@core/datasets/types/Schema';
-import type { FileTypeInfo } from '@core/fileType';
 import {
-    type LineObjectKind,
-    linesOfKeys,
-    readMechanicLine,
-    type MechanicLineHere,
-} from '@core/mechanicLine';
+    headingOf,
+    isOnce,
+    type ObjectTypeId,
+    oneOf,
+    type Sign,
+    SIGN_CHARACTERS,
+    signsInValues,
+    signsThatFollow,
+    titleOf,
+} from '@core/datasets/objectTypes';
+import { registryOf } from '@core/datasets/ScribeMechanic';
+import type { FileTypeInfo } from '@core/fileType';
+import { linesOfKeys, readMechanicLine, type MechanicLineHere } from '@core/mechanicLine';
 import type { NodeStore } from '@core/mythicnodes/nodeStore';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
@@ -87,8 +92,18 @@ interface Part {
     offer(request: Request): CompletionItem[] | undefined;
 }
 
-/** The lines whose entries start with an object of their type, after the dash. */
-const objectLines: LineObjectType[] = ['mechanic', 'aigoal', 'aitarget', 'consumeeffect'];
+/** The completions of the objects of a type. */
+function objectsOf(type: ObjectTypeId): CompletionItem[] {
+    return registryOf(type)?.mechanicCompletions ?? [];
+}
+
+/**
+ * The Object type of the lines that the cursor is on, if an entry of theirs is an object after the
+ * dash, and not a whole sentence of them, as one of conditions is.
+ */
+function objectLines(here: MechanicLineHere | undefined): ObjectTypeId | undefined {
+    return here?.lines === 'condition' ? undefined : here?.lines;
+}
 
 /**
  * After the dash of an entry, the objects of the list's type, or those that a list in a value
@@ -98,7 +113,8 @@ const objectsOfLine: Part = {
     triggers: ['-', ' '],
     offer(request) {
         const here = request.here;
-        if (!here?.lines || !objectLines.includes(here.lines)) {
+        const lines = objectLines(here);
+        if (!here || !lines) {
             return undefined;
         }
         const space = spaceAfterDash(request.row, request.before);
@@ -108,8 +124,7 @@ const objectsOfLine: Part = {
         ) {
             return undefined;
         }
-        const type = (here.on === 'object' && here.object?.type) || here.lines;
-        const items = ScribeMechanicHandler.registry[type].mechanicCompletions;
+        const items = objectsOf((here.on === 'object' && here.object?.type) || lines);
         if (space === '') {
             return items;
         }
@@ -121,44 +136,70 @@ const objectsOfLine: Part = {
     },
 };
 
-/** An item that asks for completions again once inserted. */
-function prefix(label: string, detail?: string): CompletionItem {
+/** An item that writes a sign, or the rest of one, and asks for completions again. */
+function signItem(label: string, { meaning }: Sign, detail?: string): CompletionItem {
     return {
         label,
         kind: CompletionItemKind.Function,
         detail,
+        ...(meaning && { documentation: meaning }),
         command: retriggerCompletionsCommand,
     };
 }
 
+/** The signs that can start an object after the first of the entry that the cursor is in. */
+function signsHere({ lines, list }: MechanicLineHere): Sign[] {
+    const type = list?.type ?? lines;
+    return type === undefined ? [] : signsThatFollow(type);
+}
+
 /**
- * After an object of a mechanic line and a space, what can start the next one: a condition, a
- * targeter if the line has none, and a trigger if it has none and the file is no metaskill file.
- * After an inline condition, only another.
+ * The types of the Triggers that the key above the line runs on, by the `triggers` of its Option in
+ * the Schema of the file: none when it runs on no Trigger.
+ */
+function triggerTypesHere({ here, fileType }: Request): string[] | undefined {
+    return here?.key === undefined ? undefined : fileType?.triggerTypes.get(here.key);
+}
+
+/**
+ * After an object of a mechanic line and a space, the signs that can start the next one: each that
+ * no shorter one of its type starts. A type that an entry has at most one of, as a targeter, is
+ * offered until the entry has one, and only before an object of a type that it can have more of, as
+ * a condition. A trigger is offered where the key above runs on Triggers.
  */
 const nextOfLine: Part = {
     triggers: [' '],
     offer(request) {
         const here = request.here;
-        if (here?.lines !== 'mechanic' || request.charsBefore(1) !== ' ') {
+        if (!here?.lines || request.charsBefore(1) !== ' ') {
             return undefined;
         }
         const objects = here.on === 'line' ? (here.objects ?? []) : [];
         if (objects.length === 0) {
             return undefined;
         }
-        const has = (type: LineObjectKind) => objects.some((object) => object.type === type);
-        const items = [prefix('?', 'Add a condition to the mechanic line')];
-        if (has('inlinecondition')) {
-            return items;
-        }
-        if (!has('targeter')) {
-            items.push(prefix('@', 'Add a targeter to the mechanic line'));
-        }
-        if (!has('trigger') && request.fileType?.key !== 'metaskill') {
-            items.push(prefix('~', 'Add a trigger to the mechanic line'));
-        }
-        return items;
+        const following = objects.flatMap(({ sign }) => sign?.type ?? []);
+        const isOffered = (type: ObjectTypeId) =>
+            (!isOnce(type) || following.every((other) => isOnce(other) && other !== type)) &&
+            (type !== 'trigger' || triggerTypesHere(request) !== undefined);
+        const signs = signsHere(here).filter(({ type }) => isOffered(type));
+        return signs
+            .filter(
+                ({ sign, type }) =>
+                    !signs.some(
+                        (other) =>
+                            other.type === type &&
+                            other.sign !== sign &&
+                            sign.startsWith(other.sign)
+                    )
+            )
+            .map((sign) =>
+                signItem(
+                    sign.sign,
+                    sign,
+                    `Add ${oneOf(sign.type)} to the ${titleOf(here.list?.type ?? here.lines!)} line`
+                )
+            );
     },
 };
 
@@ -200,10 +241,7 @@ const conditionsOfLine: Part = {
             return castsMetaskill ? metaskills(' $0') : operators();
         }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
-            return [
-                ...brackets(request.row),
-                ...ScribeMechanicHandler.registry.condition.mechanicCompletions,
-            ];
+            return [...brackets(request.row), ...objectsOf('condition')];
         }
         if ([') ', '} '].includes(charsBefore) || endsWithCondition(request.before)) {
             return [
@@ -251,76 +289,66 @@ function isAfter(request: Request, symbols: string[], depth = 0): boolean {
     return symbols.includes(symbolBefore(request.text, request.offset, request.trigger, depth));
 }
 
-/** After `@` on a mechanic line, the targeters. */
-const targeters: Part = {
-    triggers: ['@'],
-    offer(request) {
-        if (request.here?.lines !== 'mechanic' || !isAfter(request, ['@'])) {
-            return undefined;
-        }
-        return ScribeMechanicHandler.registry.targeter.mechanicCompletions;
-    },
-};
-
-/** After `~`, the Triggers of the types that the key above runs on, by the Schema of the file. */
-const triggers: Part = {
-    triggers: ['~'],
-    offer(request) {
-        const key = request.here?.key;
-        const types = key === undefined ? undefined : request.fileType?.triggerTypes.get(key);
-        if (!request.fileType?.schema || !types || !isAfter(request, ['~'])) {
-            return undefined;
-        }
-        return ScribeMechanicHandler.registry.trigger
-            .getMechanics()
+/** The Triggers of the types that the key above runs on. */
+function triggersHere(request: Request): CompletionItem[] | undefined {
+    const types = triggerTypesHere(request);
+    return (
+        types &&
+        registryOf('trigger')
+            ?.getMechanics()
             .filter((trigger) => trigger.implements?.some((type) => types.includes(type)))
             .flatMap((trigger) =>
                 trigger.name.map((name) => ({
                     ...snippet(name, `${name} $0`),
                     detail: `${trigger.description}`,
                 }))
-            );
-    },
-};
-
-/** What can follow the `?` of an inline condition before its name. */
-const conditionPrefixes: Record<string, { after: string[]; next: string[] }> = {
-    '?': { after: [' ?'], next: ['~', '~!', '!'] },
-    '~': { after: [' ?~'], next: ['!'] },
-    '!': { after: [' ?!', '?~!'], next: [] },
-};
-
-/** After the `?`, `?!`, `?~` or `?~!` of an inline condition, the conditions, and what can follow. */
-const inlineConditions: Part = {
-    triggers: ['?', '!', '~'],
-    offer(request) {
-        if (request.here?.lines !== 'mechanic' || !isAfter(request, ['?', '!', '~'])) {
-            return undefined;
-        }
-        const items: CompletionItem[] = [];
-        const prefixes = conditionPrefixes[request.charsBefore(1)];
-        if (prefixes) {
-            const written = request.charsBefore(prefixes.after[0].length);
-            if (!prefixes.after.includes(written)) {
-                return undefined;
-            }
-            items.push(...prefixes.next.map((next) => ({ ...prefix(next), sortText: '0' })));
-        }
-        return [...items, ...ScribeMechanicHandler.registry.condition.mechanicCompletions];
-    },
-};
+            )
+    );
+}
 
 /**
- * The item of a list in a value, by what its entries are. "Inline conditions" would be wrong: those
- * are the conditions after a `?`.
+ * After a sign, such as `@`, the objects of its type, and the rest of each longer sign that starts
+ * with it, as `~` after `?`: where the type can follow the first object of the entry, or where its
+ * sign counts in a value.
  */
-const listItems: Partial<Record<LineObjectKind, { label: string; detail: string }>> = {
-    condition: { label: 'Conditions', detail: 'Generate the syntax for a list of conditions' },
-    auracomponent: {
-        label: 'Aura Components',
-        detail: 'Generate the syntax for a list of aura components',
+const objectsOfSign: Part = {
+    triggers: [...SIGN_CHARACTERS],
+    offer(request) {
+        const { here, offset } = request;
+        const object = here?.on === 'object' ? here.object : undefined;
+        if (!here?.lines || !object?.sign || offset < object.start) {
+            return undefined;
+        }
+        const { sign, type } = object.sign;
+        // `objects` is of an entry: a value has none.
+        const signs = here.objects ? signsHere(here) : signsInValues();
+        if (!signs.some((other) => other.sign === sign)) {
+            return undefined;
+        }
+        const longer = signs
+            .filter(
+                (other) =>
+                    offset === object.start && other.sign !== sign && other.sign.startsWith(sign)
+            )
+            .map((other) => ({
+                ...signItem(other.sign.substring(sign.length), other),
+                sortText: '0',
+            }));
+        const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type);
+        return objects && [...longer, ...objects];
     },
 };
+
+/** The item of a list in a value, by the Object type of its entries: `AI Goals` for an `AI goal`. */
+function listItem(type: ObjectTypeId | undefined): { label: string; detail: string } {
+    if (type === undefined || type === 'mechanic') {
+        return INLINE_METASKILL;
+    }
+    return {
+        label: `${headingOf(type)}s`,
+        detail: `Generate the syntax for a list of ${titleOf(type)}s`,
+    };
+}
 const INLINE_METASKILL = {
     label: 'Inline Metaskill',
     detail: 'Generate the syntax for an inline metaskill',
@@ -348,15 +376,14 @@ const inlineList: Part = {
     offer(request) {
         const here = request.here;
         if (
-            !here?.lines ||
-            !objectLines.includes(here.lines) ||
+            !here ||
+            !objectLines(here) ||
             request.charsBefore(2) !== '=[' ||
             !canHoldObjects(here)
         ) {
             return undefined;
         }
-        const type = here.list?.type;
-        const { label, detail } = (type && listItems[type]) ?? INLINE_METASKILL;
+        const { label, detail } = listItem(here.list?.type);
         const indentation = ' '.repeat(request.indent);
         return [{ ...snippet(label, `\n${indentation}- $0\n${indentation}`), detail }];
     },
@@ -489,9 +516,7 @@ const parts: Part[] = [
     objectsOfLine,
     conditionsOfLine,
     nextOfLine,
-    targeters,
-    triggers,
-    inlineConditions,
+    objectsOfSign,
     inlineList,
     metaskillsOfSkill,
     attributes,

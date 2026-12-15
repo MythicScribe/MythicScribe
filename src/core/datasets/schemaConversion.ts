@@ -11,7 +11,8 @@ import { getLogger } from '../log';
 import { getListedValues } from './attributeValues';
 import type { EnumDatasetValue } from './types/Enum';
 import { TypeWord } from './types/Attribute';
-import { LineObjectType, lineObjectTypes, SchemaDataset, SchemaOption } from './types/Schema';
+import { objectTypeOfLines } from './objectTypes';
+import { SchemaDataset, SchemaOption } from './types/Schema';
 
 /** What a Schema needs that its file does not have. */
 export interface SchemaSources {
@@ -125,12 +126,12 @@ function typeOf(schema: string, option: SchemaOption, sources: SchemaSources): o
         case 'list':
             return {
                 type: SchemaElementTypes.LIST,
-                ...elementsOf(option),
+                ...elementsOf(schema, option),
                 ...(option.keys ? { keys: keysOf(schema, option, sources) } : {}),
                 ...partsOf(schema, option, sources),
             };
         case 'csv':
-            return { type: SchemaElementTypes.CSV, ...elementsOf(option) };
+            return { type: SchemaElementTypes.CSV, ...elementsOf(schema, option) };
         case 'tuple':
             return option.parts
                 ? { type: SchemaElementTypes.ENTRY_LIST, ...partsOf(schema, option, sources) }
@@ -141,12 +142,13 @@ function typeOf(schema: string, option: SchemaOption, sources: SchemaSources): o
 }
 
 /** What each element of a list is. */
-function elementsOf({ of }: SchemaOption) {
+function elementsOf(schema: string, { of, lines }: SchemaOption) {
+    if (lines !== undefined) {
+        const objectType = objectTypeOfLines(lines, `A list of the Schema ${schema}`);
+        return objectType ? { lines: objectType } : {};
+    }
     if (!of) {
         return {};
-    }
-    if ((lineObjectTypes as readonly string[]).includes(of)) {
-        return { lines: of as LineObjectType };
     }
     if (of === 'boolean') {
         return { values: ['true', 'false'] };

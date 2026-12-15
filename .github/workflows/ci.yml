@@ -62,7 +62,7 @@ jobs:
       - name: Check for unused code
         run: pnpm run unused
 
-      # The checkout has no datasets-v3.json: this step gets the newest one, which the tests then
+      # The checkout has no datasets-v4.json: this step gets the newest one, which the tests then
       # run on. How a checkout gets it, and what to do when this fails: CONTRIBUTING.md.
       - name: Check the generated files are up to date
         run: |

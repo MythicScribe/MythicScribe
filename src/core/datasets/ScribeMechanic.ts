@@ -6,14 +6,13 @@ import {
 import { getScribeEnumHandler, AbstractScribeEnum } from '@core/datasets/ScribeEnum';
 
 import { getListedValues, getListedValuesKey, isBoolean } from './attributeValues';
-import { attributeSpecialValues, formatEnums } from './enumSources';
+import { formatEnums } from './enumSources';
 import { getLogger } from '../log';
 import { getSettings } from '../settings';
 import { Mechanic } from './types/Mechanic';
 import { Attribute } from './types/Attribute';
 import type { EnumDatasetValue } from './types/Enum';
-import { ObjectType } from './types/ObjectType';
-import { MECHANIC_FOLDERS } from './publishedDatasets';
+import { type ObjectTypeId, objectTypeIds, objectTypeOfLines } from './objectTypes';
 import { retriggerCompletionsCommand } from '../completionCommands';
 
 class MechanicContainer {
@@ -70,12 +69,13 @@ function getNamesOf(mechanic: Mechanic): Map<string, EnumDatasetValue> {
     );
 }
 
-export abstract class AbstractScribeMechanicRegistry {
-    readonly type: ObjectType = ObjectType.MECHANIC;
-    /** The folder of the Datasets of the registry, if it has its own. */
-    readonly folder: string | undefined = undefined;
+/** The Object type that the Lambda Mechanics are of. */
+const LAMBDA_OBJECT_TYPE = 'mechanic';
+
+/** The Mechanics of one Object type, by their names and their classes. */
+export class ScribeMechanicRegistry {
     /** Whether the metaskills' Lambda Mechanics are of the registry. */
-    protected readonly pullsLambdaMechanics: boolean = false;
+    private readonly pullsLambdaMechanics: boolean;
 
     private mechanics: MechanicContainer = new MechanicContainer();
     /** The Mechanics of Custom datasets: a name of theirs is shared with none. */
@@ -94,6 +94,10 @@ export abstract class AbstractScribeMechanicRegistry {
      * `disabled-plugin-name` alone, and give no completion, hover or attribute.
      */
     private disabled: Mechanic[] = [];
+
+    constructor(readonly objectType: ObjectTypeId) {
+        this.pullsLambdaMechanics = objectType === LAMBDA_OBJECT_TYPE;
+    }
 
     get mechanicCompletions() {
         this.mechanics.completions ??= [...this.mechanics.offered.values()].map(
@@ -121,10 +125,20 @@ export abstract class AbstractScribeMechanicRegistry {
 
     /**
      * Adds the Mechanics of a Custom dataset, as {@link addMechanic} does, but a name that they
-     * take is theirs alone, even a Shared name.
+     * take is theirs alone, even a Shared name. One that extends a Mechanic of an Object type that
+     * no Dataset has, as `nosuch:Foo`, extends nothing, and the log names it: which Object types
+     * there are depends on the other Custom datasets, so its Dataset is still one to use.
      */
     addCustomMechanic(...mechanic: Mechanic[]): void {
-        this.add(mechanic, true);
+        for (const { class: name, plugin, extends: parent } of mechanic) {
+            if (parent && !extendsKnownRegistry(parent)) {
+                getLogger().warn(
+                    `${name} of ${plugin} extends ${parent}, but no Object type is called ${registryNameOf(parent)}: it inherits no attributes`,
+                    { silent: true }
+                );
+            }
+        }
+        this.add(mechanic.map(withKnownParent), true);
     }
 
     private add(mechanic: Mechanic[], custom: boolean): void {
@@ -162,7 +176,7 @@ export abstract class AbstractScribeMechanicRegistry {
             a.localeCompare(b)
         );
         getLogger().debug(
-            `Added ${mechanic.length} ${this.type}s. The registering Plugins are: ${uniquePlugins.join(', ')}`
+            `Added ${mechanic.length} of the Object type ${this.objectType}. The registering Plugins are: ${uniquePlugins.join(', ')}`
         );
     }
 
@@ -280,11 +294,14 @@ export abstract class AbstractScribeMechanicRegistry {
         return definition ? this.lambdaBuiltFrom(definition) : undefined;
     }
 
-    /** The registry's own Mechanic of a definition, built the first time it is asked. */
+    /**
+     * The registry's own Mechanic of a definition, built the first time it is asked. One whose
+     * `@extend` names a registry that does not exist extends nothing.
+     */
     private lambdaBuiltFrom(definition: Mechanic): MythicMechanic {
         let mechanic = this.lambdaBuilt.get(definition);
         if (!mechanic) {
-            mechanic = new MythicMechanic(definition, this);
+            mechanic = new MythicMechanic(withKnownParent(definition), this);
             this.lambdaBuilt.set(definition, mechanic);
         }
         return mechanic;
@@ -299,62 +316,9 @@ export abstract class AbstractScribeMechanicRegistry {
         this.lambdaBuilt = new WeakMap();
     }
 }
-class ScribeMechanicRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.MECHANIC;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.mechanic;
-    protected override readonly pullsLambdaMechanics: boolean = true;
-}
-class ScribeAuraComponentRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.AURACOMPONENT;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.auracomponent;
-}
-class ScribeTargeterRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.TARGETER;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.targeter;
-}
-class ScribeConditionRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.CONDITION;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.condition;
-}
-class ScribeInlineConditionRegistry extends ScribeConditionRegistry {
-    override readonly type: ObjectType = ObjectType.INLINECONDITION;
-    override getMechanics(): MythicMechanic[] {
-        return ScribeMechanicHandler.registry.condition.getMechanics();
-    }
-    override getMechanicByName(name: string): MythicMechanic | undefined {
-        return ScribeMechanicHandler.registry.condition.getMechanicByName(name);
-    }
-    override getNames(): string[] {
-        return ScribeMechanicHandler.registry.condition.getNames();
-    }
-    override disabledPluginsOf(name: string): string[] {
-        return ScribeMechanicHandler.registry.condition.disabledPluginsOf(name);
-    }
-    override getMechanicByClass(name: string): MythicMechanic | undefined {
-        return ScribeMechanicHandler.registry.condition.getMechanicByClass(name);
-    }
-    // Its Mechanics are those of the conditions.
-    override readonly folder: string | undefined = undefined;
-}
-class ScribeTriggerRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.TRIGGER;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.trigger;
-}
-class ScribeAITargetRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.AITARGET;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.aitarget;
-}
-class ScribeAIGoalRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.AIGOAL;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.aigoal;
-}
-class ScribeConsumeEffectRegistry extends AbstractScribeMechanicRegistry {
-    override readonly type: ObjectType = ObjectType.CONSUMEEFFECT;
-    override readonly folder: string | undefined = MECHANIC_FOLDERS.consumeeffect;
-}
 
 export class MythicMechanic {
-    readonly registry: AbstractScribeMechanicRegistry;
+    readonly registry: ScribeMechanicRegistry;
 
     readonly plugin: string;
     readonly class: string;
@@ -373,7 +337,7 @@ export class MythicMechanic {
 
     public enumAddedAttributesCache: string[] = [];
 
-    constructor(mechanic: Mechanic, registry: AbstractScribeMechanicRegistry) {
+    constructor(mechanic: Mechanic, registry: ScribeMechanicRegistry) {
         this.registry = registry;
         this.plugin = mechanic.plugin;
         this.class = mechanic.class;
@@ -420,34 +384,57 @@ export class MythicMechanic {
         if (this.hasAlreadyInheritedAttributes) {
             return;
         }
-        if (!this.extends) {
-            this.finalizeAttributes();
-            return;
+        const parent = this.parent();
+        if (parent && !this.extendsItself()) {
+            const inherited = parent.getAttributes().filter((attr) => attr.inheritable !== false);
+            this.attributes = this.attributes.concat(inherited);
         }
-
-        let parentMechanic: MythicMechanic | undefined;
-        if (this.extends.includes(':')) {
-            const extendKeys = this.extends.split(':');
-            const parentRegistryKey = extendKeys[0];
-            const parentRegistry =
-                ScribeMechanicHandler.registry[
-                    parentRegistryKey.toLowerCase() as keyof typeof ScribeMechanicHandler.registry
-                ];
-            parentMechanic = parentRegistry.getMechanicByClass(extendKeys[1]);
-        } else {
-            parentMechanic = this.registry.getMechanicByClass(this.extends);
-        }
-
-        if (!parentMechanic) {
-            this.finalizeAttributes();
-            return;
-        }
-        let parentMechanicAttributes = parentMechanic.getAttributes();
-        parentMechanicAttributes = parentMechanicAttributes.filter(
-            (attr) => attr.inheritable !== false
-        );
-        this.attributes = this.attributes.concat(parentMechanicAttributes);
         this.finalizeAttributes();
+    }
+
+    /**
+     * The Mechanic that it extends: none also when no Mechanic in use is of that class. It throws for
+     * a registry that does not exist, which only a built-in Mechanic can name by now.
+     */
+    private parent(): MythicMechanic | undefined {
+        if (!this.extends) {
+            return undefined;
+        }
+        if (!this.extends.includes(':')) {
+            return this.registry.getMechanicByClass(this.extends);
+        }
+        const registry = registryOf(registryNameOf(this.extends));
+        if (!registry) {
+            throw unknownRegistryError(this.class, this.extends);
+        }
+        return registry.getMechanicByClass(this.extends.split(':')[1]);
+    }
+
+    /**
+     * Whether what it extends leads back to its own class, as an override of a built-in Mechanic
+     * that extends what it replaces does: the log says so. Each Mechanic of such a loop inherits
+     * nothing, so that it does not matter which of them is asked first.
+     */
+    private extendsItself(): boolean {
+        const path: MythicMechanic[] = [this];
+        const isSame = (a: MythicMechanic, b: MythicMechanic) =>
+            a.registry === b.registry && a.class.toLowerCase() === b.class.toLowerCase();
+        for (let next = this.parent(); next; next = next.parent()) {
+            const mechanic = next;
+            if (isSame(this, mechanic)) {
+                const loop = [...path, mechanic].map((each) => each.class).join(' -> ');
+                getLogger().warn(
+                    `${this.class} of ${this.plugin} extends itself (${loop}): it inherits no attributes`,
+                    { silent: true }
+                );
+                return true;
+            }
+            if (path.some((other) => isSame(other, mechanic))) {
+                return false;
+            }
+            path.push(mechanic);
+        }
+        return false;
     }
 
     private finalizeAttributes() {
@@ -474,7 +461,7 @@ export class MythicMechanic {
 class SharedMechanic extends MythicMechanic {
     private readonly shared: readonly MythicMechanic[];
 
-    constructor(name: string, shared: MythicMechanic[], registry: AbstractScribeMechanicRegistry) {
+    constructor(name: string, shared: MythicMechanic[], registry: ScribeMechanicRegistry) {
         const extended = new Set(shared.map((mechanic) => mechanic.extends));
         super(
             {
@@ -553,7 +540,8 @@ export class MythicAttribute {
     readonly link: string;
     readonly default_value: string | null;
     readonly inheritable: boolean;
-    readonly specialValue?: attributeSpecialValues;
+    /** The Object type that each entry of its list is of, if it holds lines. */
+    readonly lines?: ObjectTypeId;
 
     constructor(attribute: Attribute, mechanic: MythicMechanic) {
         this.mechanic = mechanic;
@@ -565,17 +553,14 @@ export class MythicAttribute {
         this.link = attribute.link ? attribute.link : mechanic.link;
         this.inheritable = attribute.inheritable ?? true;
 
-        const enumName = (attribute.enum ?? attribute.of)?.toLowerCase();
-        this.enumName = enumName;
-        if (enumName && enumName in attributeSpecialValues) {
-            this.specialValue =
-                attributeSpecialValues[enumName as keyof typeof attributeSpecialValues];
-            getLogger().trace(
-                `Attribute ${this.name[0]} from mechanic ${this.mechanic.class} has special value ${enumName}`
-            );
+        if (attribute.lines) {
+            const of = `The attribute ${attribute.name[0]} of ${mechanic.class}`;
+            this.lines = objectTypeOfLines(attribute.lines, of);
             return;
         }
 
+        const enumName = (attribute.enum ?? attribute.of)?.toLowerCase();
+        this.enumName = enumName;
         this.enum = this.findEnum(attribute, enumName);
         this.addEnumAttributesToMechanic(this.enum, mechanic);
     }
@@ -616,37 +601,57 @@ export class MythicAttribute {
     }
 }
 
-function createRegistries() {
-    return {
-        mechanic: new ScribeMechanicRegistry(),
-        targeter: new ScribeTargeterRegistry(),
-        condition: new ScribeConditionRegistry(),
-        inlinecondition: new ScribeInlineConditionRegistry(),
-        trigger: new ScribeTriggerRegistry(),
-        aitarget: new ScribeAITargetRegistry(),
-        aigoal: new ScribeAIGoalRegistry(),
-        consumeeffect: new ScribeConsumeEffectRegistry(),
+/** An empty registry for each Object type in use, by its id. */
+function createRegistries(): Record<ObjectTypeId, ScribeMechanicRegistry> {
+    return Object.fromEntries(
+        objectTypeIds().map((id) => [id, new ScribeMechanicRegistry(id)] as const)
+    );
+}
 
-        auracomponent: new ScribeAuraComponentRegistry(),
-    };
+/** The registry of an Object type: none for a name that is no Object type in use. */
+export function registryOf(objectType: string): ScribeMechanicRegistry | undefined {
+    const { registry } = ScribeMechanicHandler;
+    return Object.hasOwn(registry, objectType) ? registry[objectType] : undefined;
 }
 
 /**
  * Whether the parent that an `extends` names is of a registry that exists: one with a registry,
  * as `targeter:Foo`, or one without, as `Foo`, which is of the Mechanic's own.
  */
-export function extendsKnownRegistry(parent: string): boolean {
-    return (
-        !parent.includes(':') ||
-        Object.hasOwn(ScribeMechanicHandler.registry, parent.split(':')[0].toLowerCase())
+function extendsKnownRegistry(parent: string): boolean {
+    return !parent.includes(':') || registryOf(registryNameOf(parent)) !== undefined;
+}
+
+/** The definition, but extending nothing when it extends one of an Object type that none has. */
+function withKnownParent(definition: Mechanic): Mechanic {
+    const { extends: parent } = definition;
+    return parent === undefined || extendsKnownRegistry(parent)
+        ? definition
+        : { ...definition, extends: undefined };
+}
+
+function unknownRegistryError(name: string, parent: string): Error {
+    return new Error(
+        `${name} extends ${parent}, but no registry is called ${registryNameOf(parent)}`
     );
 }
 
+/** The registry that an `extends` with one names, as `targeter:Foo`. */
+function registryNameOf(parent: string): string {
+    return parent.split(':')[0].toLowerCase();
+}
+
 export const ScribeMechanicHandler = {
-    /** The registries of the Datasets in use. A new set of Datasets replaces them all. */
+    /**
+     * The registries of the Datasets in use, one for each Object type: ask {@link registryOf} for
+     * one. A new set of Datasets replaces them all.
+     */
     registry: createRegistries(),
 
-    /** Puts empty registries in use, for a new set of Datasets, in place of the old ones. */
+    /**
+     * Puts empty registries in use, for a new set of Datasets, in place of the old ones: one for
+     * each Object type of the set, which are in use already (`setObjectTypes`).
+     */
     replaceRegistries() {
         ScribeMechanicHandler.registry = createRegistries();
     },

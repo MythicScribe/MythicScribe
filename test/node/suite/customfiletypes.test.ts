@@ -6,30 +6,27 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { waitFor, waitForMythicScript } from '..';
+import { customDatasetFile } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
 /** A Custom dataset of widgets: their File type, its Schema, and the Enum of their names. */
-const widgets = {
-    shape: 3,
-    datasets: {
-        'meta/filetypes.json': {
-            zzzwidget: {
-                title: 'ZzzWidget',
-                plugin: 'MythicMobs',
-                folder: 'ZzzWidgets',
-                schema: 'zzzwidget',
-                nodes: true,
-            },
-        },
-        'schemas/zzzwidget.json': {
-            Parent: { type: 'enum', enum: 'zzzwidget', description: 'The zzz parent widget' },
-        },
-        'composed/zzzwidget.json': {
-            description: '',
-            parts: [{ source: 'nodes', fileType: 'zzzwidget' }],
+const widgets = customDatasetFile({
+    fileTypes: {
+        zzzwidget: {
+            title: 'ZzzWidget',
+            plugin: 'MythicMobs',
+            folder: 'ZzzWidgets',
+            schema: 'zzzwidget',
+            nodes: true,
         },
     },
-};
+    schemas: {
+        zzzwidget: {
+            Parent: { type: 'enum', enum: 'zzzwidget', description: 'The zzz parent widget' },
+        },
+    },
+    enums: { zzzwidget: { parts: [{ source: 'nodes', fileType: 'zzzwidget' }] } },
+});
 
 // The extension itself runs here, with a Custom dataset in the settings that adds a File type:
 // its providers answer in a file of that type as in one of a built-in type.

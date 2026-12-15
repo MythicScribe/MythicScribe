@@ -4,29 +4,33 @@
  * which attribute, and whether it is on a name or a value. It reads unfinished lines too.
  */
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import { attributeSpecialValues } from '@core/datasets/enumSources';
 import {
-    MythicAttribute,
-    MythicMechanic,
-    ScribeMechanicHandler,
-} from '@core/datasets/ScribeMechanic';
-import { lineObjectTypes, type LineObjectType } from '@core/datasets/types/Schema';
+    type ObjectTypeId,
+    objectTypeIds,
+    type Sign,
+    signOf,
+    signsInEntry,
+    signsInValues,
+} from '@core/datasets/objectTypes';
+import { MythicAttribute, MythicMechanic, registryOf } from '@core/datasets/ScribeMechanic';
 import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
 import { isCommentRow, rowEnd, rowStart, startsComment, type Word } from '@core/textPlaces';
 
-/** The Object types of what a mechanic line names. */
-export type LineObjectKind = keyof typeof ScribeMechanicHandler.registry;
-
-/** What the lines under a key are, or undefined if they are not mechanic lines. */
-export type LinesOfKey = (key: string) => LineObjectType | undefined;
+/**
+ * The Object type of the lines under a key, whose entries start with one of it, or undefined if
+ * they are not mechanic lines.
+ */
+export type LinesOfKey = (key: string) => ObjectTypeId | undefined;
 
 /** A mechanic, targeter, trigger, condition and so on, that a line names. */
 interface LineObject {
-    /** As written, without its prefix (`@`, `~`, `?`, `?!`, `?~`, `?~!`) or a trigger's argument. */
+    /** As written, without its sign or a trigger's argument. */
     name: string;
     /** Unknown for the first word of an entry under a key that holds no mechanic lines. */
-    type?: LineObjectKind;
+    type?: ObjectTypeId;
+    /** What starts it, such as `@`: none for the first word of an entry. */
+    sign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
     /** The metaskill that a `skill:Name` names: the end of its name. */
@@ -50,7 +54,7 @@ export interface MechanicLineHere {
     /** The key above the line, if there is one. */
     key?: string;
     /** What the key above holds. */
-    lines?: LineObjectType;
+    lines?: ObjectTypeId;
     /**
      * What the cursor is on: the name of an object (also where a name can start), the name
      * of an attribute, a value, or something else of the line.
@@ -70,7 +74,7 @@ export interface MechanicLineHere {
      * In a list in a value, such as `conditions=[ - ... ]`: what its entries are, if they are
      * objects, and the attribute, if the dataset knows it. See `Reader.listType`.
      */
-    list?: { type?: LineObjectKind; attribute?: MythicAttribute };
+    list?: { type?: ObjectTypeId; attribute?: MythicAttribute };
     /**
      * Outside braces: the objects that the entry the cursor is in names before the word at the
      * cursor, such as the mechanic, the targeter and the conditions.
@@ -84,14 +88,25 @@ export interface MechanicLineHere {
  */
 export function keysOfLines(
     type: Pick<FileTypeInfo, 'lineKeys'> | null | undefined,
-    lines: LineObjectType
+    lines: ObjectTypeId
 ): string[] {
     return type ? type.lineKeys(lines) : [];
 }
 
-/** What the lines under a key are in a file of the type. See `keysOfLines`. */
+/**
+ * What the lines under a key are in a file of the type, by the Datasets in use now: ask it again for
+ * each reading. Of a key that holds lines of two Object types, the first. See `keysOfLines`.
+ */
 export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): LinesOfKey {
-    return (key) => lineObjectTypes.find((lines) => keysOfLines(type, lines).includes(key));
+    const linesByKey = new Map<string, ObjectTypeId>();
+    for (const lines of objectTypeIds()) {
+        for (const key of keysOfLines(type, lines)) {
+            if (!linesByKey.has(key)) {
+                linesByKey.set(key, lines);
+            }
+        }
+    }
+    return (key) => linesByKey.get(key);
 }
 
 /**
@@ -213,7 +228,7 @@ export function readMechanicLines(
 
 /**
  * Every name that the Mechanic lines of a text give an Object type, in the order of the text: the
- * first word of each entry, `@targeter`, `~trigger`, `?inlinecondition`, and the same in the lists
+ * first word of each entry, each word after a sign, such as `@targeter`, and the same in the lists
  * of a value. Only the lists under a key that holds Mechanic lines are read, each once.
  */
 export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineObject[] {
@@ -304,7 +319,7 @@ function isPriority(word: string, list: ListFrame): boolean {
 interface ListFrame {
     kind: 'list';
     /** What the first word of an entry is. */
-    type?: LineObjectKind;
+    type?: ObjectTypeId;
     /** Whether the next word is the name of an object of the type. */
     expectName: boolean;
     /** Ends at a `]`; the lines under a key end with the text. */
@@ -353,7 +368,7 @@ class Reader {
     constructor(
         private readonly text: string,
         start: number,
-        private readonly lines?: LineObjectType,
+        private readonly lines?: ObjectTypeId,
         private readonly found?: (object: LineObject) => void
     ) {
         this.stack = [this.rootFrame()];
@@ -550,27 +565,23 @@ class Reader {
     }
 
     /**
-     * What the entries of a list in the value of an attribute are: conditions, aura components or
-     * mechanics, as the attribute says. The list of a known attribute that holds none of them, such
+     * What the entries of a list in the value of an attribute are: of the Object type that the
+     * attribute says, or mechanics. The list of a known attribute that holds none of them, such
      * as a list of blocks, has no type. An attribute that no Dataset knows, or one of an object that
      * none knows, holds mechanics.
      */
-    private listType(attribute: MythicAttribute | undefined): LineObjectKind | undefined {
+    private listType(attribute: MythicAttribute | undefined): ObjectTypeId | undefined {
         if (!attribute) {
             return 'mechanic';
         }
-        switch (attribute.specialValue) {
-            case attributeSpecialValues.conditions:
-                return 'condition';
-            case attributeSpecialValues.auracomponents:
-                return 'auracomponent';
-            default:
-                // An inline skill is an anonymous metaskill: it goes where any metaskill does,
-                // not where only some do, such as a spell.
-                return attribute.enumName && drawsFromEveryNodeOf(attribute.enumName, 'metaskill')
-                    ? 'mechanic'
-                    : undefined;
+        if (attribute.lines) {
+            return attribute.lines;
         }
+        // An inline skill is an anonymous metaskill: it goes where any metaskill does, not where
+        // only some do, such as a spell.
+        return attribute.enumName && drawsFromEveryNodeOf(attribute.enumName, 'metaskill')
+            ? 'mechanic'
+            : undefined;
     }
 
     /** Ends the word at the end of the reading, which no space or line break ends. */
@@ -594,44 +605,44 @@ class Reader {
     }
 
     /**
-     * The object that a word names, by its prefix. In a list, a word without one names an
-     * object of the list's type where a name is expected, or before braces. The number that
+     * The object that a word names, by the sign it starts with: in a list, one of those that count
+     * in its entries, in a value one of those that count there. In a list, a word without one names
+     * an object of the list's type where a name is expected, or before braces. The number that
      * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority.
      */
     private objectOf(word: Word, list?: ListFrame): LineObject | undefined {
-        const prefix = word.text.match(/^(@|~|\?~?!?)?/)![0];
-        let name = word.text.substring(prefix.length);
-        let type: LineObjectKind | undefined;
-        if (prefix === '@') {
-            type = 'targeter';
-        } else if (!list) {
-            return undefined;
-        } else if (prefix === '~') {
-            type = 'trigger';
-            name = name.split(':')[0];
-        } else if (prefix) {
-            type = 'inlinecondition';
-        } else if (isPriority(word.text, list)) {
-            return undefined;
-        } else if (list.expectName || this.text[word.start + word.text.length] === '{') {
-            type = list.type;
-        } else {
-            return undefined;
+        const sign = signOf(word.text, list ? signsInEntry(list.type) : signsInValues());
+        if (!sign) {
+            return list && this.startsEntry(word, list)
+                ? this.objectNamed(word.text, word.start, list.type)
+                : undefined;
         }
-        const start = word.start + prefix.length;
+        const name = word.text.substring(sign.sign.length);
+        return { ...this.objectNamed(name, word.start + sign.sign.length, sign.type), sign };
+    }
+
+    /** Whether a word without a sign is the name of an object in its list. */
+    private startsEntry(word: Word, list: ListFrame): boolean {
+        return (
+            !isPriority(word.text, list) &&
+            (list.expectName || this.text[word.start + word.text.length] === '{')
+        );
+    }
+
+    /** The object of a type by its name, which starts at `start`, and what the Datasets know of it. */
+    private objectNamed(written: string, start: number, type?: ObjectTypeId): LineObject {
+        // What a trigger has after a `:`, as in `~onTimer:20`, is its argument.
+        const name = type === 'trigger' ? written.split(':')[0] : written;
         return { name, type, ...this.mechanicOf(name, type), start, end: start + name.length };
     }
 
-    private mechanicOf(name: string, type?: LineObjectKind) {
-        if (!type) {
-            return {};
-        }
-        const registry = ScribeMechanicHandler.registry[type];
-        const mechanic = registry.getMechanicByName(name);
+    private mechanicOf(name: string, type?: ObjectTypeId) {
+        const registry = type === undefined ? undefined : registryOf(type);
+        const mechanic = registry?.getMechanicByName(name);
         if (mechanic || type !== 'mechanic' || !name.toLowerCase().startsWith('skill:')) {
             return { mechanic };
         }
-        return { mechanic: registry.getMechanicByName('skill'), metaskill: name.substring(6) };
+        return { mechanic: registry?.getMechanicByName('skill'), metaskill: name.substring(6) };
     }
 
     /** What the cursor is on, once the line is read up to the end of the word at it. */
@@ -640,13 +651,7 @@ class Reader {
         if (frame.kind === 'list') {
             const object = frame.word
                 ? frame.word.start <= offset && this.objectOf(frame.word, frame)
-                : frame.expectName && {
-                      name: '',
-                      type: frame.type,
-                      ...this.mechanicOf('', frame.type),
-                      start: offset,
-                      end: offset,
-                  };
+                : frame.expectName && this.objectNamed('', offset, frame.type);
             const about = {
                 objects: [...frame.objects],
                 ...(frame.nested && { list: { type: frame.type, attribute: frame.attribute } }),

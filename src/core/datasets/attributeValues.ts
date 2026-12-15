@@ -47,17 +47,3 @@ function writeRangeOut(range: Range, isVector: boolean): string[] {
     }
     return numbers.flatMap((x) => numbers.flatMap((y) => numbers.map((z) => `${x},${y},${z}`)));
 }
-
-/**
- * Reads an Enum written as text: its name, or the values with commas between them.
- * The old Datasets and the comments of Metaskills write it so.
- */
-export function readEnumText(text: string): Pick<Attribute, 'type' | 'enum' | 'values'> {
-    if (!text) {
-        return {};
-    }
-    if (text.includes(',')) {
-        return { type: 'enum', values: [...new Set(text.split(','))] };
-    }
-    return { type: 'enum', enum: text.toLowerCase() };
-}

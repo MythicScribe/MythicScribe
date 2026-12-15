@@ -10,10 +10,11 @@ import {
     SchemaElementTypes,
 } from '../objectInfos';
 import { getLogger } from '../log';
-import { type BuiltInDatasets, SCHEMAS_FOLDER, schemaName } from './publishedDatasets';
+import { type BuiltInDatasets } from './publishedDatasets';
 import { convertSchema, SchemaSources } from './schemaConversion';
 import { getScribeEnumHandler } from './ScribeEnum';
-import { LineObjectType, lineObjectTypes, SchemaDataset } from './types/Schema';
+import { type ObjectTypeId, objectTypeIds } from './objectTypes';
+import { SchemaDataset } from './types/Schema';
 
 /** Set when the extension starts: the nodes it needs use the Schemas themselves. */
 export const mobVariables = new HangingObject<(context?: SchemaContext) => Schema>();
@@ -30,7 +31,7 @@ const sources: SchemaSources = {
 };
 
 /**
- * A Schema by its name, such as `mob` or `config/config-mobs`. It is always the same
+ * A Schema by its name, such as `mob` or `config-mobs`. It is always the same
  * object, which is empty until the Datasets load, so it can be kept.
  */
 export function getSchema(name: string): Schema {
@@ -93,7 +94,7 @@ export function getTriggerTypes(name: string): Map<string, string[]> {
  * The keys of a Schema that hold lines of an Object type, such as `Conditions`. Like
  * the Schema, it is always the same object.
  */
-export function getLineKeys(name: string, lines: LineObjectType): string[] {
+export function getLineKeys(name: string, lines: ObjectTypeId): string[] {
     const id = `${name}:${lines}`;
     let keys = lineKeys.get(id);
     if (!keys) {
@@ -113,9 +114,13 @@ function setSchema(name: string, data: SchemaDataset): void {
 
 /** Finds the keys of lines in every Schema, some of which hold others. */
 function updateLineKeys(): void {
+    // Also those of an Object type that the old set of Datasets had and the new one lacks.
+    for (const keys of lineKeys.values()) {
+        replaceArray(keys, []);
+    }
     for (const [name, schema] of schemas) {
         const found = flattenSchema(schema);
-        for (const lines of lineObjectTypes) {
+        for (const lines of objectTypeIds()) {
             const keys = found.filter(([, element]) => element.lines === lines);
             replaceArray(getLineKeys(name, lines), [...new Set(keys.map(([key]) => key))]);
         }
@@ -142,17 +147,10 @@ function replaceArray<T>(array: T[], values: T[]): void {
     array.splice(0, array.length, ...values);
 }
 
-/** A Schema file of the Datasets, read. */
-export interface SchemaFile {
+/** A Schema Dataset, with its name. */
+export interface NamedSchema {
     name: string;
     data: SchemaDataset;
-}
-
-export function readSchemaDatasets(datasets: BuiltInDatasets): SchemaFile[] {
-    return datasets.pathsIn(SCHEMAS_FOLDER).map((path) => ({
-        name: schemaName(path),
-        data: datasets.object<SchemaDataset>(path),
-    }));
 }
 
 /**
@@ -161,8 +159,11 @@ export function readSchemaDatasets(datasets: BuiltInDatasets): SchemaFile[] {
  * added. A Custom option at the key of a built-in Alias is its own option, as a key of a section
  * wins over an Alias (`withAliases` in `schemaConversion.ts`).
  */
-export function withCustomSchemas(builtIn: SchemaFile[], custom: SchemaFile[]): SchemaFile[] {
-    const merged = new Map(builtIn.map(({ name, data }) => [name, data]));
+export function withCustomSchemas(
+    builtIn: BuiltInDatasets['schemas'],
+    custom: NamedSchema[]
+): NamedSchema[] {
+    const merged = new Map(Object.entries(builtIn));
     for (const { name, data } of custom) {
         merged.set(name, { ...merged.get(name), ...data });
     }
@@ -176,15 +177,15 @@ let loadedSchemas = new Set<string>();
  * Puts the Schemas of a new set of Datasets in use: a Schema that the old set had and the new
  * one lacks is emptied. The Enums of the new set are in use already.
  */
-export function setSchemaDatasets(files: SchemaFile[]): void {
-    const names = new Set(files.map(({ name }) => name));
+export function setSchemaDatasets(datasets: NamedSchema[]): void {
+    const names = new Set(datasets.map(({ name }) => name));
     for (const name of loadedSchemas) {
         if (!names.has(name)) {
             setSchema(name, {});
         }
     }
     loadedSchemas = names;
-    for (const { name, data } of files) {
+    for (const { name, data } of datasets) {
         try {
             setSchema(name, data);
         } catch (error) {
@@ -192,5 +193,5 @@ export function setSchemaDatasets(files: SchemaFile[]): void {
         }
     }
     updateLineKeys();
-    getLogger().debug(`Loaded ${files.length} Schemas`);
+    getLogger().debug(`Loaded ${datasets.length} Schemas`);
 }

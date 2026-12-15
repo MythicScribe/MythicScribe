@@ -22,10 +22,13 @@ import {
 import { extensionFiles } from '../../../src/common/datasets/extensionDatasetHost';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { MythicAttribute, ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
+import { type Attribute } from '../../../src/core/datasets/types/Attribute';
+import { type Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { getLogger, type LogOptions } from '../../../src/core/log';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedComposedEnums } from '../../core/shippedDatasets';
+import { useShippedComposedEnums, useShippedObjectTypes } from '../../core/shippedDatasets';
+import { customDatasetFile } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
 // Two Attributes in both shapes: one of an Enum, one with a Java class only.
@@ -111,7 +114,7 @@ function seenBy(attribute: MythicAttribute) {
         name: attribute.name,
         shown: attribute.displayType,
         completions: dataset && Array.from(dataset.keys()),
-        special: attribute.specialValue,
+        lines: attribute.lines,
         link: attribute.link,
         default: attribute.default_value,
         description: attribute.description,
@@ -123,7 +126,7 @@ const expected = [
         name: ['block', 'b'],
         shown: 'String',
         completions: ['STONE', 'DIRT'],
-        special: undefined,
+        lines: undefined,
         link: 'https://example.com',
         default: 'STONE',
         description: 'the block',
@@ -132,7 +135,7 @@ const expected = [
         name: ['mode'],
         shown: 'Enum',
         completions: ['SET', 'ADD'],
-        special: undefined,
+        lines: undefined,
         link: '',
         default: '',
         description: '',
@@ -141,7 +144,7 @@ const expected = [
         name: ['force'],
         shown: 'PlaceholderBoolean',
         completions: ['true', 'false'],
-        special: undefined,
+        lines: undefined,
         link: '',
         default: 'false',
         description: '',
@@ -150,7 +153,7 @@ const expected = [
         name: ['amount'],
         shown: 'PlaceholderInteger',
         completions: undefined,
-        special: undefined,
+        lines: undefined,
         link: '',
         default: null,
         description: '',
@@ -159,7 +162,7 @@ const expected = [
         name: ['when'],
         shown: 'String',
         completions: undefined,
-        special: 'conditions',
+        lines: 'condition',
         link: '',
         default: '',
         description: '',
@@ -172,6 +175,7 @@ suite('Custom Datasets', () => {
     let errors: sinon.SinonStub;
 
     suiteSetup(async () => {
+        useShippedObjectTypes();
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
         server = http.createServer((request, response) => {
             response.end(fs.readFileSync(path.join(folder, path.basename(request.url!))));
@@ -260,21 +264,24 @@ suite('Custom Datasets', () => {
                 const found = getScribeEnumHandler().getEnum(`${name}enum`)!;
                 const dataset = found.getDataset();
                 assert.deepStrictEqual(Array.from(dataset.keys()), ['FIRST', 'SECOND', 'ALIAS']);
-                // The Enum's Attributes have the new shape, whatever the file has.
-                assert.deepStrictEqual(
-                    found.getAttributes().map(({ name, type, of, codeType }) => ({
-                        name,
-                        type,
-                        of,
-                        codeType,
-                    })),
-                    newAttributes.map(({ name, type, of, codeType }) => ({
-                        name,
-                        type,
-                        of,
-                        codeType,
-                    }))
-                );
+                const fieldsOf = ({ name, type, of, lines, codeType }: Partial<Attribute>) => ({
+                    name,
+                    type,
+                    of,
+                    lines,
+                    codeType,
+                });
+                // The Enum's Attributes have the new shape, whatever the file has, and the Enum
+                // `conditions` of the last one is read as the lines it stands for.
+                assert.deepStrictEqual(found.getAttributes().map(fieldsOf), [
+                    ...(newAttributes as Partial<Attribute>[]).slice(0, -1).map(fieldsOf),
+                    fieldsOf({
+                        name: ['when'],
+                        type: 'list',
+                        lines: 'condition',
+                        codeType: 'String',
+                    }),
+                ]);
                 sinon.assert.notCalled(errors);
             });
         }
@@ -405,12 +412,19 @@ suite('Custom Datasets', () => {
         return quickPick;
     }
 
-    /** A Custom dataset of the Dataset shape, with a Mechanic of this name. */
+    /**
+     * A Custom dataset of the Dataset shape, with a Mechanic of this name. An Attribute of it says
+     * the Object type of its lines, where the old format has the Enum `conditions`.
+     */
     function inDatasetShape(name: string) {
-        return {
-            shape: 3,
-            datasets: { 'mechanics/MyPlugin.json': mechanics(name, newAttributes) },
-        };
+        const { enum: _word, ...when } = newAttributes.at(-1)!;
+        const attributes = [
+            ...newAttributes.slice(0, -1),
+            { ...when, type: 'list', lines: 'condition' },
+        ];
+        return customDatasetFile({
+            objects: { mechanic: { MyPlugin: mechanics(name, attributes) as Mechanic[] } },
+        });
     }
 
     for (const [answer, source] of [

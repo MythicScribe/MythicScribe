@@ -1,5 +1,5 @@
 import { EnumDatasetValue } from './datasets/types/Enum';
-import type { LineObjectType } from './datasets/types/Schema';
+import type { ObjectTypeId } from './datasets/objectTypes';
 
 export enum SchemaElementTypes {
     BOOLEAN = 'boolean',
@@ -38,7 +38,7 @@ type BaseSchemaElement = {
     plugin?: string;
     possibleKeyValues?: () => Map<string, EnumDatasetValue>;
     /** The Object type that each line of a list is of. */
-    lines?: LineObjectType;
+    lines?: ObjectTypeId;
     /** The Trigger types that its lines run on. */
     triggers?: string[];
     /** The other names of the option in its section: its Aliases. */

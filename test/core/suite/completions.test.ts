@@ -5,9 +5,14 @@ import { URI } from 'vscode-uri';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import { shippedDatasets, useShippedFileTypes } from '../shippedDatasets';
+import {
+    addShippedComposedEnums,
+    shippedDatasets,
+    shippedSigns,
+    useShippedFileTypes,
+    useShippedObjectTypes,
+} from '../shippedDatasets';
 import { completionsAt } from '../../../src/core/completions';
-import { addComposedEnums, readComposedEnums } from '../../../src/core/datasets/composedEnums';
 import { setConditionActions } from '../../../src/core/datasets/conditionActions';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
@@ -16,6 +21,7 @@ import {
     initializePlaceholders,
 } from '../../../src/core/datasets/ScribePlaceholder';
 import { setSchemaDatasets } from '../../../src/core/datasets/schemaDatasets';
+import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
@@ -105,7 +111,7 @@ function assertOffered(textWithCursor: string, place: Place, expected: Shown[]):
 
 function object(
     name: string,
-    attributes: { name: string[]; enum?: string; inheritable?: boolean }[] = [],
+    attributes: ({ name: string[] } & Partial<Attribute>)[] = [],
     implementsTypes?: string[]
 ): Mechanic {
     return {
@@ -125,16 +131,16 @@ function object(
 
 const mobSchema: SchemaDataset = {
     Name: { type: 'string', description: '' },
-    Skills: { type: 'list', of: 'mechanic', triggers: ['pinnedtrigger'], description: '' },
-    Conditions: { type: 'list', of: 'condition', description: '' },
-    AIGoalSelectors: { type: 'list', of: 'aigoal', description: '' },
-    AITargetSelectors: { type: 'list', of: 'aitarget', description: '' },
-    ConsumeEffects: { type: 'list', of: 'consumeeffect', description: '' },
+    Skills: { type: 'list', lines: 'mechanic', triggers: ['pinnedtrigger'], description: '' },
+    Conditions: { type: 'list', lines: 'condition', description: '' },
+    AIGoalSelectors: { type: 'list', lines: 'aigoal', description: '' },
+    AITargetSelectors: { type: 'list', lines: 'aitarget', description: '' },
+    ConsumeEffects: { type: 'list', lines: 'consumeeffect', description: '' },
 };
 
 const metaskillSchema: SchemaDataset = {
-    Skills: { type: 'list', of: 'mechanic', description: '' },
-    Conditions: { type: 'list', of: 'condition', description: '' },
+    Skills: { type: 'list', lines: 'mechanic', description: '' },
+    Conditions: { type: 'list', lines: 'condition', description: '' },
 };
 
 const metaskillFile = URI.file('/srv/MythicMobs/Skills/core-metaskills.yml').toString();
@@ -162,7 +168,10 @@ function useRegistries(...mechanics: Mechanic[]): void {
     const registry = ScribeMechanicHandler.registry;
     registry.mechanic.addMechanic(
         object('damage', [{ name: ['amount', 'a'] }, { name: ['type', 't'], enum: 'pinnedcolor' }]),
-        object('skill', [{ name: ['skill', 's'] }, { name: ['conditions'], enum: 'conditions' }]),
+        object('skill', [
+            { name: ['skill', 's'] },
+            { name: ['conditions'], type: 'list', lines: 'condition' },
+        ]),
         object('message', [{ name: ['message', 'm'] }]),
         ...mechanics
     );
@@ -182,6 +191,7 @@ suite('Completions', () => {
         setSettings(defaultSettings());
         getScribeEnumHandler().emptyDatasets();
         getScribeEnumHandler().addLambdaEnum('pinnedcolor', ['RED', 'BLUE']);
+        useShippedObjectTypes();
         setSchemaDatasets([
             { name: 'mob', data: mobSchema },
             { name: 'metaskill', data: metaskillSchema },
@@ -394,12 +404,7 @@ suite('Completions', () => {
         const ACTIONS = [again('cast', 'cast $0'), again('true', 'true $0')];
 
         // `cast` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
-        suiteSetup(() =>
-            addComposedEnums(
-                getScribeEnumHandler(),
-                readComposedEnums(shippedDatasets()).filter(({ name }) => name === 'metaskill')
-            )
-        );
+        suiteSetup(() => addShippedComposedEnums((name) => name === 'metaskill'));
         suiteTeardown(() => getScribeEnumHandler().enums.delete('metaskill'));
 
         test('after the dash, the conditions and a bracket', () => {
@@ -487,26 +492,38 @@ suite('Completions', () => {
     });
 
     suite('Inline conditions', () => {
+        /** What each longer sign of a condition has after this one. */
+        const restOf = (sign: string) =>
+            shippedSigns('condition')
+                .filter((longer) => longer !== sign && longer.startsWith(sign))
+                .map((longer) => again(longer.substring(sign.length)));
+
         test('after `?`, the conditions and what can follow it', () => {
-            assertOffered(skills('damage ?'), { trigger: '?' }, [
-                again('!'),
-                again('~'),
-                again('~!'),
-                ...CONDITIONS,
-            ]);
+            const rest = restOf('?');
+            assert.ok(rest.length > 0);
+            assertOffered(skills('damage ?'), { trigger: '?' }, [...rest, ...CONDITIONS]);
         });
 
-        test('after `?~`, the conditions and `!`, and the triggers too', () => {
-            assertOffered(skills('damage ?~'), { trigger: '~' }, [
-                again('!'),
-                ...CONDITIONS,
-                again('onAttack', 'onAttack $0'),
-            ]);
+        test('each sign that can follow says what it means', () => {
+            const { text, offset } = splitCursor(skills('damage ?'));
+            const rest = completionsAt(text, offset, fileTypeIn(), '?')!.find(
+                ({ label }) => label === '~!'
+            );
+            assert.strictEqual(
+                rest?.documentation,
+                shippedDatasets().objectTypes.condition.signs!['?~!']
+            );
         });
 
-        test('after `?!` or `?~!`, the conditions', () => {
-            assertOffered(skills('damage ?!'), { trigger: '!' }, CONDITIONS);
-            assertOffered(skills('damage ?~!'), { trigger: '!' }, CONDITIONS);
+        test('after `?~` or `?@`, the conditions and what can follow it, and no trigger or targeter', () => {
+            assertOffered(skills('damage ?~'), { trigger: '~' }, [...restOf('?~'), ...CONDITIONS]);
+            assertOffered(skills('damage ?@'), { trigger: '@' }, [...restOf('?@'), ...CONDITIONS]);
+        });
+
+        test('after `?!`, `?~!` or `?@!`, the conditions', () => {
+            for (const sign of ['?!', '?~!', '?@!']) {
+                assertOffered(skills(`damage ${sign}`), { trigger: '!' }, CONDITIONS);
+            }
         });
 
         test('asked in the name of an inline condition, the conditions', () => {
@@ -541,7 +558,9 @@ suite('Completions', () => {
         });
 
         test('after the `=[` of an attribute that holds aura components, a list of them', () => {
-            useRegistries(object('aura', [{ name: ['components'], enum: 'auracomponents' }]));
+            useRegistries(
+                object('aura', [{ name: ['components'], type: 'list', lines: 'auracomponent' }])
+            );
             try {
                 assertOffered(skills('aura{components=['), { trigger: '[' }, [
                     again('Aura Components', '\n  - $0\n  '),
@@ -555,7 +574,7 @@ suite('Completions', () => {
             const goals = (row: string) => mob(`  AIGoalSelectors:\n  - ${row}|`);
             ScribeMechanicHandler.registry.aigoal.addMechanic(
                 object('flee', [
-                    { name: ['mobconditions'], enum: 'conditions' },
+                    { name: ['mobconditions'], type: 'list', lines: 'condition' },
                     { name: ['types'], enum: 'pinnedcolor' },
                 ])
             );

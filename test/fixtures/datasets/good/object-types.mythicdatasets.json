@@ -1,0 +1,69 @@
+{
+    "shape": 4,
+    "datasets": {
+        "objectTypes": {
+            "objective": {
+                "title": "objective",
+                "followedBy": ["targeter", "condition", "reward"]
+            },
+            "reward": {
+                "title": "reward",
+                "signs": { "$": "Given when the objective is done" }
+            },
+            "aigoal": { "followedBy": ["reward"] }
+        },
+        "objects": {
+            "objective": {
+                "MyQuests": [
+                    {
+                        "class": "Kill",
+                        "name": ["kill"],
+                        "description": "Kill a mob",
+                        "link": "",
+                        "attributes": [
+                            {
+                                "name": ["mob", "m"],
+                                "type": "enum",
+                                "enum": "mob",
+                                "description": "",
+                                "default_value": null
+                            }
+                        ]
+                    }
+                ]
+            },
+            "reward": {
+                "MyQuests": [
+                    {
+                        "class": "Money",
+                        "name": ["money"],
+                        "description": "Gives money",
+                        "link": "",
+                        "attributes": [
+                            {
+                                "name": ["amount", "a"],
+                                "type": "integer",
+                                "description": "",
+                                "default_value": null
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        "schemas": {
+            "quest": {
+                "Objectives": { "type": "list", "lines": "objective", "description": "" }
+            }
+        },
+        "fileTypes": {
+            "quest": {
+                "title": "Quest",
+                "plugin": "MyQuests",
+                "folder": "Quests",
+                "schema": "quest",
+                "nodes": true
+            }
+        }
+    }
+}

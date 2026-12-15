@@ -20,7 +20,7 @@ interface StoredCopy {
     text: string;
 }
 
-/** A part of a text that a reader could not read, such as a Dataset at a path, and why. */
+/** A part of a text that a reader could not read, such as a Dataset by its place, and why. */
 export interface UnreadPart {
     part: string;
     error: unknown;

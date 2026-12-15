@@ -1,0 +1,6 @@
+{
+    "shape": 4,
+    "datasets": {
+        "mythic/mymode.json": { "FIRST": { "description": "The first mode" } }
+    }
+}

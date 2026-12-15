@@ -11,7 +11,7 @@ qodana.yaml
 deps-graph.svg
 .scratch/
 # The Published datasets: how a checkout gets them is in CONTRIBUTING.md.
-/datasets-v3.json
+/datasets-v4.json
 # What MythicChecker writes before putting the Published datasets or the Dataset shape
 # in place.
 *.part

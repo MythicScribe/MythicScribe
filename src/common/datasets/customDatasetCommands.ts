@@ -6,9 +6,8 @@ import path from 'path';
 
 import * as vscode from 'vscode';
 
-import { customDatasetUri } from '../../core/datasets/customDatasets';
+import { customDatasetUri, startedCustomDataset } from '../../core/datasets/customDatasets';
 import { type CatalogEntry, downloadDatasetCatalog } from '../../core/datasets/datasetCatalog';
-import { startedCustomDataset } from '../../core/datasets/publishedDatasets';
 import { getLogger } from '../../core/log';
 import { changeCustomDatasetsSource } from '../migration/migration';
 import {

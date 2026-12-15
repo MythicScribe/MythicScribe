@@ -44,11 +44,11 @@
     "jsonValidation": [
       {
         "fileMatch": "*.mythicdatasets.json",
-        "url": "./custom-datasets-v3.schema.json"
+        "url": "./json-schemas/custom-datasets-v4.schema.json"
       },
       {
         "fileMatch": "*.mythicbundle.json",
-        "url": "./custom-datasets-bundle.schema.json"
+        "url": "./json-schemas/custom-datasets-bundle.schema.json"
       }
     ],
     "configurationDefaults": {

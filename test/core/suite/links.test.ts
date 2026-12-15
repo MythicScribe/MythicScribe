@@ -2,7 +2,7 @@ import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
 import { assertQuick, blankRows } from '../quick';
-import { addComposedEnums } from '../../../src/core/datasets/composedEnums';
+import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
 import { setConditionActions } from '../../../src/core/datasets/conditionActions';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
@@ -11,7 +11,7 @@ import {
     initializeMetaKeywords,
     initializePlaceholders,
 } from '../../../src/core/datasets/ScribePlaceholder';
-import type { Enum } from '../../../src/core/datasets/types/Enum';
+import type { EnumValues } from '../../../src/core/datasets/types/Enum';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { setFileTypes } from '../../../src/core/fileType';
@@ -31,6 +31,7 @@ import {
     shippedDatasets,
     useShippedComposedEnums,
     useShippedFileTypes,
+    useShippedObjectTypes,
 } from '../shippedDatasets';
 
 const description = '';
@@ -77,6 +78,8 @@ function linkAt(type: LinkFileType, textWithCursor: string): string | undefined 
 suite('Links', () => {
     // A name is a kind of Node while the Datasets in use say so.
     suiteSetup(() => useShippedFileTypes());
+    // So is a name an Object type, with a registry for its Mechanics.
+    suiteSetup(() => useShippedObjectTypes());
     // An Enum draws from Nodes while the Datasets in use say so.
     useShippedComposedEnums();
 
@@ -219,17 +222,12 @@ suite('Links', () => {
         });
 
         test('a word names the kinds of the longest prefix it starts with, whatever the order of the parts', () => {
-            addComposedEnums(getScribeEnumHandler(), [
-                {
-                    name: 'mountorstat',
-                    recipe: {
-                        parts: [
-                            { source: 'nodes', fileType: 'mob' },
-                            { source: 'nodes', fileType: 'stat', prefix: 'stat.' },
-                        ],
-                    },
-                },
-            ]);
+            addEnumDataset(getScribeEnumHandler(), 'mountorstat', {
+                parts: [
+                    { source: 'nodes', fileType: 'mob' },
+                    { source: 'nodes', fileType: 'stat', prefix: 'stat.' },
+                ],
+            });
             const rider = fileType('mob', {
                 Bound: { type: 'list', of: 'mountorstat', description },
             });
@@ -261,8 +259,7 @@ suite('Links', () => {
     });
 
     suite('Options, as the Bundled copy writes their Schemas', () => {
-        const shipped = (key: string) =>
-            fileType(key, shippedDatasets().object<SchemaDataset>(`schemas/${key}.json`));
+        const shipped = (key: string) => fileType(key, shippedDatasets().schemas[key]);
 
         test('the first word of an entry of `Drops` names an item or a droptable', () => {
             const drops = ['option item|droptable exp', 'option item|droptable MyTable'];
@@ -364,7 +361,7 @@ suite('Links', () => {
             setConditionActions({
                 cast: { description, argument: { type: 'enum', enum: 'metaskill' } },
                 power: { description, argument: { type: 'float' } },
-            } as unknown as Enum);
+            } as unknown as EnumValues);
         });
         suiteTeardown(() => {
             ScribeMechanicHandler.emptyDatasets();
@@ -583,17 +580,12 @@ suite('Links', () => {
     suite('Placeholders', () => {
         suiteSetup(async () => {
             // A stat that the Enum holds, as a file defined it.
-            addComposedEnums(getScribeEnumHandler(), [
-                {
-                    name: 'stat',
-                    recipe: {
-                        parts: [
-                            { source: 'nodes', fileType: 'stat' },
-                            { source: 'values', values: ['STR'] },
-                        ],
-                    },
-                },
-            ]);
+            addEnumDataset(getScribeEnumHandler(), 'stat', {
+                parts: [
+                    { source: 'nodes', fileType: 'stat' },
+                    { source: 'values', values: ['STR'] },
+                ],
+            });
             await initializePlaceholders({
                 'caster.stat.[Stat]': { aliases: [], description, returnType: 'ALL' },
                 'caster.name': { aliases: [], description, returnType: 'ALL' },
@@ -804,10 +796,7 @@ suite('Links', () => {
         test('a word of `drop` names something when the Enum holds it: an item, a droptable, a material or a drop type', () => {
             getScribeEnumHandler().addLambdaEnum('material', ['STONE']);
             getScribeEnumHandler().addLambdaEnum('droptype', ['EXPERIENCE', 'EXP']);
-            const mob = fileType(
-                'mob',
-                shippedDatasets().object<SchemaDataset>('schemas/mob.json')
-            );
+            const mob = fileType('mob', shippedDatasets().schemas.mob);
             const store = new NodeStore();
             store.replaceDocument(
                 'untitled:t.yml',

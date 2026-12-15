@@ -8,10 +8,12 @@ import {
     readCustomDatasets,
 } from '../../../src/core/datasets/customDatasets';
 import { type DatasetHost } from '../../../src/core/datasets/datasetHost';
+import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { type CoreLogger, setLogger } from '../../../src/core/log';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
+import { customDatasetFile, nameInLog } from '../testDatasets';
 
 const url = 'https://example.com/mechanics.json';
 
@@ -29,17 +31,52 @@ function mechanicFile(name: string): string {
     ]);
 }
 
-/** A Custom dataset of the Dataset shape, with these Datasets by path. */
-function datasetsFile(datasets: Record<string, unknown>): string {
-    return JSON.stringify({ shape: 3, datasets });
+/** A Custom dataset of the Dataset shape, with these Datasets: of any, as many are broken. */
+function datasetsFile(datasets: object): string {
+    return JSON.stringify(customDatasetFile(datasets as Datasets));
+}
+
+/** What the log calls the one Dataset of these, broken as it can be. */
+function loggedName(datasets: object): string {
+    return nameInLog(datasets as Datasets);
+}
+
+/** The Mechanics of a Plugin. */
+function mechanics(dataset: unknown, plugin = 'Custom') {
+    return { objects: { mechanic: { [plugin]: dataset } } };
+}
+
+/** An Enum of one value, `A`. */
+function enumOfValue(value: unknown) {
+    return { enums: { zzzenum: { values: { A: value } } } };
+}
+
+/** A Schema of one Option. */
+function schemaOf(option: unknown) {
+    return { schemas: { zzzschema: { Opt: option } } };
+}
+
+/** An Object type, with these fields. */
+function objectTypes(objectType: object) {
+    return { objectTypes: { zzz: objectType } };
+}
+
+/** A File type. */
+function fileTypes(fileType: unknown) {
+    return { fileTypes: { zzz: fileType } };
+}
+
+/** A Composed Enum of one part. */
+function composedOf(part: unknown) {
+    return { enums: { zzz: { parts: [part] } } };
 }
 
 /** A Custom dataset of the Dataset shape of one Mechanic. */
 function datasetsOf(name: string): string {
-    return datasetsFile({ 'mechanics/Custom.json': JSON.parse(mechanicFile(name)) });
+    return datasetsFile(mechanics(JSON.parse(mechanicFile(name))));
 }
 
-/** A Mechanic of the old shape and of today's, with these fields in place of its own. */
+/** A Mechanic of the old format and of the Dataset shape, with these fields in place of its own. */
 function mechanicWith(fields: Record<string, unknown>): Record<string, unknown> {
     return { ...JSON.parse(mechanicFile('second'))[0], ...fields };
 }
@@ -205,7 +242,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
     }
 
     for (const [title, text] of [
-        ['another shape', JSON.stringify({ shape: 4, datasets: {} })],
+        ['another shape', JSON.stringify({ shape: 3, datasets: {} })],
         ['neither a Bundle nor a Custom dataset', JSON.stringify({ datasets: {} })],
     ] as const) {
         test(`a Custom dataset of the Dataset shape whose new answer is of ${title} keeps the stored copy`, async () => {
@@ -229,8 +266,9 @@ suite('The stored copies of Custom datasets at a URL', () => {
         answer(
             url,
             datasetsFile({
-                'mechanics/Custom.json': JSON.parse(mechanicFile('second')),
-                'mechanics/Broken.json': 'oops',
+                objects: {
+                    mechanic: { Custom: JSON.parse(mechanicFile('second')), Broken: 'oops' },
+                },
             }),
             200,
             '"broken"'
@@ -243,7 +281,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
         assert.deepStrictEqual(mechanicNames(files), ['first']);
         assert.deepStrictEqual(mechanicNames(offline), ['first']);
         assert.ok(warnings[0].includes(url), warnings[0]);
-        assert.ok(warnings[0].includes('mechanics/Broken.json'), warnings[0]);
+        assert.ok(warnings[0].includes(loggedName(mechanics('oops', 'Broken'))), warnings[0]);
         assert.deepStrictEqual(errors, []);
     });
 
@@ -251,7 +289,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
         customDatasets = [{ source: 'Link', pathOrUrl: url }];
         answer(url, datasetsOf('first'), 200, '"first"');
         await readCustomDatasets(host());
-        answer(url, datasetsFile({ 'mechanics/Custom.json': [{}] }), 200, '"broken"');
+        answer(url, datasetsFile(mechanics([{}])), 200, '"broken"');
 
         const files = await readCustomDatasets(host());
         answers.clear();
@@ -260,168 +298,111 @@ suite('The stored copies of Custom datasets at a URL', () => {
         assert.deepStrictEqual(mechanicNames(files), ['first']);
         assert.deepStrictEqual(mechanicNames(offline), ['first']);
         assert.ok(warnings[0].includes(url), warnings[0]);
-        assert.ok(warnings[0].includes('mechanics/Custom.json'), warnings[0]);
+        assert.ok(warnings[0].includes(loggedName(mechanics([{}]))), warnings[0]);
         assert.deepStrictEqual(errors, []);
     });
 
     // What the steps after the readers would fail on, or read wrong, once the Datasets are put in
     // use: none of it replaces a stored copy.
-    for (const [title, path, dataset] of [
-        ['a Mechanic that is null', 'mechanics/Custom.json', [null]],
-        [
-            'a Mechanic whose name is no list',
-            'mechanics/Custom.json',
-            [mechanicWith({ name: 'x' })],
-        ],
-        [
-            'a Mechanic whose class is no text',
-            'mechanics/Custom.json',
-            [mechanicWith({ class: 1 })],
-        ],
-        [
-            'a Mechanic whose plugin is no text',
-            'mechanics/Custom.json',
-            [mechanicWith({ plugin: 1 })],
-        ],
-        [
-            'a Mechanic whose names is no text',
-            'mechanics/Custom.json',
-            [mechanicWith({ names: 1 })],
-        ],
-        [
-            'a Mechanic whose attributes are no list',
-            'mechanics/Custom.json',
-            [mechanicWith({ attributes: {} })],
-        ],
-        [
-            'an Attribute that is null',
-            'mechanics/Custom.json',
-            [mechanicWith({ attributes: [null] })],
-        ],
+    for (const [title, datasets] of [
+        ['a Mechanic that is null', mechanics([null])],
+        ['a Mechanic whose name is no list', mechanics([mechanicWith({ name: 'x' })])],
+        ['a Mechanic whose class is no text', mechanics([mechanicWith({ class: 1 })])],
+        ['a Mechanic whose names is no text', mechanics([mechanicWith({ names: 1 })])],
+        ['a Mechanic whose attributes are no list', mechanics([mechanicWith({ attributes: {} })])],
+        ['an Attribute that is null', mechanics([mechanicWith({ attributes: [null] })])],
         [
             'an Attribute whose name is no list',
-            'mechanics/Custom.json',
-            [mechanicWith({ attributes: [{ name: 'x' }] })],
+            mechanics([mechanicWith({ attributes: [{ name: 'x' }] })]),
         ],
         [
             'an Attribute whose enum is no text',
-            'mechanics/Custom.json',
-            [mechanicWith({ attributes: [{ name: ['x'], enum: 1 }] })],
+            mechanics([mechanicWith({ attributes: [{ name: ['x'], enum: 1 }] })]),
         ],
         [
             'an Attribute whose values hold null',
-            'mechanics/Custom.json',
-            [mechanicWith({ attributes: [{ name: ['x'], values: [null] }] })],
+            mechanics([mechanicWith({ attributes: [{ name: ['x'], values: [null] }] })]),
         ],
-        ['an Enum value that is null', 'mythic/zzzenum.json', { A: null }],
-        ['an Enum value whose name is no list', 'mythic/zzzenum.json', { A: { name: 'b' } }],
         [
-            'an Enum value whose attributes are no list',
-            'mythic/zzzenum.json',
-            { A: { attributes: {} } },
+            'an Attribute whose lines is no text',
+            mechanics([mechanicWith({ attributes: [{ name: ['x'], type: 'list', lines: 1 }] })]),
         ],
+        ['an Enum that is null', { enums: { zzzenum: null } }],
+        ['an Enum whose values are a list', { enums: { zzzenum: { values: [] } } }],
+        ['an Enum whose parts are no list', { enums: { zzzenum: { parts: {} } } }],
+        ['an Enum value that is null', enumOfValue(null)],
+        ['an Enum value whose versions are no list', enumOfValue({ versions: '26.4' })],
+        [
+            'a variant of an Enum value whose name is no list',
+            enumOfValue([{ versions: ['26.4'] }, { versions: ['26.3'], name: 'b' }]),
+        ],
+        ['an Enum value whose name is no list', enumOfValue({ name: 'b' })],
+        ['an Enum value whose attributes are no list', enumOfValue({ attributes: {} })],
         [
             'an Enum value with an Attribute whose name is no list',
-            'mythic/zzzenum.json',
-            { A: { attributes: [{ name: 'x' }] } },
+            enumOfValue({ attributes: [{ name: 'x' }] }),
         ],
-        [
-            'an Option whose aliases are no list',
-            'schemas/zzzschema.json',
-            { Opt: option({ aliases: 'x' }) },
-        ],
-        [
-            'an Option whose values hold null',
-            'schemas/zzzschema.json',
-            { Opt: option({ values: [null] }) },
-        ],
-        [
-            'an Option whose triggers are no list',
-            'schemas/zzzschema.json',
-            { Opt: option({ triggers: 'x' }) },
-        ],
-        [
-            'an Option whose extends is no text',
-            'schemas/zzzschema.json',
-            { Opt: option({ type: 'section', extends: 1 }) },
-        ],
+        ['an Option whose aliases are no list', schemaOf(option({ aliases: 'x' }))],
+        ['an Option whose values hold null', schemaOf(option({ values: [null] }))],
+        ['an Option whose lines is no text', schemaOf(option({ type: 'list', lines: 1 }))],
+        ['an Option whose triggers are no list', schemaOf(option({ triggers: 'x' }))],
+        ['an Option whose extends is no text', schemaOf(option({ type: 'section', extends: 1 }))],
         [
             'an Option of a section that is null',
-            'schemas/zzzschema.json',
-            { Opt: option({ type: 'section', keys: { Inner: null } }) },
+            schemaOf(option({ type: 'section', keys: { Inner: null } })),
         ],
         [
             'an Option of a section whose aliases are no list',
-            'schemas/zzzschema.json',
-            { Opt: option({ type: 'section', keys: { Inner: option({ aliases: 'x' }) } }) },
+            schemaOf(option({ type: 'section', keys: { Inner: option({ aliases: 'x' }) } })),
         ],
-        [
-            'a part of a tuple that is null',
-            'schemas/zzzschema.json',
-            { Opt: option({ type: 'tuple', parts: [null] }) },
-        ],
-        [
-            'a File type whose identifiers are no list',
-            'meta/filetypes.json',
-            { zzz: fileType({ identifiers: 'x' }) },
-        ],
-        [
-            'a File type whose folder is no text',
-            'meta/filetypes.json',
-            { zzz: fileType({ folder: 1 }) },
-        ],
-        [
-            'a File type whose sections are not text',
-            'meta/filetypes.json',
-            { zzz: fileType({ sections: { a: 1 } }) },
-        ],
-        ['a Composed Enum part that is null', 'composed/zzz.json', { parts: [null] }],
-        [
-            'a Composed Enum part of no known source',
-            'composed/zzz.json',
-            { parts: [{ source: 'custom', values: {} }] },
-        ],
-        [
-            'a Composed Enum part of an Enum without its name',
-            'composed/zzz.json',
-            { parts: [{ source: 'enum' }] },
-        ],
+        ['a part of a tuple that is null', schemaOf(option({ type: 'tuple', parts: [null] }))],
+        ['an Object type whose signs are a list', objectTypes({ signs: ['$'] })],
+        ['an Object type whose followedBy is no list', objectTypes({ followedBy: 'targeter' })],
+        ['a File type whose identifiers are no list', fileTypes(fileType({ identifiers: 'x' }))],
+        ['a File type whose folder is no text', fileTypes(fileType({ folder: 1 }))],
+        ['a File type whose sections are not text', fileTypes(fileType({ sections: { a: 1 } }))],
+        ['a Composed Enum part that is null', composedOf(null)],
+        ['a Composed Enum part of no known source', composedOf({ source: 'custom', values: {} })],
+        ['a Composed Enum part of an Enum without its name', composedOf({ source: 'enum' })],
         [
             'a Composed Enum part whose prefix is no text',
-            'composed/zzz.json',
-            { parts: [{ source: 'enum', enum: 'a', prefix: 1 }] },
+            composedOf({ source: 'enum', enum: 'a', prefix: 1 }),
         ],
         [
             'a Composed Enum part of Nodes whose where has no option',
-            'composed/zzz.json',
-            { parts: [{ source: 'nodes', fileType: 'mob', where: {} }] },
+            composedOf({ source: 'nodes', fileType: 'mob', where: {} }),
         ],
         [
             'a Placeholder whose returnType is no text',
-            'placeholders/ZzzPlugin.json',
-            { 'a.b': { aliases: [], description: '', returnType: 1 } },
+            {
+                placeholders: {
+                    ZzzPlugin: { 'a.b': { aliases: [], description: '', returnType: 1 } },
+                },
+            },
         ],
         [
             'a Placeholder whose description is no text',
-            'placeholders/ZzzPlugin.json',
-            { 'a.b': { aliases: [], description: 1, returnType: 'X' } },
+            {
+                placeholders: {
+                    ZzzPlugin: { 'a.b': { aliases: [], description: 1, returnType: 'X' } },
+                },
+            },
         ],
         [
             'a Meta keyword whose returnValue is no text',
-            'placeholders/metakeywords.json',
-            [{ keyword: 'k', originType: 'A', returnType: 'B', returnValue: 1 }],
+            { metaKeywords: [{ keyword: 'k', originType: 'A', returnType: 'B', returnValue: 1 }] },
         ],
     ] as const) {
         test(`a Custom dataset of the Dataset shape whose new answer has ${title} keeps the stored copy`, async () => {
             customDatasets = [{ source: 'Link', pathOrUrl: url }];
             answer(url, datasetsOf('first'), 200, '"first"');
             await readCustomDatasets(host());
-            answer(url, datasetsFile({ [path]: dataset }), 200, '"broken"');
+            answer(url, datasetsFile(datasets), 200, '"broken"');
 
             const files = await readCustomDatasets(host());
 
             assert.deepStrictEqual(mechanicNames(files), ['first']);
-            assert.ok(warnings[0].includes(path), warnings[0]);
+            assert.ok(warnings[0].includes(loggedName(datasets)), warnings[0]);
             assert.deepStrictEqual(errors, []);
         });
     }
@@ -433,6 +414,7 @@ suite('The stored copies of Custom datasets at a URL', () => {
             'Mechanic',
             [mechanicWith({ attributes: [{ name: 'x' }] })],
         ],
+        ['a Mechanic whose plugin is no text', 'Mechanic', [mechanicWith({ plugin: 1 })]],
         ['an Enum value that is null', 'Enum', { A: null }],
         ['an Enum value whose name is no list', 'Enum', { version: 2, data: { A: { name: 'b' } } }],
     ] as const) {
@@ -452,13 +434,36 @@ suite('The stored copies of Custom datasets at a URL', () => {
         });
     }
 
+    for (const [title, datasets, place] of [
+        ['Enums that are a list', { enums: [] }, 'enums'],
+        [
+            'an Object type whose Mechanics are a list',
+            { objects: { mechanic: [] } },
+            'objects.mechanic',
+        ],
+    ] as const) {
+        test(`a Custom dataset of the Dataset shape whose new answer has ${title}, not by their names, keeps the stored copy`, async () => {
+            customDatasets = [{ source: 'Link', pathOrUrl: url }];
+            answer(url, datasetsOf('first'), 200, '"first"');
+            await readCustomDatasets(host());
+            answer(url, datasetsFile(datasets), 200, '"broken"');
+
+            const files = await readCustomDatasets(host());
+
+            assert.deepStrictEqual(mechanicNames(files), ['first']);
+            assert.ok(warnings[0].includes(`Some of it cannot be read: ${place}: `), warnings[0]);
+            assert.deepStrictEqual(errors, []);
+        });
+    }
+
     test('with no stored copy, an answer with a Dataset that cannot be read loads the Datasets that can, and is not stored', async () => {
         customDatasets = [{ source: 'Link', pathOrUrl: url }];
         answer(
             url,
             datasetsFile({
-                'mechanics/Custom.json': JSON.parse(mechanicFile('first')),
-                'mechanics/Broken.json': 'oops',
+                objects: {
+                    mechanic: { Custom: JSON.parse(mechanicFile('first')), Broken: 'oops' },
+                },
             })
         );
 
@@ -469,21 +474,21 @@ suite('The stored copies of Custom datasets at a URL', () => {
 
         assert.deepStrictEqual(mechanicNames(files), ['first']);
         assert.strictEqual(loadErrors.length, 1);
-        assert.ok(loadErrors[0].includes('mechanics/Broken.json'), loadErrors[0]);
+        assert.ok(loadErrors[0].includes(loggedName(mechanics('oops', 'Broken'))), loadErrors[0]);
         assert.ok(loadErrors[0].includes(url), loadErrors[0]);
         assert.deepStrictEqual(mechanicNames(offline), []);
     });
 
-    test('a new answer with a path that the loader leaves out replaces the stored copy', async () => {
+    test('a new answer with a Dataset that the loader leaves out replaces the stored copy', async () => {
         customDatasets = [{ source: 'Link', pathOrUrl: url }];
         answer(url, datasetsOf('first'), 200, '"first"');
         await readCustomDatasets(host());
         answer(
             url,
             datasetsFile({
-                'mechanics/Custom.json': JSON.parse(mechanicFile('second')),
-                'meta/plugins.json': ['MythicMobs'],
-                'nowhere/Custom.json': {},
+                ...mechanics(JSON.parse(mechanicFile('second'))),
+                plugins: ['MythicMobs'],
+                nowhere: { Custom: {} },
             }),
             200,
             '"second"'

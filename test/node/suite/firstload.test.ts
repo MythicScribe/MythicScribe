@@ -8,11 +8,13 @@ import * as sinon from 'sinon';
 
 import { loadDatasetsAndScan } from '../../../src/common/datasets/datasets';
 import { whenDatasetsLoaded } from '../../../src/core/datasets/datasetLoader';
+import { PUBLISHED_DATASETS_FILE } from '../../../src/core/datasets/publishedDatasets';
 import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getLogger } from '../../../src/core/log';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
 import { readShippedFile } from '../../core/shippedDatasets';
+import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
 // Each test file has its own copy of the extension's code: here, no Datasets have loaded yet.
@@ -34,7 +36,6 @@ suite('The first load of the Datasets', () => {
         this.timeout(60000);
         const shipped = readShippedFile();
         const broken = {
-            plugin: 'MythicMobs',
             class: 'Broken',
             name: ['brokenmechanic'],
             extends: 'nosuch:Foo',
@@ -42,10 +43,15 @@ suite('The first load of the Datasets', () => {
             link: '',
             attributes: [],
         };
-        const datasets = { ...shipped.datasets, 'mechanics/zzbroken.json': [broken] };
         fs.writeFileSync(
-            path.join(folder, 'datasets-v3.json'),
-            JSON.stringify({ ...shipped, datasets })
+            path.join(folder, PUBLISHED_DATASETS_FILE),
+            changedText(shipped, {
+                objects: {
+                    mechanic: {
+                        MythicMobs: [...shipped.datasets.objects.mechanic.MythicMobs, broken],
+                    },
+                },
+            })
         );
         const context = {
             extensionUri: vscode.Uri.file(folder),

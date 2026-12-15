@@ -99,7 +99,7 @@ suite('unknown-name', () => {
         assert.match(found[0].message, /^Unknown mechanic `zzzqqqxxx`\. If the name is right/);
     });
 
-    test('unknown targeters, triggers, conditions and inline conditions are found', () => {
+    test('unknown targeters, triggers and conditions are found, after a `?` and at the start of an entry', () => {
         const text = [
             'a:',
             '  Skills:',
@@ -119,7 +119,7 @@ suite('unknown-name', () => {
             [
                 'Unknown targeter `Slef`',
                 'Unknown trigger `onFoo`',
-                'Unknown inline condition `incombatt`',
+                'Unknown condition `incombatt`',
                 'Unknown condition `incombatt`',
             ]
         );

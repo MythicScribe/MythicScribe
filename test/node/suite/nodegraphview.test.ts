@@ -8,6 +8,7 @@ import * as vscode from 'vscode';
 
 import type { MythicScribeApi } from '../../../src/MythicScribe';
 import { waitFor, waitForMythicScript } from '..';
+import { customDatasetFile } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
 /** What the extension sends the webview of the graph. */
@@ -221,10 +222,7 @@ suite('The graph view', () => {
                 nodes: true,
                 namesIgnoreCase: true,
             };
-            fs.writeFileSync(
-                dataset,
-                JSON.stringify({ shape: 3, datasets: { 'meta/filetypes.json': { dialog } } })
-            );
+            fs.writeFileSync(dataset, JSON.stringify(customDatasetFile({ fileTypes: { dialog } })));
             await settings().update(
                 'customDatasets',
                 [{ source: 'File', pathOrUrl: vscode.Uri.file(dataset).toString() }],

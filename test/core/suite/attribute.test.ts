@@ -9,6 +9,7 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { readLegacyMechanics } from '../../../src/core/datasets/legacyDatasets';
 import { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import { useShippedObjectTypes } from '../shippedDatasets';
 
 function attribute(fields: Partial<Attribute>): MythicAttribute {
     const mechanic = new MythicMechanic(
@@ -31,6 +32,8 @@ function completions(fields: Partial<Attribute>): string[] | undefined {
 }
 
 suite('Attribute', () => {
+    suiteSetup(() => useShippedObjectTypes());
+
     setup(() => {
         const handler = getScribeEnumHandler();
         handler.emptyDatasets();
@@ -162,11 +165,8 @@ suite('Attribute', () => {
         });
     });
 
-    test('an Enum with a special meaning is marked as such', () => {
-        assert.strictEqual(
-            attribute({ type: 'enum', enum: 'conditions' }).specialValue,
-            'conditions'
-        );
+    test('a list of lines of an Object type names it', () => {
+        assert.strictEqual(attribute({ type: 'list', lines: 'condition' }).lines, 'condition');
     });
 
     test('its description of the type is the Java class, or else the type', () => {

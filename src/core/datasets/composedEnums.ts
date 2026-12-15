@@ -1,24 +1,24 @@
 /**
  * The Composed Enums: Enums whose values the extension gathers from the user's files and the
- * other Datasets. A Dataset at `composed/<name>.json` says what each is made of, in parts; this
- * module knows how to read each of the five sources of a part. See "Composed Enum" in
- * `GLOSSARY.md`.
+ * other Datasets. The `parts` of an Enum say what it is made of; this module knows how to read
+ * each of the five sources of a part. An Enum with `values` too holds them after its parts. See
+ * "Composed Enum" in `GLOSSARY.md`.
  */
 import { isNodeKind, type NodeKind } from '@core/fileType';
-import { getLogger } from '@core/log';
 
 import { getListedValues } from './attributeValues';
-import { type BuiltInDatasets, COMPOSED_ENUMS_FOLDER, datasetName } from './publishedDatasets';
+import { valuesInVersion } from './enumSources';
 import { getSchema } from './schemaDatasets';
-import { AbstractScribeEnum, getScribeEnumHandler, type ScribeEnumHandlerImpl } from './ScribeEnum';
-import { ScribeMechanicHandler } from './ScribeMechanic';
-import type {
-    ComposedEnum,
-    ComposedEnumPart,
-    EnumDatasetValue,
-    NodesPart,
-    NodesWhere,
-} from './types/Enum';
+import {
+    AbstractScribeEnum,
+    attributesOfValues,
+    FormatEnum,
+    getScribeEnumHandler,
+    type ScribeEnumHandlerImpl,
+} from './ScribeEnum';
+import { registryOf } from './ScribeMechanic';
+import type { Attribute } from './types/Attribute';
+import type { ComposedEnumPart, Enum, EnumDatasetValue, NodesPart, NodesWhere } from './types/Enum';
 
 /**
  * What the parts of `nodes` read of a Node, a `MythicNode`: named so here, as the Nodes import
@@ -55,20 +55,6 @@ export function setNodesInFiles(store: NodesInFiles): void {
     nodesInFiles = store;
 }
 
-/** A Composed Enum of a Dataset, by its name. */
-export interface ComposedEnumFile {
-    name: string;
-    recipe: ComposedEnum;
-}
-
-/** The Composed Enums of the built-in Datasets. */
-export function readComposedEnums(datasets: BuiltInDatasets): ComposedEnumFile[] {
-    return datasets.pathsIn(COMPOSED_ENUMS_FOLDER).map((path) => ({
-        name: datasetName(path),
-        recipe: datasets.object<ComposedEnum>(path),
-    }));
-}
-
 /**
  * What `read` gives, with the item on the path while it reads; `onLoop` if the item is already
  * on it. The guard of the walks through the `enum` parts, so that Enums that name each other end.
@@ -91,17 +77,17 @@ function unlessOnPath<Item, Result>(
 }
 
 /**
- * A part of the code's own, which no Dataset writes: the values of a Custom dataset's Enum at the
- * name of the Composed Enum, each with its description.
+ * A part of the code's own, which no Dataset writes: the `values` that an Enum lists beside its
+ * `parts`, or those of another Dataset at its name, each with its description.
  */
-interface CustomEnumPart {
-    source: 'custom';
+interface ListedPart {
+    source: 'listed';
     values: Map<string, EnumDatasetValue>;
     prefix?: undefined;
 }
 
-/** A part of a Composed Enum: one that a Dataset at `composed/` writes, or a Custom Enum. */
-type Part = ComposedEnumPart | CustomEnumPart;
+/** A part of a Composed Enum: one that a Dataset writes, or the values that one lists. */
+type Part = ComposedEnumPart | ListedPart;
 
 /** The Composed Enums whose values are being gathered: one that names itself gives no more. */
 const gathering = new Set<ComposedScribeEnum>();
@@ -112,15 +98,15 @@ class ComposedScribeEnum extends AbstractScribeEnum {
         readonly parts: Part[],
         readonly handler: ScribeEnumHandlerImpl
     ) {
-        super({ identifier, path: '' });
+        super(identifier);
     }
 
     /** Its values now: the Nodes change as the files do. A later part wins over an earlier one. */
-    override getDataset(): Map<string, EnumDatasetValue> {
+    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
         return unlessOnPath(gathering, this, new Map<string, EnumDatasetValue>(), () => {
             const values = new Map<string, EnumDatasetValue>();
             for (const part of this.parts) {
-                for (const [value, about] of valuesOf(part, this.handler)) {
+                for (const [value, about] of valuesOf(part, this.handler, opensColourPicker)) {
                     values.set((part.prefix ?? '') + value, about);
                 }
             }
@@ -129,41 +115,82 @@ class ComposedScribeEnum extends AbstractScribeEnum {
     }
 
     /**
-     * Adds the values of a Custom dataset's Enum of its name, as `addEnum` does: they join it as a
-     * part after the parts it has, so they win over the values they share.
+     * Adds the values that an Enum of its name lists, as `addEnum` does: they join it as a part
+     * after the parts it has, so they win over the values they share.
      */
     override expandDataset(values: Map<string, EnumDatasetValue>): void {
-        this.parts.push({ source: 'custom', values });
+        this.parts.push({ source: 'listed', values });
+    }
+
+    /**
+     * Those of its values that its Datasets list, where no later part has replaced them: no other
+     * part has values with Attributes. A part of a colour Enum opens no colour picker here.
+     */
+    override getAttributes(): Attribute[] {
+        const listed = new Set(
+            this.parts.flatMap((part) =>
+                part.source === 'listed' ? [...part.values.values()] : []
+            )
+        );
+        if (listed.size === 0) {
+            return [];
+        }
+        return attributesOfValues(
+            [...this.getDataset(false).values()].filter((value) => listed.has(value))
+        );
     }
 }
 
 /**
- * Adds the Composed Enums to the Enums: those of a Custom dataset after the built-in ones. One at
- * a name that a Composed Enum has already adds its parts to it; one at the name of another Enum
- * is left out.
+ * Adds the parts of an Enum to the Enum of its name, after the parts and the values it has, or as a
+ * new one: with parts, an Enum is a Composed Enum. It throws for one that opens the colour picker.
  */
-export function addComposedEnums(handler: ScribeEnumHandlerImpl, files: ComposedEnumFile[]): void {
-    for (const { name, recipe } of files) {
-        const identifier = name.toLowerCase();
-        const parts = Array.isArray(recipe.parts) ? recipe.parts : [];
-        const existing = handler.getEnum(identifier);
-        if (existing instanceof ComposedScribeEnum) {
-            existing.parts.push(...parts);
-        } else if (existing) {
-            getLogger().warn(`The Composed Enum ${name} has the name of another Enum: left out`);
-        } else {
-            handler.enums.set(identifier, new ComposedScribeEnum(identifier, [...parts], handler));
-        }
+function addParts(handler: ScribeEnumHandlerImpl, name: string, parts: ComposedEnumPart[]): void {
+    const identifier = name.toLowerCase();
+    const existing = handler.getEnum(identifier);
+    if (existing instanceof ComposedScribeEnum) {
+        existing.parts.push(...parts);
+        return;
+    }
+    if (existing instanceof FormatEnum) {
+        throw new Error(`The Enum ${name} opens the colour picker, and takes no parts`);
+    }
+    const listed: Part[] = existing ? [{ source: 'listed', values: existing.getDataset() }] : [];
+    handler.enums.set(
+        identifier,
+        new ComposedScribeEnum(identifier, [...listed, ...parts], handler)
+    );
+}
+
+/**
+ * Adds the Enum of a Dataset to the Enums: its parts, then its values in the Minecraft version, so
+ * that the values win, each after what an Enum of the name has already.
+ */
+export function addEnumDataset(
+    handler: ScribeEnumHandlerImpl,
+    name: string,
+    { parts, values }: Enum,
+    minecraftVersion?: string
+): void {
+    if (parts) {
+        addParts(handler, name, parts);
+    }
+    if (values || !parts) {
+        handler.addEnum(name, valuesInVersion(values, minecraftVersion));
     }
 }
 
-/** The values that a part gives, before its prefix. */
-function valuesOf(part: Part, handler: ScribeEnumHandlerImpl): Map<string, EnumDatasetValue> {
+/** The values that a part gives, before its prefix: see {@link AbstractScribeEnum.getDataset}. */
+function valuesOf(
+    part: Part,
+    handler: ScribeEnumHandlerImpl,
+    opensColourPicker = true
+): Map<string, EnumDatasetValue> {
     switch (part.source) {
         case 'nodes':
             return nodesOf(part.fileType, part.where);
         case 'enum':
-            return handler.getEnum(part.enum)?.getDataset() ?? new Map();
+            return handler.getEnum(part.enum)?.getDataset(opensColourPicker) ?? new Map();
         case 'objects':
             return mechanicNamesOf(part.objectType);
         case 'options':
@@ -175,7 +202,7 @@ function valuesOf(part: Part, handler: ScribeEnumHandlerImpl): Map<string, EnumD
                     { description: '' },
                 ])
             );
-        case 'custom':
+        case 'listed':
             return part.values;
         default:
             return new Map();
@@ -201,13 +228,10 @@ function meets(node: NodeOfFile, where: NodesWhere, nodes: NodeLookup): boolean 
     return value !== undefined && value.toLowerCase() === String(where.value).toLowerCase();
 }
 
-/** Every name of every Mechanic of the Object type whose Mechanics are in the folder. */
-function mechanicNamesOf(folder: string): Map<string, EnumDatasetValue> {
+/** Every name of every Mechanic of the Object type: none when no registry is of it. */
+function mechanicNamesOf(objectType: string): Map<string, EnumDatasetValue> {
     const values = new Map<string, EnumDatasetValue>();
-    const registry = Object.values(ScribeMechanicHandler.registry).find(
-        (candidate) => candidate.folder === folder
-    );
-    for (const mechanic of registry?.getMechanics() ?? []) {
+    for (const mechanic of registryOf(objectType)?.getMechanics() ?? []) {
         for (const name of mechanic.name) {
             values.set(name, { description: mechanic.description ?? undefined });
         }

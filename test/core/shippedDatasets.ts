@@ -2,18 +2,16 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { addEnumDataset } from '../../src/core/datasets/composedEnums';
 import {
-    addComposedEnums,
-    type ComposedEnumFile,
-    readComposedEnums,
-} from '../../src/core/datasets/composedEnums';
-import {
-    BuiltInDatasets,
-    META_DATASETS,
+    type BuiltInDatasets,
     parsePublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../src/core/datasets/publishedDatasets';
+import { type ObjectTypeId, setObjectTypes } from '../../src/core/datasets/objectTypes';
 import { getScribeEnumHandler } from '../../src/core/datasets/ScribeEnum';
+import { ScribeMechanicHandler } from '../../src/core/datasets/ScribeMechanic';
+import { type Enum } from '../../src/core/datasets/types/Enum';
 import { builtInNamesOf, type NodeKind, setFileTypes } from '../../src/core/fileType';
 import { type FileType } from '../../src/core/fileTypes';
 
@@ -44,12 +42,12 @@ export function readShippedFile() {
 
 /** The Datasets that the extension ships. */
 export function shippedDatasets(): BuiltInDatasets {
-    return new BuiltInDatasets(readShippedFile().datasets);
+    return readShippedFile().datasets;
 }
 
 /** The file types that the extension ships. */
 export function shippedFileTypes(): Record<string, FileType> {
-    return shippedDatasets().object(META_DATASETS.fileTypes);
+    return shippedDatasets().fileTypes;
 }
 
 /**
@@ -62,6 +60,23 @@ export function useShippedFileTypes(): void {
 }
 
 /**
+ * Puts the Object types that the extension ships in use, each with an empty registry. They come
+ * with the Datasets too: a test that reads Mechanic lines, or adds Mechanics, and loads no Datasets
+ * needs this.
+ */
+export function useShippedObjectTypes(): void {
+    setObjectTypes(shippedDatasets().objectTypes);
+    ScribeMechanicHandler.replaceRegistries();
+}
+
+/** Each sign of an Object type that the extension ships: the data can add one. */
+export function shippedSigns(type: ObjectTypeId): string[] {
+    const signs = Object.keys(shippedDatasets().objectTypes[type].signs ?? {});
+    assert.ok(signs.length > 0, `the shipped Object type ${type} has signs`);
+    return signs;
+}
+
+/**
  * The Enum of a kind's Built-in names, as the code finds it: through `builtInNamesOf`, so after
  * `useShippedFileTypes`. A test names that Enum through this, as the data can rename it.
  */
@@ -71,7 +86,18 @@ export function shippedBuiltInNames(kind: NodeKind): string {
     return names;
 }
 
-let shippedComposedEnums: ComposedEnumFile[] | undefined;
+/** The parts of each Composed Enum that the extension ships, by its name. */
+let composedEnums: [name: string, Pick<Enum, 'parts'>][] | undefined;
+
+/** Adds to the Enums in use the parts of each shipped Composed Enum whose name `isAdded` takes. */
+export function addShippedComposedEnums(isAdded: (name: string) => boolean): void {
+    composedEnums ??= Object.entries(shippedDatasets().enums).flatMap(([name, { parts }]) =>
+        parts ? [[name, { parts }]] : []
+    );
+    for (const [name, data] of composedEnums.filter(([name]) => isAdded(name))) {
+        addEnumDataset(getScribeEnumHandler(), name, data);
+    }
+}
 
 /**
  * Call it in a suite: before each test, adds the Composed Enums that the extension ships to the
@@ -80,12 +106,7 @@ let shippedComposedEnums: ComposedEnumFile[] | undefined;
  */
 export function useShippedComposedEnums(): void {
     setup(() => {
-        shippedComposedEnums ??= readComposedEnums(shippedDatasets());
-        const handler = getScribeEnumHandler();
-        addComposedEnums(
-            handler,
-            shippedComposedEnums.filter(({ name }) => !handler.getEnum(name))
-        );
+        addShippedComposedEnums((name) => !getScribeEnumHandler().getEnum(name));
     });
     suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
 }

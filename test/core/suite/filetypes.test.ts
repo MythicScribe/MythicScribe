@@ -1,7 +1,12 @@
 import * as assert from 'assert';
 
+import { getFileType, isMythicFile } from '../../../src/core/fileType';
 import { getFileRegex } from '../../../src/core/fileTypes';
-import { shippedFileTypes } from '../shippedDatasets';
+import { setLogger } from '../../../src/core/log';
+import { setSettings } from '../../../src/core/settings';
+import { defaultSettings } from '../defaultSettings';
+import { quiet } from '../quietLogger';
+import { shippedFileTypes, useShippedFileTypes } from '../shippedDatasets';
 
 suite('File types', () => {
     /** The types whose regex a path matches. */
@@ -30,6 +35,59 @@ suite('File types', () => {
         assert.deepStrictEqual(typesOf('/MythicMobs/files/boss.Mob.yml'), ['mob']);
         assert.deepStrictEqual(typesOf('/MythicMobs/Files/boss.yml'), []);
         assert.deepStrictEqual(typesOf('/MythicMobs/boss.mob.yml'), []);
+    });
+
+    test('a folder, a file and an identifier are names, whatever characters they have', () => {
+        const about = { title: 'Zzz', plugin: 'Zzz' };
+        const matches = (type: object, path: string) =>
+            new RegExp(getFileRegex({ ...about, ...type })).test(path);
+        assert.ok(matches({ folder: 'Q(1)' }, '/MythicMobs/q(1)/a.yml'));
+        assert.ok(matches({ folder: 'My.Quests+' }, '/MythicMobs/My.Quests+/a.yml'));
+        assert.ok(!matches({ folder: 'My.Quests' }, '/MythicMobs/MyxQuests/a.yml'));
+        assert.ok(matches({ file: 'con[fig]/a.b.yml' }, '/MythicMobs/con[fig]/a.b.yml'));
+        assert.ok(!matches({ file: 'a.b.yml' }, '/MythicMobs/axb.yml'));
+        assert.ok(matches({ identifiers: ['c++'] }, '/MythicMobs/Files/x.C++.yml'));
+    });
+
+    suite('with a pattern of the settings that is no regex', () => {
+        const mobs = 'file:///w/MythicMobs/Mobs/a.yml';
+        const skills = 'file:///w/MythicMobs/Skills/a.yml';
+        let warnings: string[] = [];
+
+        /** Uses the settings with this pattern in place of the one of the name. */
+        function usePattern(of: string, pattern: string): void {
+            const settings = defaultSettings();
+            warnings = [];
+            setLogger({ ...quiet, warn: (message) => warnings.push(message) });
+            setSettings({
+                ...settings,
+                fileRegex: (name) => (name === of ? pattern : settings.fileRegex(name)),
+            });
+        }
+
+        suiteSetup(useShippedFileTypes);
+        teardown(() => {
+            setLogger(quiet);
+            setSettings(defaultSettings());
+        });
+
+        test('a file type has the pattern of the data, and the others theirs, and the log names it once', () => {
+            usePattern('Mob', 'Mobs(');
+
+            assert.strictEqual(getFileType(mobs)?.key, 'mob');
+            assert.strictEqual(getFileType(skills)?.key, 'metaskill');
+            assert.strictEqual(warnings.length, 1, warnings.join('\n'));
+            assert.ok(warnings[0].includes('`Mob`'), warnings[0]);
+            assert.ok(warnings[0].includes('Mobs('), warnings[0]);
+        });
+
+        test('no folder is the MythicMobs folder, and the log says so', () => {
+            usePattern('MythicMobs', 'Mythic(');
+
+            assert.strictEqual(isMythicFile(mobs), false);
+            assert.strictEqual(isMythicFile(skills), false);
+            assert.strictEqual(warnings.length, 1, warnings.join('\n'));
+        });
     });
 
     test('no two types share a name', () => {

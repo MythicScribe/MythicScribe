@@ -1,20 +1,8 @@
-// The types are generated from `datasets-v3.shape.json`, the Dataset shape: see `generated.ts`.
-import type { EnumDatasetValue, SoundValue } from './generated';
+// The types are generated from `json-schemas/datasets-v4.shape.json`, the Dataset shape: see
+// `generated.ts`.
+import type { EnumDatasetValue } from './generated';
 
-export type {
-    ComposedEnum,
-    ComposedEnumPart,
-    Enum,
-    EnumDatasetValue,
-    NodesPart,
-    NodesWhere,
-    SoundValue,
-} from './generated';
+export type { ComposedEnumPart, Enum, EnumDatasetValue, NodesPart, NodesWhere } from './generated';
 
-/**
- * Whether a value of the `sound` Enum declares its sound files. A custom Dataset can add a
- * value without them.
- */
-export function isSoundValue(value: EnumDatasetValue | undefined): value is SoundValue {
-    return value !== undefined && 'sounds' in value && Array.isArray(value.sounds);
-}
+/** The values of an Enum in one Minecraft version, by their keys. */
+export type EnumValues = Record<string, EnumDatasetValue>;

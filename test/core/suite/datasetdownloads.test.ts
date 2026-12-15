@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import {
+    deleteLeftoverStorage,
     downloadNewerDatasets,
     readPublishedDatasets,
 } from '../../../src/core/datasets/datasetCopies';
@@ -72,7 +73,7 @@ suite('Newer data from GitHub, where the extension runs', () => {
 
 suite('jsDelivr when raw fails', () => {
     const JSDELIVR_URL =
-        'https://cdn.jsdelivr.net/gh/MythicScribe/MythicScribe-Data@published/datasets-v3.json';
+        'https://cdn.jsdelivr.net/gh/MythicScribe/MythicScribe-Data@published/datasets-v4.json';
     let storage: string;
     let build: number;
     /** Each request, in order: its URL and what it was sent with. */
@@ -229,5 +230,28 @@ suite('jsDelivr when raw fails', () => {
         assert.ok(errors[0].includes(`${PUBLISHED_DATASETS_URL} answered 502`), errors[0]);
         assert.ok(errors[1].includes(JSDELIVR_URL), errors[1]);
         assert.ok(errors[1].includes('fetch failed'), errors[1]);
+    });
+});
+
+suite('What is left of the Published datasets of shape 3', () => {
+    let storage: string;
+
+    setup(() => {
+        storage = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
+    });
+
+    teardown(() => fs.rmSync(storage, { recursive: true }));
+
+    test('its Downloaded copy and the parts that a crash left of it are deleted, and the copy in use stays', async () => {
+        const part = 'datasets-v3.json.1700000000000-abc.part';
+        for (const name of ['datasets-v3.json', part, 'datasets-v4.json']) {
+            fs.writeFileSync(path.join(storage, name), '{}');
+        }
+        const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+        fs.utimesSync(path.join(storage, part), twoHoursAgo, twoHoursAgo);
+
+        await deleteLeftoverStorage(nodeDatasetHost(storage));
+
+        assert.deepStrictEqual(fs.readdirSync(storage), ['datasets-v4.json']);
     });
 });
