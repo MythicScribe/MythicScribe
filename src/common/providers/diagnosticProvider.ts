@@ -29,10 +29,21 @@ export function checkOf({ source, code }: vscode.Diagnostic): Check | undefined 
     return source === SOURCE ? Check.find((check) => check === code) : undefined;
 }
 
-/** Shows the Findings of a store as the entries of the collection. */
+/**
+ * Shows the Findings of a store as the entries of the collection. Each `set` and `delete` is a
+ * message to the editor, and with every Check off by default most lists are empty: an empty list
+ * takes away the entry of a document that has one, and sends nothing for one that has none.
+ */
 export function reportFindingsTo(diagnostics: vscode.DiagnosticCollection): FindingsReport {
     return {
-        report: (uri, findings) => diagnostics.set(toVsUri(uri), findings.map(toDiagnostic)),
+        report: (uri, findings) => {
+            const vsUri = toVsUri(uri);
+            if (findings.length > 0) {
+                diagnostics.set(vsUri, findings.map(toDiagnostic));
+            } else if (diagnostics.has(vsUri)) {
+                diagnostics.delete(vsUri);
+            }
+        },
         forget: (uri) => diagnostics.delete(toVsUri(uri)),
         forgetAll: () => diagnostics.clear(),
     };
