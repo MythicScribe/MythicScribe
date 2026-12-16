@@ -11,7 +11,7 @@ import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
-import { linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
+import { type LineObject, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
 import {
@@ -128,9 +128,12 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
         silenced: silencedRows(text),
     };
     const range = rangesOf(text);
-    readUnknownNames(text, fileType, range, reading);
+    // Read once: the unknown names and the Links of metaskills both ask for them. Comments are
+    // blanked first: one before a value that goes on to another row hides that row's objects.
+    const mechanicObjects = objectsOfMechanicLines(blankComments(text), linesOfKeys(fileType));
+    readUnknownNames(mechanicObjects, range, reading);
     readRepeatedKeys(text, fileType, range, reading);
-    const links = findLinks(text, fileType);
+    const links = findLinks(text, fileType, mechanicObjects);
     const askedOptions = optionsAskedOf(fileType.kind);
     for (const { start, keyRow, key, end } of nodePlaces(text)) {
         const keyEnd = key.start + key.text.length;
@@ -201,13 +204,12 @@ function readLinks({ node, range, reading }: NodeReader, links: Link[]): void {
 // --- Names that no Dataset knows ---
 
 /**
- * Each name on the Mechanic lines of the text that no Dataset knows is a Finding: of
- * `disabled-plugin-name` when only disabled plugins know it, else of `unknown-name`. An empty
- * name, and a name with a placeholder (`<...>`) in it, are not checked.
+ * Each name on the Mechanic lines of the text (their `objects`) that no Dataset knows is a
+ * Finding: of `disabled-plugin-name` when only disabled plugins know it, else of `unknown-name`.
+ * An empty name, and a name with a placeholder (`<...>`) in it, are not checked.
  */
 function readUnknownNames(
-    text: string,
-    fileType: NodeFileType,
+    objects: LineObject[],
     range: (start: number, end: number) => Range,
     reading: FileReading
 ): void {
@@ -217,10 +219,7 @@ function readUnknownNames(
         known.set(type, names);
         return names;
     };
-    for (const { name, type, mechanic, start, end } of objectsOfMechanicLines(
-        text,
-        linesOfKeys(fileType)
-    )) {
+    for (const { name, type, mechanic, start, end } of objects) {
         if (!type || mechanic || name === '' || name.includes('<')) {
             continue;
         }

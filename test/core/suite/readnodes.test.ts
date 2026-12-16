@@ -113,6 +113,23 @@ suite('Reading Nodes', () => {
         );
     });
 
+    test('a metaskill call in a list that follows an inline comment is a Link', () => {
+        const text = [
+            'Foo:',
+            '  Skills:',
+            '  - randomskill{skills= # choose a skill',
+            '      [ - skill:Real ]',
+            '    }',
+            '',
+        ].join('\n');
+        const [foo] = readNodes(text, nodeFileType('metaskill'), uri).nodes;
+
+        assert.deepStrictEqual(
+            foo.links.map(({ link, range }) => `${link.kind} ${link.name} ${at(range)}`),
+            ['skill Real 3:16']
+        );
+    });
+
     test('a template named twice is a finding on its own line, in any Node (B9)', () => {
         const stat = nodeFileType('stat', {
             ParentStats: { type: 'list', of: 'stat', template: true, description },

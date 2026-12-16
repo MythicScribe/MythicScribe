@@ -11,6 +11,7 @@ import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
+import { assertQuick } from '../quick';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 const mobsFile = 'file:///w/MythicMobs/Mobs/a.yml';
@@ -44,9 +45,22 @@ suite('unknown-name', () => {
 
     /** The `unknown-name` Findings of a text, each as the text at its range and its message. */
     function unknownNames(text: string, uri = skillsFile): { name: string; message: string }[] {
+        read(text, uri);
+        return unknownNamesOfStoredFindings(text, uri);
+    }
+
+    /** Hands the text to the store, as the extension does when a document opens or changes. */
+    function read(text: string, uri = skillsFile): void {
         const fileType = getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         store.replaceDocument(uri, fileType, text);
+    }
+
+    /** `unknownNames` of the Findings the store already holds: the text is not read again. */
+    function unknownNamesOfStoredFindings(
+        text: string,
+        uri = skillsFile
+    ): { name: string; message: string }[] {
         const rows = text.split('\n');
         return store
             .findingsOf(uri)
@@ -74,6 +88,39 @@ suite('unknown-name', () => {
         assert.match(found[0].message, /Custom dataset/);
         assert.match(found[0].message, /"off"/);
         assert.match(found[0].message, /`# mythicscribe-disable-next-line unknown-name`/);
+    });
+
+    test('a mechanic in a list that follows an inline comment is one too', () => {
+        const text = [
+            'a:',
+            '  Skills:',
+            '  - randomskill{skills= # choose a skill',
+            '      [ - damge{a=1} ]',
+            '    }',
+        ].join('\n');
+
+        assert.deepStrictEqual(names(text), ['damge']);
+    });
+
+    test('3,000 rows with the same unknown mechanic, targeter and condition are read at once, each name suggesting its near name', () => {
+        const rows = 3000;
+        const text = [
+            'Foo:',
+            '  Skills:',
+            ...Array<string>(rows).fill('  - damge{a=1} @slef ?incombatt'),
+        ].join('\n');
+        const near = new Map([
+            ['damge', 'damage'],
+            ['slef', 'self'],
+            ['incombatt', 'incombat'],
+        ]);
+
+        assertQuick(() => read(text));
+        const found = unknownNamesOfStoredFindings(text);
+        assert.strictEqual(found.length, 3 * rows);
+        for (const { name, message } of found) {
+            assert.ok(message.includes(`Did you mean \`${near.get(name)}\`?`), message);
+        }
     });
 
     test('the line comment silences it', () => {

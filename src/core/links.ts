@@ -14,6 +14,7 @@ import { nodeNamesInPlaceholder } from '@core/datasets/ScribePlaceholder';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@core/fileType';
 import {
+    type LineObject,
     linesOfKeys,
     LinesOfKey,
     objectsOfMechanicLines,
@@ -178,15 +179,22 @@ export function isNamed(
 
 /**
  * Each Link of a text of the file type, in the order of the rules. Whether a Built-in name is
- * one depends on the other files: see `isLink`.
+ * one depends on the other files: see `isLink`. A caller that has read the objects of the text's
+ * Mechanic lines (`objectsOfMechanicLines` of `blankComments(text)` and `linesOfKeys(fileType)`)
+ * passes them, so they are not read twice. They must come from the comment-blanked text: an
+ * inline comment before a value that goes on to another row hides that row's objects.
  */
-export function findLinks(text: string, fileType: LinkFileType): Link[] {
+export function findLinks(
+    text: string,
+    fileType: LinkFileType,
+    mechanicObjects?: LineObject[]
+): Link[] {
     const code = blankComments(text);
     const linesOf = linesOfKeys(fileType);
     return [
         ...findOptionLinks(code, fileType),
         ...findAttributeLinks(code, linesOf),
-        ...findSkillLinks(code, linesOf),
+        ...findSkillLinks(mechanicObjects ?? objectsOfMechanicLines(code, linesOf)),
         ...findConditionActionLinks(code, linesOf),
         ...findPlaceholderLinks(code),
         ...findCommentLinks(text),
@@ -425,10 +433,11 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 /**
  * `- skill:Name`, where a mechanic line names a mechanic: under a key of mechanic lines, or in an
- * inline skill list. A metaskill that is a Lambda Mechanic is a Link too.
+ * inline skill list. A metaskill that is a Lambda Mechanic is a Link too. Read from the objects
+ * of the text's Mechanic lines.
  */
-function findSkillLinks(text: string, linesOf: LinesOfKey): Link[] {
-    return objectsOfMechanicLines(text, linesOf).flatMap(({ metaskill, end }) => {
+function findSkillLinks(objects: LineObject[]): Link[] {
+    return objects.flatMap(({ metaskill, end }) => {
         return metaskill
             ? [newLink('skill', ['metaskill'], metaskill, end - metaskill.length)]
             : [];

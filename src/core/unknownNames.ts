@@ -23,7 +23,7 @@ export function disabledPluginMessage(type: ObjectTypeId, name: string, plugins:
 
 /** The message of `unknown-name`: the name, and the one known name near it, if one is. */
 export function unknownNameMessage(type: ObjectTypeId, name: string, known: string[]): string {
-    const near = nearName(name, known);
+    const near = rememberedNearName(name, known);
     return [
         `Unknown ${titleOf(type)} \`${name}\`.`,
         ...(near ? [`Did you mean \`${near}\`?`] : []),
@@ -32,8 +32,69 @@ export function unknownNameMessage(type: ObjectTypeId, name: string, known: stri
     ].join(' ');
 }
 
+/**
+ * How many lists of known names keep their suggestions: the Object types of one file alternate,
+ * and each new set of Datasets, or Lambda Mechanic that comes or goes, makes new lists.
+ */
+const maxKeptLists = 8;
+
+/**
+ * How many names each list keeps the suggestion of. Typing a name makes a new unknown name at
+ * each letter, so without a bound a list would keep every name typed while its Datasets last.
+ */
+const maxKeptNames = 1000;
+
+/**
+ * The remembered suggestions. A list of known names is known by its names, not by its array: each
+ * file builds its own arrays, and the names can change between files.
+ */
+const remembered = {
+    /** The key of each list that a caller has handed in: its names, one per row. */
+    keys: new WeakMap<readonly string[], string>(),
+    /**
+     * The suggestion of each lower-cased name, by the key of the list it was looked up in, the
+     * most recently used list last.
+     */
+    byKey: new Map<string, Map<string, string | undefined>>(),
+
+    /** The suggestions of a list, which becomes the most recently used; the oldest list goes. */
+    of(known: readonly string[]): Map<string, string | undefined> {
+        let key = this.keys.get(known);
+        if (key === undefined) {
+            key = known.join('\n');
+            this.keys.set(known, key);
+        }
+        const suggestions = this.byKey.get(key) ?? new Map<string, string | undefined>();
+        this.byKey.delete(key);
+        this.byKey.set(key, suggestions);
+        for (const oldest of this.byKey.keys()) {
+            if (this.byKey.size <= maxKeptLists) {
+                break;
+            }
+            this.byKey.delete(oldest);
+        }
+        return suggestions;
+    },
+};
+
+/** `nearName`, remembered for the last few lists of known names. */
+function rememberedNearName(name: string, known: readonly string[]): string | undefined {
+    const suggestions = remembered.of(known);
+    const lowerName = name.toLowerCase();
+    if (suggestions.has(lowerName)) {
+        return suggestions.get(lowerName);
+    }
+    if (suggestions.size >= maxKeptNames) {
+        // The name remembered first goes: a Map keeps the order its keys were set in.
+        suggestions.delete(suggestions.keys().next().value!);
+    }
+    const near = nearName(lowerName, known);
+    suggestions.set(lowerName, near);
+    return near;
+}
+
 /** The one known name that is one or two letters away from the name, case ignored, if one is. */
-function nearName(name: string, known: string[]): string | undefined {
+function nearName(name: string, known: readonly string[]): string | undefined {
     const lowerName = name.toLowerCase();
     const near = new Map<string, string>();
     for (const other of known) {

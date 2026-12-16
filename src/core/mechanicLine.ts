@@ -24,7 +24,7 @@ import { isCommentRow, rowEnd, rowStart, startsComment, type Word } from '@core/
 export type LinesOfKey = (key: string) => ObjectTypeId | undefined;
 
 /** A mechanic, targeter, trigger, condition and so on, that a line names. */
-interface LineObject {
+export interface LineObject {
     /** As written, without its sign or a trigger's argument. */
     name: string;
     /** Unknown for the first word of an entry under a key that holds no mechanic lines. */
