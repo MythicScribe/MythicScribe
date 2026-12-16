@@ -1,4 +1,5 @@
 import * as assert from 'assert';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -11,6 +12,7 @@ import {
     settingsFor,
 } from '../../../scripts/core/checkFolder';
 import { drawsFromEveryNodeOf, setNodesInFiles } from '../../../src/core/datasets/composedEnums';
+import { PUBLISHED_DATASETS_FILE } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
@@ -110,6 +112,62 @@ suite('pnpm run check-configs', () => {
                 'Skills/strike.yml:3: missing-node',
             ]);
             assert.deepStrictEqual(await findingsOfPack('unnamed/Mobs/pack', pack), inMythicMobs);
+        });
+
+        test('a file of Nodes that cannot be read is among the files unread, not the files read', async () => {
+            const root = path.join(packs, 'unreadable/MythicMobs');
+            fs.mkdirSync(path.join(root, 'Skills'), { recursive: true });
+            fs.writeFileSync(path.join(root, 'Skills/good.yml'), 'Good:\n  Skills:\n  - delay 1\n');
+            fs.writeFileSync(
+                path.join(root, 'Skills/locked.yml'),
+                'Locked:\n  Skills:\n  - delay 1\n'
+            );
+            setSettings(settingsFor(root));
+            const { files, unread } = await findingsOfFolder(root, (file) =>
+                path.basename(file) === 'locked.yml'
+                    ? Promise.reject(new Error('EACCES: permission denied'))
+                    : fs.promises.readFile(file)
+            );
+            assert.deepStrictEqual(files, ['Skills/good.yml']);
+            assert.deepStrictEqual(unread, ['Skills/locked.yml']);
+        });
+    });
+
+    suite('loadDatasets', () => {
+        /**
+         * What `loadDatasets` does with the Bundled copy in `bundled`, in a process of its own, so
+         * that no Datasets are in use before: `loaded`, or the message it throws.
+         */
+        function loadInNewProcess(bundled: string): string {
+            const script = [
+                "const { loadDatasets } = require('./scripts/core/checkFolder');",
+                `loadDatasets(${JSON.stringify(storage)}, ${JSON.stringify(bundled)}, true).then(`,
+                "    () => console.log('loaded'),",
+                '    (error) => console.log(error.message)',
+                ');',
+            ].join('\n');
+            const output = execFileSync(process.execPath, ['--require', 'tsx/cjs', '-e', script], {
+                cwd: checkoutRoot(),
+                encoding: 'utf8',
+            });
+            // The last line: the logger may write before it.
+            return output.trim().split('\n').at(-1) ?? '';
+        }
+
+        test('a Bundled copy that is not valid JSON fails the load', function () {
+            this.timeout(60000);
+            const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-broken-'));
+            try {
+                fs.writeFileSync(path.join(bundled, PUBLISHED_DATASETS_FILE), '{ not JSON');
+                assert.match(loadInNewProcess(bundled), /could not be read/);
+            } finally {
+                fs.rmSync(bundled, { recursive: true });
+            }
+        });
+
+        test('the Bundled copy of this checkout loads', function () {
+            this.timeout(60000);
+            assert.strictEqual(loadInNewProcess(checkoutRoot()), 'loaded');
         });
     });
 

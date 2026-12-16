@@ -9,8 +9,9 @@ import { glob } from 'glob';
 import { URI } from 'vscode-uri';
 
 import { setNodesInFiles } from '../../src/core/datasets/composedEnums';
-import { readAndUseDatasets } from '../../src/core/datasets/datasetLoader';
+import { builtInBuild, readAndUseDatasets } from '../../src/core/datasets/datasetLoader';
 import { setLambdaMechanics } from '../../src/core/datasets/ScribeMechanic';
+import { PUBLISHED_DATASETS_FILE } from '../../src/core/datasets/publishedDatasets';
 import { mobVariables } from '../../src/core/datasets/schemaDatasets';
 import { NodeStore } from '../../src/core/mythicnodes/nodeStore';
 import { type WorkspacePort, WorkspaceSync } from '../../src/core/mythicnodes/workspaceSync';
@@ -57,20 +58,32 @@ export function settingsFor(root: string): CoreSettings {
 /**
  * Reads the Datasets and puts them in use, as the extension does at activation: the Bundled copy
  * in `bundledFolder`, the Downloaded copy in `storage`. In Test mode, only the Bundled copy is used.
+ * It throws when no Published datasets could be read: the extension then goes on with empty ones,
+ * which know no file, and a check with them would pass every folder.
  */
-export function loadDatasets(
+export async function loadDatasets(
     storage: string,
     bundledFolder: string,
     testMode: boolean
-): Promise<boolean> {
-    return readAndUseDatasets(nodeDatasetHost({ bundledFolder, storage, testMode }));
+): Promise<void> {
+    await readAndUseDatasets(nodeDatasetHost({ bundledFolder, storage, testMode }));
+    if (builtInBuild() === undefined) {
+        throw new Error(`The Published datasets, ${PUBLISHED_DATASETS_FILE}, could not be read`);
+    }
 }
+
+/** Gives the bytes of the file at a path on this machine. */
+export type ReadFile = (file: string) => Promise<Uint8Array>;
 
 /**
  * The folder at `root` as a workspace with no open documents. It notes each file that it gives the
- * bytes of in `read`.
+ * bytes of in `read`, and each that it could not in `unread`.
  */
-function folderPort(root: string, read: Set<string>): WorkspacePort {
+function folderPort(
+    root: string,
+    readFile: ReadFile,
+    { read, unread }: { read: Set<string>; unread: Set<string> }
+): WorkspacePort {
     return {
         async findFiles(include, exclude, folder) {
             const cwd = folder ? fsPath(folder) : root;
@@ -82,9 +95,14 @@ function folderPort(root: string, read: Set<string>): WorkspacePort {
             return !(path.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + path.sep));
         },
         async readFile(uri) {
-            const bytes = await fs.readFile(fsPath(uri));
-            read.add(uri);
-            return bytes;
+            try {
+                const bytes = await readFile(fsPath(uri));
+                read.add(uri);
+                return bytes;
+            } catch (error) {
+                unread.add(uri);
+                throw error;
+            }
         },
         async typeAt(uri) {
             const stat = await fs.stat(fsPath(uri)).catch(unlessNotThere);
@@ -100,12 +118,14 @@ function folderPort(root: string, read: Set<string>): WorkspacePort {
 /**
  * Scans the folder at `root` as the extension scans a workspace, with the settings and the
  * Datasets in use, and gives the files of Nodes that it read and their Findings: by file, then by
- * line, then by `<check>: <message>`. The store of the scan is the one that the mob variables,
- * the Lambda Mechanics and the Enums made of Nodes read from then on.
+ * line, then by `<check>: <message>`; and the files of Nodes that it could not read, which the scan
+ * leaves out, as the extension does. The store of the scan is the one that the mob variables, the
+ * Lambda Mechanics and the Enums made of Nodes read from then on.
  */
 export async function findingsOfFolder(
-    root: string
-): Promise<{ files: string[]; findings: FileFinding[] }> {
+    root: string,
+    readFile: ReadFile = (file) => fs.readFile(file)
+): Promise<{ files: string[]; findings: FileFinding[]; unread: string[] }> {
     const folder = path.resolve(root);
     const store = new NodeStore({
         pathsIgnoreCase: process.platform === 'win32' || process.platform === 'darwin',
@@ -115,19 +135,22 @@ export async function findingsOfFolder(
     setNodesInFiles(store);
 
     const read = new Set<string>();
-    const sync = new WorkspaceSync(folderPort(folder, read), store);
+    const unread = new Set<string>();
+    const sync = new WorkspaceSync(folderPort(folder, readFile, { read, unread }), store);
     try {
         await sync.scan();
     } finally {
         sync.dispose();
     }
 
-    const files = [...read]
-        .map((uri) => ({
-            uri,
-            file: path.relative(folder, URI.parse(uri).fsPath).split(path.sep).join('/'),
-        }))
-        .sort((a, b) => (a.file < b.file ? -1 : Number(a.file > b.file)));
+    const inFolder = (uris: Set<string>) =>
+        [...uris]
+            .map((uri) => ({
+                uri,
+                file: path.relative(folder, URI.parse(uri).fsPath).split(path.sep).join('/'),
+            }))
+            .sort((a, b) => (a.file < b.file ? -1 : Number(a.file > b.file)));
+    const files = inFolder(read);
     const findings = files.flatMap(({ uri, file }) =>
         store
             .findingsOf(uri)
@@ -145,7 +168,11 @@ export async function findingsOfFolder(
                     `${a.check}: ${a.message}`.localeCompare(`${b.check}: ${b.message}`)
             )
     );
-    return { files: files.map(({ file }) => file), findings };
+    return {
+        files: files.map(({ file }) => file),
+        findings,
+        unread: inFolder(unread).map(({ file }) => file),
+    };
 }
 
 /** How a Finding is printed: a line of text, or a GitHub Actions warning command. */
