@@ -125,6 +125,7 @@ ExampleMetaskill:
 - The number before an AI goal or AI target, such as `- 1 meleeattack`, is read as its priority, and the word after it as its name, which the hover shows with or without braces. Before, the number was taken for the name
 - A list in the value of an attribute that holds no mechanic lines, such as `blockType{types=[ - STONE ]}`, is no longer read as mechanic lines
 - Turning a plugin on or off in `MythicScribe.enabledPlugins` loads the datasets again at once, and reads the files again. Before, the change was used only after a restart
+- `Reload Datasets`, with no folder open, failing with "Unable to write to Workspace Settings" when a dataset had a plugin that `MythicScribe.enabledPlugins` did not list yet, and again at each later load. The plugin is now added to the user settings; with a folder open it is still added to the workspace settings
 - delay decorations moving around when a newline was added at the end of the delay itself
 - Issue when formatting certain list syntaxes such as
 ```yaml

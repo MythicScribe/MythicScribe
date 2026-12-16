@@ -263,11 +263,19 @@ export function readEnabledPluginsAgain(): boolean {
     );
 }
 
+/**
+ * Writes the plugins that a load found into `MythicScribe.enabledPlugins`: in the workspace
+ * settings, or in the user settings when no folder is open, as there are no workspace settings then.
+ */
 export async function finallySetEnabledPlugins() {
     if (enabledPluginsCacheWasModified) {
+        const target =
+            vscode.workspace.workspaceFolders === undefined
+                ? vscode.ConfigurationTarget.Global
+                : undefined;
         await vscode.workspace
             .getConfiguration('MythicScribe')
-            .update('enabledPlugins', getEnabledPluginsCache());
+            .update('enabledPlugins', getEnabledPluginsCache(), target);
         enabledPluginsCacheWasModified = false;
     }
 }
