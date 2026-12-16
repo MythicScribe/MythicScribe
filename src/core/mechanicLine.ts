@@ -87,14 +87,26 @@ export interface MechanicLineHere {
     objects?: LineObject[];
 }
 
+/** The prefixes of a mechanic name that calls a metaskill, in lower case. */
+const metaskillPrefixes = ['skill:', 'meta:'];
+const metaskillPrefix = new RegExp(`^(?:${metaskillPrefixes.join('|')})`, 'i');
+
 /**
  * The metaskill that a mechanic name names after its prefix `skill:` or `meta:`, as `Fire` in
  * `meta:Fire`: MythicMobs reads `meta:Name`, in any case, as `skill:Name`. Undefined for a name
  * with neither prefix at its start.
  */
 export function metaskillOf(name: string): string | undefined {
-    const prefix = /^(?:skill|meta):/i.exec(name);
+    const prefix = metaskillPrefix.exec(name);
     return prefix ? name.substring(prefix[0].length) : undefined;
+}
+
+/**
+ * The mechanic names that call a metaskill, in lower case, as `skill:fire` and `meta:fire` for
+ * `Fire`: those that {@link metaskillOf} reads as naming it, in any case.
+ */
+export function metaskillCalls(metaskill: string): string[] {
+    return metaskillPrefixes.map((prefix) => prefix + metaskill.toLowerCase());
 }
 
 /**
