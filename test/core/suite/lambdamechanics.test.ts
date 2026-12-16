@@ -13,6 +13,7 @@ import {
 } from '../../../src/core/datasets/ScribeMechanic';
 import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
+import { findLinks } from '../../../src/core/links';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
@@ -129,6 +130,28 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             const offered = completionsAt(text, text.length, getFileType(skills), '{') ?? [];
             assert.deepStrictEqual(
                 offered.map(({ label }) => label),
+                ['power'],
+                prefix
+            );
+        }
+    });
+
+    test('`skill:` or `meta:` before its name is a Link to the metaskill, and keeps its attributes', () => {
+        read(skills, fireStrike);
+
+        for (const prefix of ['skill:', 'meta:']) {
+            const text = `a:\n  Skills:\n  - ${prefix}FireStrike{power=2}`;
+            const skillLinks = findLinks(text, getFileType(skills)!)
+                .filter(({ kind }) => kind === 'skill')
+                .map(({ nodeKinds, name, start, end }) => {
+                    assert.strictEqual(text.substring(start, end), name);
+                    return `${nodeKinds.join('|')} ${name}`;
+                });
+            assert.deepStrictEqual(skillLinks, ['metaskill FireStrike'], prefix);
+            const attributes = `a:\n  Skills:\n  - ${prefix}FireStrike{`;
+            const offered = completionsAt(attributes, attributes.length, getFileType(skills), '{');
+            assert.deepStrictEqual(
+                offered?.map(({ label }) => label),
                 ['power'],
                 prefix
             );

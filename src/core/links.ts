@@ -16,6 +16,7 @@ import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@c
 import {
     linesOfKeys,
     LinesOfKey,
+    metaskillOf,
     objectsOfMechanicLines,
     readMechanicLines,
 } from '@core/mechanicLine';
@@ -425,12 +426,15 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 /**
  * `- skill:Name`, where a mechanic line names a mechanic: under a key of mechanic lines, or in an
- * inline skill list.
+ * inline skill list. A metaskill that is a Lambda Mechanic is a Link too.
  */
 function findSkillLinks(text: string, linesOf: LinesOfKey): Link[] {
-    return objectsOfMechanicLines(text, linesOf).flatMap(({ metaskill, end }) =>
-        metaskill ? [newLink('skill', ['metaskill'], metaskill, end - metaskill.length)] : []
-    );
+    return objectsOfMechanicLines(text, linesOf).flatMap(({ name, type, end }) => {
+        const metaskill = type === 'mechanic' ? metaskillOf(name) : undefined;
+        return metaskill
+            ? [newLink('skill', ['metaskill'], metaskill, end - metaskill.length)]
+            : [];
+    });
 }
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
