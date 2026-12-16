@@ -90,6 +90,18 @@ suite('unknown-name', () => {
         assert.match(found[0].message, /`# mythicscribe-disable-next-line unknown-name`/);
     });
 
+    test('a mechanic in a list that follows an inline comment is one too', () => {
+        const text = [
+            'a:',
+            '  Skills:',
+            '  - randomskill{skills= # choose a skill',
+            '      [ - damge{a=1} ]',
+            '    }',
+        ].join('\n');
+
+        assert.deepStrictEqual(names(text), ['damge']);
+    });
+
     test('3,000 rows with the same unknown mechanic, targeter and condition are read at once, each name suggesting its near name', () => {
         const rows = 3000;
         const text = [

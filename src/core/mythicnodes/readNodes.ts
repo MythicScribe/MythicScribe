@@ -128,8 +128,9 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
         silenced: silencedRows(text),
     };
     const range = rangesOf(text);
-    // Read once: the unknown names and the Links of metaskills both ask for them.
-    const mechanicObjects = objectsOfMechanicLines(text, linesOfKeys(fileType));
+    // Read once: the unknown names and the Links of metaskills both ask for them. Comments are
+    // blanked first: one before a value that goes on to another row hides that row's objects.
+    const mechanicObjects = objectsOfMechanicLines(blankComments(text), linesOfKeys(fileType));
     readUnknownNames(mechanicObjects, range, reading);
     readRepeatedKeys(text, fileType, range, reading);
     const links = findLinks(text, fileType, mechanicObjects);
