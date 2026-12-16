@@ -11,6 +11,7 @@ import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
+import { assertQuick } from '../quick';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 const mobsFile = 'file:///w/MythicMobs/Mobs/a.yml';
@@ -74,6 +75,20 @@ suite('unknown-name', () => {
         assert.match(found[0].message, /Custom dataset/);
         assert.match(found[0].message, /"off"/);
         assert.match(found[0].message, /`# mythicscribe-disable-next-line unknown-name`/);
+    });
+
+    test('10,000 rows with the same unknown name are read at once, each suggesting the near name', () => {
+        const rows = 10_000;
+        const text = [
+            'Foo:',
+            '  Skills:',
+            ...Array<string>(rows).fill('  - damge{a=1} @self'),
+        ].join('\n');
+
+        let found: { name: string; message: string }[] = [];
+        assertQuick(() => (found = unknownNames(text)));
+        assert.strictEqual(found.length, rows);
+        assert.ok(found.every(({ message }) => message.includes('Did you mean `damage`?')));
     });
 
     test('the line comment silences it', () => {

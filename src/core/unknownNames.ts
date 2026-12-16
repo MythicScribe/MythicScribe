@@ -23,7 +23,7 @@ export function disabledPluginMessage(type: ObjectTypeId, name: string, plugins:
 
 /** The message of `unknown-name`: the name, and the one known name near it, if one is. */
 export function unknownNameMessage(type: ObjectTypeId, name: string, known: string[]): string {
-    const near = nearName(name, known);
+    const near = rememberedNearName(name, known);
     return [
         `Unknown ${titleOf(type)} \`${name}\`.`,
         ...(near ? [`Did you mean \`${near}\`?`] : []),
@@ -32,8 +32,47 @@ export function unknownNameMessage(type: ObjectTypeId, name: string, known: stri
     ].join(' ');
 }
 
+/**
+ * How many lists of known names keep their suggestions: the Object types of one file alternate,
+ * and each new set of Datasets, or Lambda Mechanic that comes or goes, makes new lists.
+ */
+const keptLists = 8;
+
+/** The key of each list of known names that a caller has handed in: its names, one per row. */
+const keysOfLists = new WeakMap<readonly string[], string>();
+
+/**
+ * The suggestion of each lower-cased name, by the key of the list of known names it was looked
+ * up in, the most recently used list last. A list is known by its names, not by its array: each
+ * file builds its own arrays, and the names can change between files.
+ */
+const suggestionsByList = new Map<string, Map<string, string | undefined>>();
+
+/** `nearName`, remembered for the last few lists of known names. */
+function rememberedNearName(name: string, known: readonly string[]): string | undefined {
+    let key = keysOfLists.get(known);
+    if (key === undefined) {
+        key = known.join('\n');
+        keysOfLists.set(known, key);
+    }
+    const suggestions = suggestionsByList.get(key) ?? new Map<string, string | undefined>();
+    suggestionsByList.delete(key);
+    suggestionsByList.set(key, suggestions);
+    for (const oldest of suggestionsByList.keys()) {
+        if (suggestionsByList.size <= keptLists) {
+            break;
+        }
+        suggestionsByList.delete(oldest);
+    }
+    const lowerName = name.toLowerCase();
+    if (!suggestions.has(lowerName)) {
+        suggestions.set(lowerName, nearName(lowerName, known));
+    }
+    return suggestions.get(lowerName);
+}
+
 /** The one known name that is one or two letters away from the name, case ignored, if one is. */
-function nearName(name: string, known: string[]): string | undefined {
+function nearName(name: string, known: readonly string[]): string | undefined {
     const lowerName = name.toLowerCase();
     const near = new Map<string, string>();
     for (const other of known) {
