@@ -182,6 +182,7 @@ ExampleMetaskill:
 - Adding or removing a Custom dataset losing the mechanics that metaskills define with `@mechanic`, even with `fileParsingPolicy.parseOnStartup` turned off. The files are no longer scanned again: what is known of them is read again with the new datasets
 - The schema of `MythicScribe.customDatasets` asking for `path`, where MythicScribe reads `pathOrUrl`: the entries that the commands write got a "Missing property" warning, and one written from the schema was left out. The schema now names `pathOrUrl`, and `elementType` is optional
 - A bundle made by `Create Bundle Dataset` not finding the files it lists: it wrote their paths as `mine.json`, or `..\other\mine.json` on Windows, which were not read as relative to the bundle. It now writes `./mine.json` and `../other/mine.json`
+- A link in the description of a mechanic, an attribute or an option, from a Custom Dataset or from a metaskill's `@mechanic` comment, being able to run an editor command from the hover. The hovers no longer trust that text; web links in it still open
 
 ## [1.7.8]
 
