@@ -33,7 +33,11 @@ interface LineObject {
     sign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
-    /** The metaskill that a `skill:Name` or `meta:Name` names: the end of its name. */
+    /**
+     * The metaskill that a `skill:Name` or `meta:Name` names, the end of its name, when the
+     * mechanic is the plain `skill`: none for a metaskill that is a Lambda Mechanic, which is the
+     * mechanic itself.
+     */
     metaskill?: string;
     /** Where the name starts and ends in the text. */
     start: number;
