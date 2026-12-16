@@ -60,12 +60,12 @@ ${mechanic.description}
 /** The row of an attribute in the table of its Mechanic: the first name, then the aliases. */
 function attributeRow(attribute: MythicAttribute): string {
     const attributeName = attribute.name[0];
-    const attributeAliases = attribute.name.slice(1).join(', ') || '';
+    const attributeAliases = attribute.name.slice(1).join(', ');
     const attributeDescription = attribute.description || 'No description provided.';
     const defaultValue = attribute.default_value || 'None';
     const attributeType = attribute.displayType || '';
 
-    return `| ${attributeName ? `\`${attributeName}\`` : ''} | ${attributeAliases ? `\`${attributeAliases}\`` : ''} | ${attributeDescription ? attributeDescription : ''} | ${defaultValue ? `\`${defaultValue}\`` : ''} | ${attributeType ? `\`${attributeType}\`` : ''} |\n`;
+    return `| ${attributeName ? `\`${attributeName}\`` : ''} | ${attributeAliases ? `\`${attributeAliases}\`` : ''} | ${attributeDescription} | \`${defaultValue}\` | ${attributeType ? `\`${attributeType}\`` : ''} |\n`;
 }
 
 /** The hover of an attribute: its names, its type, its default and its description. */
