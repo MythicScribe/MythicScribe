@@ -225,6 +225,14 @@
                 {
                     "name": "storage.type.function",
                     "match": "(?<=\\?\\~\\!)[\\w]+"
+                },
+                {
+                    "name": "storage.type.function",
+                    "match": "(?<=\\?@)[\\w]+"
+                },
+                {
+                    "name": "storage.type.function",
+                    "match": "(?<=\\?@!)[\\w]+"
                 }
             ]
         },
