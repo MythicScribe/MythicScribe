@@ -27,8 +27,6 @@ suite('A Custom Object type in the editor', () => {
         fs.writeFileSync(file.fsPath, '');
         const dataset = 'test/fixtures/datasets/good/object-types.mythicdatasets.json';
         const pathOrUrl = vscode.Uri.file(path.join(checkoutRoot(), dataset)).toString();
-        // A plugin that the setting lacks would be added to it, which fails with no folder open.
-        await settings().update('enabledPlugins', { MyQuests: true }, global);
         await settings().update('customDatasets', [{ source: 'File', pathOrUrl }], global);
         await vscode.commands.executeCommand('MythicScribe.loadDatasets');
     });
@@ -38,6 +36,7 @@ suite('A Custom Object type in the editor', () => {
         await vscode.window.showTextDocument(file);
         await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
         await settings().update('customDatasets', undefined, global);
+        // The load added the plugin MyQuests to the user settings.
         await settings().update('enabledPlugins', undefined, global);
         await vscode.commands.executeCommand('MythicScribe.loadDatasets');
         removeTestFolder(folder);
