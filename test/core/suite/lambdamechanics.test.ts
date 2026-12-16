@@ -217,51 +217,58 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         assert.deepStrictEqual(findings(), []);
     });
 
-    suite('a scan knows every Lambda Mechanic before it reads any Link', () => {
-        const runnerUri = 'file:///w/MythicMobs/Skills/runner.yml';
-        const callerUri = 'file:///w/MythicMobs/Skills/caller.yml';
-        const unresolved = 'Unresolved metaskill at Caller -> NoSuchSkill';
+    // `Runner`, a Lambda Mechanic whose `run` names a metaskill, and the lines that call it: one
+    // that names a metaskill no file defines has a Finding only where the line is read as calling
+    // the Lambda, not the plain `skill`.
+    const runnerUri = 'file:///w/MythicMobs/Skills/runner.yml';
+    const callerUri = 'file:///w/MythicMobs/Skills/caller.yml';
+    const unresolved = 'Unresolved metaskill at Caller -> NoSuchSkill';
 
-        /** `Runner`, a Lambda Mechanic whose `run` names a metaskill, and `Target`, one to run. */
-        function runner(): string {
-            const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
-                drawsFromEveryNodeOf(name, 'metaskill')
-            );
-            assert.ok(metaskills, 'a shipped Enum holds every metaskill');
-            return [
-                '# @mechanic',
-                `# @param {${metaskills}} run The metaskill to run`,
-                'Runner:',
-                '  Skills:',
-                '  - skill{s=<skill.run>} @self',
-                'Target:',
-                '  Skills:',
-                '  - delay 1',
-                '',
-            ].join('\n');
-        }
-
-        const caller = [
-            'Caller:',
+    /**
+     * `Runner`, a metaskill whose `run` is of the type, by default the shipped Enum of every
+     * metaskill, and a Lambda Mechanic unless `mechanic` is false; and `Target`, one to run.
+     */
+    function runner({ run, mechanic = true }: { run?: string; mechanic?: boolean } = {}): string {
+        const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+            drawsFromEveryNodeOf(name, 'metaskill')
+        );
+        assert.ok(metaskills, 'a shipped Enum holds every metaskill');
+        return [
+            ...(mechanic
+                ? ['# @mechanic', `# @param {${run ?? metaskills}} run The metaskill to run`]
+                : []),
+            'Runner:',
             '  Skills:',
-            '  - skill:Runner{run=Target} @self',
-            '  - skill:Runner{run=NoSuchSkill} @self',
+            '  - skill{s=<skill.run>} @self',
+            'Target:',
+            '  Skills:',
+            '  - delay 1',
             '',
         ].join('\n');
+    }
 
-        function document(uri: string, text: string): NodeFile {
-            const fileType = getNodeFileType(uri);
-            assert.ok(fileType, `${uri} is no file of Nodes`);
-            return { uri, fileType, text };
-        }
+    const caller = [
+        'Caller:',
+        '  Skills:',
+        '  - skill:Runner{run=Target} @self',
+        '  - skill:Runner{run=NoSuchSkill} @self',
+        '',
+    ].join('\n');
 
-        /** The messages of the Findings of every document of the store. */
-        function allFindings(): string[] {
-            return [runnerUri, callerUri].flatMap((uri) =>
-                store.findingsOf(uri).map(({ message }) => message)
-            );
-        }
+    function document(uri: string, text: string): NodeFile {
+        const fileType = getNodeFileType(uri);
+        assert.ok(fileType, `${uri} is no file of Nodes`);
+        return { uri, fileType, text };
+    }
 
+    /** The messages of the Findings of every document of the store. */
+    function allFindings(): string[] {
+        return [runnerUri, callerUri].flatMap((uri) =>
+            store.findingsOf(uri).map(({ message }) => message)
+        );
+    }
+
+    suite('a scan knows every Lambda Mechanic before it reads any Link', () => {
         test('with the Lambda in a document read before the caller', () => {
             store.replaceAll([document(runnerUri, runner()), document(callerUri, caller)]);
 
@@ -288,6 +295,103 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             read(runnerUri, runner());
 
             store.readAllAgain(getNodeFileType);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+    });
+
+    suite('an edit that changes a Lambda Mechanic reads again the lines that call it', () => {
+        test('in another document, when the Lambda comes', () => {
+            read(callerUri, caller);
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('in another document that calls it `META:`, when the Lambda comes', () => {
+            read(callerUri, caller.replaceAll('skill:', 'META:'));
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('in another document, when the Lambda changes', () => {
+            read(runnerUri, runner({ run: 'number' }));
+            read(callerUri, caller);
+            assert.deepStrictEqual(allFindings(), []);
+
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('in another document, when the Lambda goes', () => {
+            read(runnerUri, runner());
+            read(callerUri, caller);
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+
+            read(runnerUri, runner({ mechanic: false }));
+
+            assert.deepStrictEqual(allFindings(), []);
+        });
+
+        test('in another document, when the document of the Lambda is forgotten', () => {
+            read(runnerUri, runner());
+            read(callerUri, caller);
+
+            store.forgetDocument(runnerUri);
+
+            assert.deepStrictEqual(allFindings(), [
+                'Unresolved metaskill at Caller -> Runner',
+                'Unresolved metaskill at Caller -> Runner',
+            ]);
+        });
+
+        test("in the Lambda's own document, on its first read", () => {
+            read(callerUri, `${runner()}${caller}`);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test("in the Lambda's own document, on the edit that takes the Lambda away", () => {
+            read(callerUri, `${runner()}${caller}`);
+
+            read(callerUri, `${runner({ mechanic: false })}${caller}`);
+
+            assert.deepStrictEqual(allFindings(), []);
+        });
+
+        test('a document read again keeps the place of its Nodes among those of their names', () => {
+            const otherUri = 'file:///w/MythicMobs/Skills/other.yml';
+            const shared = 'Shared:\n  Skills:\n  - delay 1\n';
+            read(callerUri, `${caller}${shared}`);
+            read(otherUri, shared);
+
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+            assert.deepStrictEqual(
+                store.getNodes('metaskill', 'Shared').map(({ uri }) => uri),
+                [callerUri, otherUri]
+            );
+        });
+
+        test('an edit that changes no Lambda reads no other document again', () => {
+            read(runnerUri, runner({ run: 'number' }));
+            // The caller is read while the registry pulls the Lambda Mechanics from another store,
+            // whose `Runner` names a metaskill: read again, it would have no Finding.
+            const elsewhere = new NodeStore();
+            const { fileType } = document(runnerUri, '');
+            elsewhere.replaceDocument(runnerUri, fileType, runner());
+            setLambdaMechanics(elsewhere);
+            try {
+                read(callerUri, caller);
+            } finally {
+                setLambdaMechanics(store);
+            }
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+
+            read(runnerUri, runner({ run: 'number' }).replace('delay 1', 'delay 2'));
 
             assert.deepStrictEqual(allFindings(), [unresolved]);
         });

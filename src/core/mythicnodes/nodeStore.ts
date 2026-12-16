@@ -47,6 +47,8 @@ export interface TextChange {
 /** What the store keeps of a document. */
 interface StoredDocument {
     uri: string;
+    /** The file type it was read with, with which a change of a Lambda Mechanic reads it again. */
+    fileType: NodeFileType;
     /** The text it was read from, which a new set of Datasets reads again. */
     text: string;
     nodes: MythicNode[];
@@ -103,6 +105,27 @@ function takeFrom<T>(map: Map<string, T[]>, key: string, value: T): void {
     } else {
         map.delete(key);
     }
+}
+
+/** Puts a value in the place of another in the list of a key. */
+function putInPlaceOf<T>(map: Map<string, T[]>, key: string, old: T, value: T): void {
+    const list = map.get(key);
+    if (list) {
+        map.set(
+            key,
+            list.map((other) => (other === old ? value : other))
+        );
+    }
+}
+
+/** A name in lower case, as the store keeps the names of the Lambda Mechanics. */
+function lowerCase(name: string): string {
+    return name.toLowerCase();
+}
+
+/** The definitions of the Lambda Mechanics of the Nodes, of those that define one. */
+function lambdaMechanicsOf(nodes: readonly MythicNode[]): Mechanic[] {
+    return nodes.flatMap((node) => lambdaMechanicOf(node) ?? []);
 }
 
 /**
@@ -222,21 +245,23 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     }
 
     /**
-     * Reads the text of a document and keeps it in place of what was read before. The other
-     * documents are checked again where they link to a name that it changed (`namesChangedBy`).
+     * Reads the text of a document and keeps it in place of what was read before. It is read with
+     * its own Lambda Mechanics, not those of the text it replaces ({@link withLambdasOf}). The
+     * other documents are read again where they call a Lambda Mechanic that it changed, and
+     * checked again where they link to a name that it changed ({@link changeDocument}).
      */
     replaceDocument(uri: string, fileType: NodeFileType, text: string): void {
-        const reading = readNodes(text, fileType, uri);
-        const changed = this.namesChangedBy(uri, reading.nodes, () => {
+        const file = { uri, fileType, text };
+        const reading = this.withLambdasOf([file], () => readNodes(text, fileType, uri), uri);
+        this.changeDocument(uri, reading.nodes, () => {
             const stored = this.remove(uri);
             if (stored && stored.uri !== uri) {
                 this.options.findings?.forget(stored.uri);
             }
-            const document = this.add(uri, text, reading);
+            const document = this.add(file, reading);
             this.checkLinks(document);
             this.publish(document.uri);
         });
-        this.recheckLinksTo(changed, uri);
     }
 
     /**
@@ -260,11 +285,10 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
      */
     replaceAll(documents: NodeFile[]): void {
         this.forgetAll();
-        const added = this.withLambdasOf(documents, () =>
-            documents.map(({ uri, fileType, text }) =>
-                this.add(uri, text, readNodes(text, fileType, uri))
-            )
+        const readings = this.withLambdasOf(documents, () =>
+            documents.map(({ uri, fileType, text }) => readNodes(text, fileType, uri))
         );
+        const added = documents.map((file, i) => this.add(file, readings[i]));
         for (const document of added) {
             this.checkLinks(document);
             this.publish(document.uri);
@@ -300,14 +324,14 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
 
     /**
      * Forgets a document: its Nodes, marks, CodeLenses and warnings together. The other documents
-     * are checked again where they link to a name that it changed (`namesChangedBy`).
+     * are read again where they call a Lambda Mechanic that it defined, and checked again where
+     * they link to a name that it changed ({@link changeDocument}).
      */
     forgetDocument(uri: string): void {
-        const changed = this.namesChangedBy(uri, [], () => {
+        this.changeDocument(uri, [], () => {
             const stored = this.remove(uri);
             this.options.findings?.forget(stored?.uri ?? uri);
         });
-        this.recheckLinksTo(changed, uri);
     }
 
     /**
@@ -458,19 +482,127 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     /**
      * Gives what `read` gives, run with the Lambda Mechanics that the documents define known
      * beside those of the store, so that the Links that it reads of a document do not hang on
-     * where the document of a Lambda comes, nor on its being the same document. They are known
-     * only while `read` runs: {@link add} keeps those of the Nodes it adds.
+     * where the document of a Lambda comes, nor on its being the same document. Those of the
+     * document at `replaced`, which the documents replace, are not known meanwhile: the new text
+     * does not call a Lambda that it takes away. `read` only reads: once it ends, the store knows
+     * the Lambda Mechanics it knew before, and {@link add} keeps those of the Nodes it adds.
      */
-    private withLambdasOf<T>(documents: readonly NodeFile[], read: () => T): T {
+    private withLambdasOf<T>(documents: readonly NodeFile[], read: () => T, replaced?: string): T {
         const lambdas = documents.flatMap(({ uri, fileType, text }) =>
             lambdaMechanicsIn(text, fileType, uri)
         );
+        const old = replaced ? lambdaMechanicsOf(this.storedNodes(replaced)) : [];
+        if (lambdas.length === 0 && old.length === 0) {
+            return read();
+        }
+        const names = new Set([...lambdas, ...old].flatMap(({ name }) => name.map(lowerCase)));
+        const known = [...names].map((name) => [name, this.lambdas.get(name)] as const);
+        old.forEach((mechanic) => this.takeLambda(mechanic));
         lambdas.forEach((mechanic) => this.addLambda(mechanic));
         try {
             return read();
         } finally {
-            lambdas.forEach((mechanic) => this.takeLambda(mechanic));
+            for (const [name, definitions] of known) {
+                if (definitions) {
+                    this.lambdas.set(name, definitions);
+                } else {
+                    this.lambdas.delete(name);
+                }
+            }
         }
+    }
+
+    /** The Nodes that the store holds of a document: none for one it does not hold. */
+    private storedNodes(uri: string): readonly MythicNode[] {
+        return this.documents.get(this.keyOf(uri))?.nodes ?? [];
+    }
+
+    /**
+     * Makes a change of a document that leaves it with the Nodes `after`. Then reads again, from
+     * the text the store keeps, the other documents that call a Lambda Mechanic that came, went or
+     * changed with it ({@link readAgainCallersOf}), and checks again those and the others that link
+     * to a name that it changed ({@link namesChangedBy}), once each.
+     */
+    private changeDocument(uri: string, after: readonly MythicNode[], change: () => void): void {
+        const lambdaNames = new Set(
+            lambdaMechanicsOf([...this.storedNodes(uri), ...after]).flatMap(({ name }) =>
+                name.map(lowerCase)
+            )
+        );
+        const lambdasBefore = this.lambdaDefinitions(lambdaNames);
+        const changed = this.namesChangedBy(uri, after, change);
+        const lambdasAfter = this.lambdaDefinitions(lambdaNames);
+        const changedLambdas = [...lambdaNames].filter(
+            (name) => lambdasBefore.get(name) !== lambdasAfter.get(name)
+        );
+        const readAgain = this.readAgainCallersOf(changedLambdas, uri);
+        this.recheckLinksTo(changed, uri, readAgain);
+    }
+
+    /**
+     * The definition of the Lambda Mechanic of each name, as {@link lambdaMechanic} finds it, in
+     * words that are equal for two equal definitions: none for a name that no metaskill defines.
+     */
+    private lambdaDefinitions(names: ReadonlySet<string>): Map<string, string | undefined> {
+        return new Map(
+            [...names].map((name) => {
+                const definition = this.lambdaMechanic(name);
+                return [name, definition && JSON.stringify(definition)];
+            })
+        );
+    }
+
+    /**
+     * Reads again each document but the one at `except` whose text calls a Lambda Mechanic of the
+     * names, as `skill:Name` or `meta:Name` in any case, and gives their keys. Each is read from
+     * the text that the store keeps, with the file type it was read with, and is neither checked
+     * nor published here.
+     */
+    private readAgainCallersOf(names: readonly string[], except: string): Set<string> {
+        const readAgain = new Set<string>();
+        if (names.length === 0) {
+            return readAgain;
+        }
+        const calls = names.flatMap((name) => {
+            const bare = name.slice(name.indexOf(':') + 1);
+            return [`skill:${bare}`, `meta:${bare}`];
+        });
+        const exceptKey = this.keyOf(except);
+        for (const [key, document] of this.documents) {
+            const text = document.text.toLowerCase();
+            if (key !== exceptKey && calls.some((call) => text.includes(call))) {
+                this.readAgain(document);
+                readAgain.add(key);
+            }
+        }
+        return readAgain;
+    }
+
+    /**
+     * Reads a document again from its text, with the Lambda Mechanics that the store knows now.
+     * Its new Nodes take the places of the old ones among those of their names, so that which
+     * Node of a name comes first does not change: the same text gives the same Nodes, in the
+     * same order. Its marks stay: none hangs on another document, and the rows of an edit that
+     * the store has not read moved them since ({@link edited}).
+     */
+    private readAgain(document: StoredDocument): void {
+        const { nodes, findings, silenced } = readNodes(
+            document.text,
+            document.fileType,
+            document.uri
+        );
+        document.nodes.forEach((old, i) => {
+            const node = nodes[i];
+            putInPlaceOf(this.named, nameKey(old.type, old.name.text), old, node);
+            const before = lambdaMechanicOf(old);
+            const after = lambdaMechanicOf(node);
+            if (before && after) {
+                before.name.forEach((name) =>
+                    putInPlaceOf(this.lambdas, name.toLowerCase(), before, after)
+                );
+            }
+        });
+        Object.assign(document, { nodes, findings, silenced });
     }
 
     /** Makes a definition of a Lambda Mechanic known by each of its names. */
@@ -483,8 +615,8 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         mechanic.name.forEach((name) => takeFrom(this.lambdas, name.toLowerCase(), mechanic));
     }
 
-    private add(uri: string, text: string, reading: FileReading): StoredDocument {
-        const document: StoredDocument = { uri, text, ...reading, linkFindings: [] };
+    private add({ uri, fileType, text }: NodeFile, reading: FileReading): StoredDocument {
+        const document: StoredDocument = { uri, fileType, text, ...reading, linkFindings: [] };
         this.documents.set(this.keyOf(uri), document);
         for (const node of document.nodes) {
             addTo(this.named, nameKey(node.type, node.name.text), node);
@@ -670,9 +802,16 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         );
     }
 
-    /** Checks again the other documents whose Links or templates name one of the names. */
-    private recheckLinksTo(names: Set<string>, except: string): void {
-        if (names.size === 0) {
+    /**
+     * Checks again the other documents whose Links or templates name one of the names, and those
+     * whose keys are `readAgain`.
+     */
+    private recheckLinksTo(
+        names: Set<string>,
+        except: string,
+        readAgain: ReadonlySet<string>
+    ): void {
+        if (names.size === 0 && readAgain.size === 0) {
             return;
         }
         const exceptKey = this.keyOf(except);
@@ -680,14 +819,18 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
             if (key === exceptKey) {
                 continue;
             }
-            const linksToName = document.nodes.some(
-                (node) =>
-                    node.links.some(({ link }) =>
-                        link.nodeKinds.some((type) => names.has(nameKey(type, link.name)))
-                    ) ||
-                    [...node.templates.keys()].some((name) => names.has(nameKey(node.type, name)))
-            );
-            if (linksToName) {
+            const checkAgain =
+                readAgain.has(key) ||
+                document.nodes.some(
+                    (node) =>
+                        node.links.some(({ link }) =>
+                            link.nodeKinds.some((type) => names.has(nameKey(type, link.name)))
+                        ) ||
+                        [...node.templates.keys()].some((name) =>
+                            names.has(nameKey(node.type, name))
+                        )
+                );
+            if (checkAgain) {
                 this.checkLinks(document);
                 this.publish(document.uri);
             }
