@@ -79,7 +79,7 @@ jobs:
       - name: Test
         # Builds with esbuild, then runs the core's tests in plain Node and test/node/ in VS Code,
         # both under c8 (settings in .c8rc.json), which writes the coverage of both to
-        # coverage/lcov.info. The Type-check step does the type-checking: no other step repeats it.
+        # coverage/lcov.info. It does not type-check: the Type-check step does.
         run: xvfb-run -a pnpm run test:coverage
 
       - name: Test the web build
