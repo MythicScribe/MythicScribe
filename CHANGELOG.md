@@ -16,6 +16,7 @@
 - The `unknown-name` Check, `off` by default: a mechanic, targeter, trigger, condition, AI goal, AI target, consume effect or aura component on a mechanic line that no dataset knows, also in lists such as `conditions=[ - ... ]` and inline skills. It suggests the known name one or two letters away, if only one is. See "Checks" in the README
 - The `name-case` Check, `off` by default: a name written with other capital letters than in the file that defines it, of a kind whose plugin ignores them: archetypes, talent trees, reagents, experience curves and sources, points, fonts, waystones, graveyards and enchantments. It suggests the defined spelling, as in "Reagent `RAGE` is written `rage` where it is defined". `information` is a good level for it, since the name works. See "Checks" in the README
 - The `disabled-plugin-name` Check, `off` by default: a name on a mechanic line that only plugins disabled in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine disabled. Such a name is never an `unknown-name`. See "Checks" in the README
+- `MythicScribe.wikiSource` configuration: the site that the links to a plugin's wiki page open, in hovers and in the documentation of completions. `Stellius` (the default) opens them on wiki.stellius.studio, `MythicCraft` on MythicCraft's GitLab. A plugin whose wiki the chosen site does not publish keeps its link. A custom dataset can add the wikis of its plugins with `wikiSources`
 
 ```yaml
 # This piece will not be parsed because it's before the mechanic tag

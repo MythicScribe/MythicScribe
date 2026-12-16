@@ -3,7 +3,7 @@ import * as assert from 'assert';
 import type { CompletionItem } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
-import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
+import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
 import { completionsAt } from '../../../src/core/completions';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import {
@@ -14,6 +14,9 @@ import {
     placeholderCompletionsAt,
 } from '../../../src/core/datasets/ScribePlaceholder';
 import type { Placeholder } from '../../../src/core/datasets/types/Placeholder';
+import { setWikiSources } from '../../../src/core/datasets/wikiSources';
+import { setSettings } from '../../../src/core/settings';
+import { defaultSettings } from '../defaultSettings';
 
 function placeholder(fields: Partial<Placeholder> = {}): Placeholder {
     return { aliases: [], description: '', returnType: 'ALL', ...fields };
@@ -203,6 +206,8 @@ function shownWith(item: CompletionItem): { text: string; type?: string } {
 }
 
 suite('Placeholders', () => {
+    suiteSetup(useNoWikiSources);
+
     test("a placeholder's aliases complete like its name", () => {
         initializePlaceholders({
             'caster.absorption': placeholder({ aliases: ['caster.absorb'] }),
@@ -232,6 +237,49 @@ suite('Placeholders', () => {
         // The completions leave the core through `completionsAt`, where the tagging is.
         const [absorption] = completionsAt('<caster.', 8, undefined, '.')!;
         assert.strictEqual(shownWith(absorption).text, taggedFor('completion'));
+    });
+
+    test('a change of MythicScribe.wikiSource reaches the links of its description at the next request', () => {
+        setWikiSources([
+            {
+                name: 'Stellius',
+                wikis: { MythicMobs: ['https://wiki.stellius.studio/mythicmobs/'] },
+            },
+            {
+                name: 'MythicCraft',
+                wikis: { MythicMobs: ['https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/'] },
+            },
+        ]);
+        let wikiSource = 'Stellius';
+        setSettings(defaultSettings({ wikiSource: () => wikiSource }));
+        initializePlaceholders({
+            'caster.absorption': placeholder({
+                description:
+                    'Read [the page](https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Placeholders).',
+            }),
+        });
+        const documentation = () =>
+            shownWith(completionsAt('<caster.', 8, undefined, '.')![0]).text;
+        try {
+            const onStellius = documentation();
+            assert.ok(
+                onStellius.includes('(https://wiki.stellius.studio/mythicmobs/Placeholders?utm_'),
+                onStellius
+            );
+
+            wikiSource = 'MythicCraft';
+
+            const onGitLab = documentation();
+            assert.ok(
+                onGitLab.includes(
+                    '(https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Placeholders?utm_'
+                ),
+                onGitLab
+            );
+        } finally {
+            useNoWikiSources();
+            setSettings(defaultSettings());
+        }
     });
 });
 

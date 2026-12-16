@@ -1,6 +1,10 @@
 import * as assert from 'assert';
 
+import { type WikiSource } from '../../../src/core/datasets/types/generated';
+import { setWikiSources } from '../../../src/core/datasets/wikiSources';
 import { outgoingMarkdown, outgoingUrl, type ShownAt } from '../../../src/core/outgoingUrls';
+import { setSettings } from '../../../src/core/settings';
+import { defaultSettings } from '../defaultSettings';
 
 const fromCommand = { campaign: 'tools', content: 'command' } as const;
 
@@ -208,5 +212,153 @@ suite('The links of outgoing Markdown', () => {
             outgoingMarkdown('\\![x](https://a.b)', 'hover'),
             `\\![x](https://a.b${HOVER_TAGS})`
         );
+    });
+});
+
+/**
+ * Two Wiki sources, written as the Published datasets write them: Stellius lacks the wiki of
+ * `ZzzOnlyOnGitLab`, and MythicCraft has two hosts of each of its wikis.
+ */
+const WIKI_SOURCES: WikiSource[] = [
+    {
+        name: 'Stellius',
+        wikis: {
+            MythicMobs: ['https://wiki.stellius.studio/mythicmobs/'],
+            ModelEngine: ['https://wiki.stellius.studio/modelengine/'],
+            MythicCrucible: ['https://wiki.stellius.studio/mythiccrucible/'],
+        },
+    },
+    {
+        name: 'MythicCraft',
+        wikis: {
+            MythicMobs: [
+                'https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/',
+                'https://git.mythiccraft.io/mythiccraft/MythicMobs/-/wikis/',
+            ],
+            ModelEngine: [
+                'https://git.lumine.io/mythiccraft/model-engine-4/-/wikis/',
+                'https://git.mythiccraft.io/mythiccraft/model-engine-4/-/wikis/',
+            ],
+            MythicCrucible: [
+                'https://git.lumine.io/mythiccraft/mythiccrucible/-/wikis/',
+                'https://git.mythiccraft.io/mythiccraft/mythiccrucible/-/wikis/',
+            ],
+            ZzzOnlyOnGitLab: ['https://git.lumine.io/mythiccraft/zzzonlyongitlab/-/wikis/'],
+        },
+    },
+];
+
+const DAMAGE_ON_GITLAB =
+    'https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Skills/Mechanics/damage';
+const DAMAGE_ON_STELLIUS = 'https://wiki.stellius.studio/mythicmobs/Skills/Mechanics/damage';
+
+/** The URL that a hover's link to `url` opens. */
+function shownUrl(url: string): string {
+    const shown = outgoingMarkdown(`[page](${url})`, 'hover');
+    return shown.slice('[page]('.length, -')'.length);
+}
+
+// The site that a link to a page of a plugin's wiki opens: the Wiki source of
+// `MythicScribe.wikiSource`, whose base takes the place of the one that the link starts with.
+suite('The Wiki source of outgoing Markdown', () => {
+    suiteSetup(() => setWikiSources(WIKI_SOURCES));
+    suiteTeardown(() => {
+        setWikiSources([]);
+        setSettings(defaultSettings());
+    });
+
+    /** Makes the core read `MythicScribe.wikiSource` as this value. */
+    const choose = (wikiSource: string) =>
+        setSettings(defaultSettings({ wikiSource: () => wikiSource }));
+
+    test("with the default, a MythicMobs link opens Stellius's page", () => {
+        setSettings(defaultSettings());
+        assert.strictEqual(shownUrl(DAMAGE_ON_GITLAB), `${DAMAGE_ON_STELLIUS}${HOVER_TAGS}`);
+    });
+
+    test("with MythicCraft, a MythicMobs link stays GitLab's", () => {
+        choose('MythicCraft');
+        assert.strictEqual(shownUrl(DAMAGE_ON_GITLAB), `${DAMAGE_ON_GITLAB}${HOVER_TAGS}`);
+    });
+
+    test('a ModelEngine link, on model-engine-4, opens modelengine', () => {
+        choose('Stellius');
+        assert.strictEqual(
+            shownUrl('https://git.lumine.io/mythiccraft/model-engine-4/-/wikis/Bones/Behaviors'),
+            `https://wiki.stellius.studio/modelengine/Bones/Behaviors${HOVER_TAGS}`
+        );
+    });
+
+    test('a link on git.mythiccraft.io, or on a host written in capitals, is swapped too', () => {
+        choose('Stellius');
+        for (const host of ['git.mythiccraft.io', 'GIT.Lumine.io']) {
+            assert.strictEqual(
+                shownUrl(`https://${host}/mythiccraft/MythicMobs/-/wikis/Skills/Mechanics/damage`),
+                `${DAMAGE_ON_STELLIUS}${HOVER_TAGS}`
+            );
+        }
+    });
+
+    test("a link of MythicCrucible's wiki that climbs out to MythicMobs' opens MythicMobs' page", () => {
+        choose('Stellius');
+        assert.strictEqual(
+            shownUrl(
+                'https://git.lumine.io/mythiccraft/mythiccrucible/-/wikis/../../../MythicMobs/-/wikis/Skills/Targeters/Origin'
+            ),
+            `https://wiki.stellius.studio/mythicmobs/Skills/Targeters/Origin${HOVER_TAGS}`
+        );
+    });
+
+    test('a link of a Plugin whose wiki the chosen source does not publish stays', () => {
+        choose('Stellius');
+        const link = 'https://git.lumine.io/mythiccraft/zzzonlyongitlab/-/wikis/Home';
+        assert.strictEqual(shownUrl(link), `${link}${HOVER_TAGS}`);
+    });
+
+    test('a value of the setting that the data does not know leaves every link', () => {
+        choose('Nowhere');
+        for (const link of [DAMAGE_ON_GITLAB, DAMAGE_ON_STELLIUS]) {
+            assert.strictEqual(shownUrl(link), `${link}${HOVER_TAGS}`);
+        }
+    });
+
+    test('a link to another site stays', () => {
+        choose('Stellius');
+        const link = 'https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Material.html';
+        assert.strictEqual(shownUrl(link), `${link}${HOVER_TAGS}`);
+    });
+
+    test('the query and the anchor of the link stay, the tags before the anchor', () => {
+        choose('Stellius');
+        assert.strictEqual(
+            shownUrl(`${DAMAGE_ON_GITLAB}?version=2#attributes`),
+            `${DAMAGE_ON_STELLIUS}?version=2&${HOVER_TAGS.slice(1)}#attributes`
+        );
+    });
+
+    test('the longest base that the link starts with wins', () => {
+        setWikiSources([
+            {
+                name: 'Here',
+                wikis: { Outer: ['https://a.b/wiki/'], Inner: ['https://a.b/wiki/inner/'] },
+            },
+            {
+                name: 'There',
+                wikis: { Outer: ['https://c.d/outer/'], Inner: ['https://c.d/inner/'] },
+            },
+        ]);
+        choose('There');
+        try {
+            assert.strictEqual(
+                shownUrl('https://a.b/wiki/inner/Page'),
+                `https://c.d/inner/Page${HOVER_TAGS}`
+            );
+            assert.strictEqual(
+                shownUrl('https://a.b/wiki/Page'),
+                `https://c.d/outer/Page${HOVER_TAGS}`
+            );
+        } finally {
+            setWikiSources(WIKI_SOURCES);
+        }
     });
 });

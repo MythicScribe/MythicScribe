@@ -4,7 +4,7 @@ import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
+import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
 import { completionsAt } from '../../../src/core/completions';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
@@ -141,6 +141,7 @@ const mob = (rows: string) => `Pinned:\n${rows}`;
 // What can be written under an Option, through `completionsAt`: plain text, no editor.
 suite('Schema completions', () => {
     suiteSetup(() => {
+        useNoWikiSources();
         setSettings(defaultSettings());
         getScribeEnumHandler().addLambdaEnum(COLOR, ['RED', 'BLUE']);
     });

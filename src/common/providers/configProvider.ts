@@ -89,6 +89,7 @@ const genericConfigCache = {
     enableShortcuts: undefined as boolean | undefined,
     minecraftVersion: undefined as string | undefined,
     logLevel: undefined as LogLevel | undefined,
+    wikiSource: undefined as string | undefined,
 };
 
 /** `MythicMobs`, then each file type by its title: those come with the Datasets. */
@@ -332,6 +333,7 @@ export const extensionSettings: CoreSettings = {
     checkLevel,
     attributeAliasUsedInCompletions: () =>
         ConfigProvider.registry.generic.get('attributeAliasUsedInCompletions'),
+    wikiSource: () => ConfigProvider.registry.generic.get('wikiSource'),
     onDidChange(listener) {
         ConfigProvider.registry.fileRegex.registerCallback('configChange', listener);
         ConfigProvider.registry.generic.registerCallback('configChange', listener);

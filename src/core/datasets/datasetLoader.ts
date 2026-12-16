@@ -12,6 +12,7 @@ import {
     customObjectTypes,
     customSchemas,
     customPlaceholders,
+    customWikiSources,
     readCustomDatasets,
 } from './customDatasets';
 import { readPublishedDatasets } from './datasetCopies';
@@ -22,6 +23,7 @@ import { ScribeEnumHandlerImpl, setScribeEnumHandler } from './ScribeEnum';
 import { registryOf, ScribeMechanicHandler } from './ScribeMechanic';
 import { setPlaceholders } from './ScribePlaceholder';
 import { setSchemaDatasets, withCustomSchemas } from './schemaDatasets';
+import { setWikiSources } from './wikiSources';
 
 /** The built-in Datasets of one Published datasets file. */
 interface BuiltInFile {
@@ -168,8 +170,8 @@ function useDatasets(files: DatasetFiles): void {
 /**
  * Builds a set of Datasets into new objects and puts it in use: the Object types first, as each
  * has its registry and the Schemas name them, then the Enums, as the Mechanics, the Schemas and the
- * placeholders use them, then the Mechanics, then the rest, the file types last, as they use the
- * Schemas.
+ * placeholders use them, then the Mechanics, then the rest (the Wiki sources among them), the file
+ * types last, as they use the Schemas.
  * The Custom datasets come after the built-in ones, so that theirs win.
  */
 function putInUse({ builtIn, custom }: DatasetFiles): void {
@@ -195,5 +197,6 @@ function putInUse({ builtIn, custom }: DatasetFiles): void {
     } catch (error) {
         getLogger().error(error, 'Error while loading placeholders');
     }
+    setWikiSources(datasets.wikiSources, customWikiSources(custom));
     setFileTypes({ ...datasets.fileTypes, ...customFileTypes(custom) });
 }

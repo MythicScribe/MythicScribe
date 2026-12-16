@@ -1,3 +1,4 @@
+import { onChosenWikiSource } from './datasets/wikiSources';
 import { lineStarts, rowsOf } from './textPlaces';
 
 /** Names and values, each escaped on its own when it goes into a URL. */
@@ -201,7 +202,9 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
             links.lastIndex = link.index + 1;
             continue;
         }
-        shown += prose.slice(copied, urlStart) + outgoingUrl(url, { campaign: 'wiki', content });
+        shown +=
+            prose.slice(copied, urlStart) +
+            outgoingUrl(onChosenWikiSource(url), { campaign: 'wiki', content });
         copied = urlStart + url.length;
     }
     return shown + prose.slice(copied);
@@ -209,8 +212,8 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
 
 /**
  * Markdown that a hover or a completion's documentation shows, with the URL of each of its links
- * made by `outgoingUrl`, in the campaign `wiki` (every such link belongs to that feature, whatever
- * its site). A link is the target of `[text](url)` with an `http:` or `https:` URL. An image,
+ * on the chosen Wiki source (`onChosenWikiSource`), then made by `outgoingUrl`, in the campaign
+ * `wiki` (every such link belongs to that feature, whatever its site). A link is the target of `[text](url)` with an `http:` or `https:` URL. An image,
  * `![alt](url)` or `<img src>`, is not one: it loads without a click. Nor is what is shown as
  * written: a `[text](url)` in a code span or a fenced code block, or after an escaped `\[`.
  */

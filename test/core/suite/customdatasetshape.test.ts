@@ -16,6 +16,7 @@ import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlace
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import { type SchemaOption } from '../../../src/core/datasets/types/Schema';
 import { getFileType, isNodeKind } from '../../../src/core/fileType';
+import { mechanicHoverText } from '../../../src/core/hoverText';
 import { getKeySchema, type SchemaKeys } from '../../../src/core/objectInfos';
 import { setLogger } from '../../../src/core/log';
 import { quiet } from '../quietLogger';
@@ -567,6 +568,81 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.strictEqual(registry.getMechanicByName('zzzofplugin'), undefined);
         assert.deepStrictEqual(registry.disabledPluginsOf('zzzofplugin'), ['ZzzPlugin']);
         assert.deepStrictEqual(errors, []);
+    });
+
+    test("a Custom dataset's wikiSources adds a Plugin to Stellius: its Mechanic's hover links there, and the built-in Plugins' links still go to Stellius", async function () {
+        this.timeout(60000);
+        const builtIn = (name: string) =>
+            shippedDatasets().wikiSources.find((source) => source.name === name)?.wikis ?? {};
+        const [[plugin, [stelliusBase]]] = Object.entries(builtIn('Stellius'));
+        const [gitLabBase] = builtIn('MythicCraft')[plugin];
+        await load(
+            entryOf(
+                'wikis.json',
+                customDatasetFile({
+                    objects: {
+                        mechanic: {
+                            ZzzWikiPlugin: [
+                                {
+                                    ...mechanic('zzzwiki'),
+                                    link: 'https://git.lumine.io/mythiccraft/zzzwikiplugin/-/wikis/Mechanics/zzzwiki',
+                                },
+                                { ...mechanic('zzzbuiltinwiki'), link: `${gitLabBase}Page` },
+                            ],
+                        },
+                    },
+                    wikiSources: [
+                        {
+                            name: 'Stellius',
+                            wikis: {
+                                ZzzWikiPlugin: ['https://wiki.stellius.studio/zzzwikiplugin/'],
+                            },
+                        },
+                        {
+                            name: 'MythicCraft',
+                            wikis: {
+                                ZzzWikiPlugin: [
+                                    'https://git.lumine.io/mythiccraft/zzzwikiplugin/-/wikis/',
+                                ],
+                            },
+                        },
+                    ],
+                })
+            )
+        );
+
+        const hoverOf = (name: string) => {
+            const found = ScribeMechanicHandler.registry.mechanic.getMechanicByName(name);
+            assert.ok(found, name);
+            return mechanicHoverText(found);
+        };
+        const hover = hoverOf('zzzwiki');
+        assert.ok(
+            hover.includes('](https://wiki.stellius.studio/zzzwikiplugin/Mechanics/zzzwiki?utm_'),
+            hover
+        );
+        const ofBuiltIn = hoverOf('zzzbuiltinwiki');
+        assert.ok(ofBuiltIn.includes(`](${stelliusBase}Page?utm_`), ofBuiltIn);
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a wikiSources with a wiki of no URL is left out, with an error that names it, and the rest of the file loads', async function () {
+        this.timeout(60000);
+        await load(
+            entryOf(
+                'badwikis.json',
+                customDatasetFile({
+                    objects: { mechanic: { Custom: [mechanic('zzzbesidebadwikis')] } },
+                    wikiSources: [{ name: 'Stellius', wikis: { ZzzPlugin: ['not a URL'] } }],
+                })
+            )
+        );
+
+        assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadwikis'));
+        assert.deepStrictEqual(
+            errors.map((error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]),
+            ['wikiSources']
+        );
     });
 
     test('a Placeholder of a new Plugin completes, with its description and the type it returns', async function () {
