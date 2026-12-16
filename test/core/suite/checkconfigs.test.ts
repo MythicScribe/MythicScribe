@@ -3,7 +3,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { findingsOfFolder, loadDatasets, settingsFor } from '../../../scripts/core/checkFolder';
+import {
+    type FileFinding,
+    findingsOfFolder,
+    formatFinding,
+    loadDatasets,
+    settingsFor,
+} from '../../../scripts/core/checkFolder';
 import { drawsFromEveryNodeOf, setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
@@ -106,6 +112,41 @@ suite('pnpm run check-configs', () => {
                 'Skills/strike.yml:3: missing-node',
             ]);
             assert.deepStrictEqual(await findingsOfPack('unnamed/Mobs/pack', pack), inMythicMobs);
+        });
+    });
+
+    suite('formatFinding', () => {
+        const finding: FileFinding = {
+            file: 'skills/strike.yml',
+            line: 12,
+            column: 7,
+            endLine: 13,
+            check: 'missing-node',
+            message: 'Unresolved metaskill at Typo -> Strik',
+        };
+
+        test('a text line is file:line:column: message [check], with the file in the folder', () => {
+            assert.strictEqual(
+                formatFinding(finding, 'text', 'test/fixtures/mythicmobs'),
+                'skills/strike.yml:12:7: Unresolved metaskill at Typo -> Strik [missing-node]'
+            );
+        });
+
+        test("a github line is a warning command, with the folder's path in the file", () => {
+            assert.strictEqual(
+                formatFinding(finding, 'github', 'test/fixtures/mythicmobs/'),
+                '::warning file=test/fixtures/mythicmobs/skills/strike.yml,line=12,endLine=13,col=7,' +
+                    'title=missing-node::Unresolved metaskill at Typo -> Strik'
+            );
+        });
+
+        test('a github line escapes %, line breaks, and : and , in the properties', () => {
+            const odd = { ...finding, file: '100%/a,b.yml', message: '100% here:\r\nthen, there' };
+            assert.strictEqual(
+                formatFinding(odd, 'github', 'C:\\packs'),
+                '::warning file=C%3A/packs/100%25/a%2Cb.yml,line=12,endLine=13,col=7,' +
+                    'title=missing-node::100%25 here:%0D%0Athen, there'
+            );
         });
     });
 });

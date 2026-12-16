@@ -153,3 +153,39 @@ export async function findingsOfFolder(
     );
     return { files: files.map(({ file }) => file), findings };
 }
+
+/** How a Finding is printed: a line of text, or a GitHub Actions warning command. */
+export type FindingFormat = 'text' | 'github';
+
+/** A message of a GitHub workflow command, escaped as GitHub reads it. */
+function escapeData(text: string): string {
+    return text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
+/** A property value of a GitHub workflow command, escaped as GitHub reads it. */
+function escapeProperty(text: string): string {
+    return escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+}
+
+/**
+ * A Finding of the folder at `root` as one line. `text`: `file:line:column: message [check]`, with
+ * the file in the folder. `github`: a warning command of GitHub Actions, with the file under the
+ * folder as given, which shows it on that line of the file.
+ */
+export function formatFinding(finding: FileFinding, format: FindingFormat, root: string): string {
+    const { file, line, column, endLine, check, message } = finding;
+    if (format === 'text') {
+        return `${file}:${line}:${column}: ${message} [${check}]`;
+    }
+    const properties = {
+        file: path.posix.join(root.replace(/\\/g, '/'), file),
+        line,
+        endLine,
+        col: column,
+        title: check,
+    };
+    const list = Object.entries(properties)
+        .map(([name, value]) => `${name}=${escapeProperty(String(value))}`)
+        .join(',');
+    return `::warning ${list}::${escapeData(message)}`;
+}
