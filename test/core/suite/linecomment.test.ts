@@ -6,7 +6,11 @@ import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { mobType, nodeFileType } from '../nodeFileType';
-import { useShippedFileTypes, useShippedObjectTypes } from '../shippedDatasets';
+import {
+    addShippedComposedEnums,
+    useShippedFileTypes,
+    useShippedObjectTypes,
+} from '../shippedDatasets';
 
 const uri = 'untitled:a.yml';
 const skills = nodeFileType('metaskill');
@@ -17,11 +21,14 @@ suite('The line comment', () => {
     suiteSetup(() => useShippedFileTypes());
     // So is a name an Object type, with a registry for its Mechanics.
     suiteSetup(() => useShippedObjectTypes());
-
     let store: NodeStore;
 
     suiteSetup(() => {
-        getScribeEnumHandler().addLambdaEnum('mob', []);
+        // An Enum draws from Nodes while the Datasets in use say so: the shipped `mob` makes a
+        // mob's name a Link, and not an Enum `mob` that a suite before left in use. The attribute
+        // below finds its Enum when it is added.
+        getScribeEnumHandler().emptyDatasets();
+        addShippedComposedEnums((name) => name === 'mob');
         const registry = ScribeMechanicHandler.registry;
         registry.targeter.addMechanic({
             plugin: 'MythicMobs',
