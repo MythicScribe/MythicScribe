@@ -1,0 +1,74 @@
+/** Names and values, each escaped on its own when it goes into a URL. */
+export type UrlParameters = Readonly<Record<string, string>>;
+
+/**
+ * Where a URL is shown, which its tags tell the site it goes to: the feature it is in
+ * (`utm_campaign`) and where the click was (`utm_content`). Lowercase, as analytics tells cases
+ * apart.
+ */
+export type ShownAt = {
+    campaign: 'wiki' | 'tools' | 'notification';
+    content: 'hover' | 'completion' | 'command' | 'button';
+};
+
+/** The sites that MythicScribe runs itself: a URL to them gets no tags. */
+const OWN_SITES = ['https://github.com/mythicscribe/'];
+
+function joined(parameters: UrlParameters): string {
+    return Object.entries(parameters)
+        .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+        .join('&');
+}
+
+/** The name of a `name=value` pair as written in a URL, unescaped where it can be. */
+function nameOfPair(pair: string): string {
+    const name = pair.split('=', 1)[0];
+    try {
+        return decodeURIComponent(name);
+    } catch {
+        return name;
+    }
+}
+
+function tagsFor(url: string, shownAt: ShownAt): UrlParameters {
+    const lowerCase = url.toLowerCase();
+    if (OWN_SITES.some((site) => lowerCase.startsWith(site))) {
+        return {};
+    }
+    return {
+        utm_source: 'mythicscribe',
+        utm_medium: 'referral',
+        utm_campaign: shownAt.campaign,
+        utm_content: shownAt.content,
+    };
+}
+
+/**
+ * The URL that the extension sends to a site it does not run: `url` with `query`, then the tags
+ * of where it is shown, after its own query and before its anchor. A pair of its own query that
+ * either names again is left out, so that no tag is doubled. `anchor`, when it has parameters,
+ * makes the anchor `#?name=value&…`, in place of the URL's own. A URL to MythicScribe's own
+ * GitHub gets no tags. Nothing is added for what is empty: no bare `?`, no `#?`.
+ */
+export function outgoingUrl(
+    url: string,
+    shownAt: ShownAt,
+    parameters: { query?: UrlParameters; anchor?: UrlParameters } = {}
+): string {
+    const query = { ...parameters.query, ...tagsFor(url, shownAt) };
+    const anchorStart = url.indexOf('#');
+    const beforeAnchor = anchorStart === -1 ? url : url.slice(0, anchorStart);
+    const ownAnchor = anchorStart === -1 ? '' : url.slice(anchorStart);
+    const queryStart = beforeAnchor.indexOf('?');
+    const path = queryStart === -1 ? beforeAnchor : beforeAnchor.slice(0, queryStart);
+    const pairs = (queryStart === -1 ? '' : beforeAnchor.slice(queryStart + 1))
+        .split('&')
+        .filter((pair) => pair !== '' && !Object.hasOwn(query, nameOfPair(pair)));
+    if (Object.keys(query).length > 0) {
+        pairs.push(joined(query));
+    }
+    const anchorParameters = parameters.anchor ?? {};
+    const anchor =
+        Object.keys(anchorParameters).length > 0 ? `#?${joined(anchorParameters)}` : ownAnchor;
+    return `${path}${pairs.length > 0 ? `?${pairs.join('&')}` : ''}${anchor}`;
+}
