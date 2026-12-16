@@ -68,3 +68,40 @@ suite('The grammar of comment tags', () => {
         });
     }
 });
+
+// `inlineCondition` and `targeters` in `syntaxes/mythicscript.tmLanguage.json`: the name after
+// each sign of a condition has one scope, and `@name` alone is a targeter.
+suite('The grammar of inline conditions', () => {
+    const conditionScope = 'storage.type.function';
+    const targeterScope = 'constant.character.escape.mythicscript';
+    let grammar: textmate.IGrammar;
+
+    suiteSetup(async () => {
+        grammar = await loadGrammar();
+    });
+
+    for (const [line, name] of [
+        ['- message{m=hi} @self ?health{h=>10}', 'health'],
+        ['- message{m=hi} @self ?!health{h=>10}', 'health'],
+        ['- message{m=hi} @self ?~health{h=>10}', 'health'],
+        ['- message{m=hi} @self ?~!health{h=>10}', 'health'],
+        ['- message{m=hi} @self ?@health{h=>10}', 'health'],
+        ['- message{m=hi} @self ?@!health{h=>10}', 'health'],
+    ]) {
+        test(`colours ${name} as a condition in "${line}"`, () => {
+            assert.ok(scopesAt(grammar, line, name).includes(conditionScope));
+            assert.ok(!scopesAt(grammar, line, name).includes(targeterScope));
+        });
+    }
+
+    for (const line of [
+        '- message{m=hi} @self ?@health{h=>10}',
+        '- message{m=hi} @self ?@!health{h=>10}',
+    ]) {
+        test(`keeps the targeter scope of @self in "${line}"`, () => {
+            const scopes = scopesAt(grammar, line, 'self');
+            assert.ok(scopes.includes(targeterScope));
+            assert.ok(!scopes.includes(conditionScope));
+        });
+    }
+});
