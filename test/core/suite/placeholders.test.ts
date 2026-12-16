@@ -3,6 +3,7 @@ import * as assert from 'assert';
 import type { CompletionItem } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
+import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import {
     initializeMetaKeywords,
@@ -221,6 +222,14 @@ suite('Placeholders', () => {
             text: 'The absorption health',
             type: 'Double',
         });
+    });
+
+    test('the links of its description are tagged for the wiki and the completion, and no image', () => {
+        initializePlaceholders({
+            'caster.absorption': placeholder({ description: DESCRIPTION_WITH_LINKS }),
+        });
+        const [absorption] = placeholderCompletionsAt('<caster.', 8)!;
+        assert.strictEqual(shownWith(absorption).text, taggedFor('completion'));
     });
 });
 

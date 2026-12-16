@@ -2,21 +2,24 @@ import { headingOf } from '@core/datasets/objectTypes';
 import type { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
 import type { MythicNode } from '@core/mythicnodes/MythicNode';
 import type { SchemaElement } from '@core/objectInfos';
+import { outgoingMarkdown } from '@core/outgoingUrls';
 
 // What a hover says about a place, as Markdown. The editor wraps it; any other front end (a
-// language server, an MCP tool) can show the same words.
+// language server, an MCP tool) can show the same words. Each link of it goes out through
+// `outgoingMarkdown`.
 
 /** The hover of a Node: its description, if it has one, over a rule, then its kind. */
 export function nodeHoverText(node: MythicNode): string {
-    return (
+    return outgoingMarkdown(
         (node.description.text !== '' ? node.description.text + '\n---\n' : ``) +
-        `Type: ${node.type.replace(/s$/, '')}\n\n`
+            `Type: ${node.type.replace(/s$/, '')}\n\n`,
+        'hover'
     );
 }
 
 /** The hover of a Mechanic: of each Mechanic of a Shared name, one after the other. */
 export function mechanicHoverText(mechanic: MythicMechanic): string {
-    return mechanic.mechanics().map(oneMechanicText).join('\n\n---\n\n');
+    return outgoingMarkdown(mechanic.mechanics().map(oneMechanicText).join('\n\n---\n\n'), 'hover');
 }
 
 /** The hover of one Mechanic: its names, its description, a table of its own attributes. */
@@ -72,14 +75,17 @@ function attributeRow(attribute: MythicAttribute): string {
 export function attributeHoverText(attribute: MythicAttribute): string {
     const attributeNames = attribute.name.join(', ');
 
-    return `
+    return outgoingMarkdown(
+        `
 ## [Attribute](${attribute.link})
 ### [\`${attributeNames}\`](${attribute.link})
 
 #### Type \`${attribute.displayType ?? 'Unknown'}\`
 #### Default \`${attribute.default_value}\`
 ### Description\n\n${attribute.description}
-`;
+`,
+        'hover'
+    );
 }
 
 /**
@@ -89,7 +95,8 @@ export function attributeHoverText(attribute: MythicAttribute): string {
 export function optionHoverText(title: string, schemaElement: SchemaElement): string {
     const defaultLine =
         schemaElement.default !== undefined ? `\n#### Default ${schemaElement.default}\n` : '';
-    return `
+    return outgoingMarkdown(
+        `
 ## [${title}](${schemaElement.link})
 ${aliasLine(schemaElement)}${defaultLine}
 ${schemaElement.description ? schemaElement.description : 'No description provided.'}
@@ -99,7 +106,9 @@ ${schemaElement.description ? schemaElement.description : 'No description provid
 ##### Plugin: ${schemaElement.plugin || 'Base'}
 
 ---
-`;
+`,
+        'hover'
+    );
 }
 
 /** Which option an Alias is of, or the Aliases of an option. */

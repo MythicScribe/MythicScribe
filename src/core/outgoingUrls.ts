@@ -72,3 +72,27 @@ export function outgoingUrl(
         Object.keys(anchorParameters).length > 0 ? `#?${joined(anchorParameters)}` : ownAnchor;
     return `${path}${pairs.length > 0 ? `?${pairs.join('&')}` : ''}${anchor}`;
 }
+
+/**
+ * A Markdown link: a `!` if it is an image, then `[text](`, with one level of brackets inside the
+ * text, so that an image can be one; then an `http:` or `https:` URL, with one level of
+ * parentheses inside it, as `Grade_(slope)`; then an optional title, and the `)`.
+ */
+const MARKDOWN_LINK =
+    /(!?)(\[(?:[^[\]]|\[[^[\]]*\])*\]\(\s*)(https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(\s+(?:"[^"]*"|'[^']*'))?(\s*\))/gi;
+
+/**
+ * Markdown that a hover or a completion's documentation shows, with the URL of each of its links
+ * made by `outgoingUrl`, in the campaign `wiki` (every such link belongs to that feature, whatever
+ * its site). A link is the target of `[text](url)` with an `http:` or `https:` URL. An image,
+ * `![alt](url)` or `<img src>`, is not one: it loads without a click.
+ */
+export function outgoingMarkdown(markdown: string, content: 'hover' | 'completion'): string {
+    return markdown.replaceAll(
+        MARKDOWN_LINK,
+        (link, image: string, opening: string, url: string, title = '', closing: string) =>
+            image === ''
+                ? `${opening}${outgoingUrl(url, { campaign: 'wiki', content })}${title}${closing}`
+                : link
+    );
+}

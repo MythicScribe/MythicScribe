@@ -4,6 +4,7 @@ import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
+import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
 import { completionsAt } from '../../../src/core/completions';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
@@ -232,6 +233,23 @@ suite('Schema completions', () => {
             });
             assert.ok(items.some((item) => item.label === 'Mode'));
             assert.strictEqual(documentation('Mode'), undefined);
+        });
+
+        // The detail is plain text, with no link to click: it stays as the data writes it.
+        test("an option's default tags its links for the completion; its plain-text detail does not", () => {
+            const schema = schemaOf({
+                Material: {
+                    type: 'string',
+                    description: DESCRIPTION_WITH_LINKS,
+                    default: DESCRIPTION_WITH_LINKS,
+                },
+            });
+            const [material] = itemsAt('a:\n  |', schema) ?? [];
+            assert.strictEqual(material.detail, DESCRIPTION_WITH_LINKS);
+            assert.deepStrictEqual(material.documentation, {
+                kind: MarkupKind.Markdown,
+                value: `Default ${taggedFor('completion')}`,
+            });
         });
 
         test('an option, not its Aliases', () => {

@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import { outgoingUrl, type ShownAt } from '../../../src/core/outgoingUrls';
+import { outgoingMarkdown, outgoingUrl, type ShownAt } from '../../../src/core/outgoingUrls';
 
 const fromCommand = { campaign: 'tools', content: 'command' } as const;
 
@@ -96,5 +96,53 @@ suite('An outgoing URL', () => {
                 '?utm_source=mythicscribe'
             )
         );
+    });
+});
+
+const HOVER_TAGS =
+    '?utm_source=mythicscribe&utm_medium=referral&utm_campaign=wiki&utm_content=hover';
+
+// The Markdown of a hover or of a completion's documentation: the Datasets' descriptions hold
+// these, as the Bundled copy does.
+suite('The links of outgoing Markdown', () => {
+    test('a Markdown image is left as it is: it loads without a click', () => {
+        const image = '![](https://i.imgur.com/ZiHWeBQ.png)';
+        assert.strictEqual(outgoingMarkdown(image, 'hover'), image);
+    });
+
+    test('a link around an image is tagged, and the image is not', () => {
+        assert.strictEqual(
+            outgoingMarkdown('[![](https://i.imgur.com/a.png)](https://example.com/b)', 'hover'),
+            `[![](https://i.imgur.com/a.png)](https://example.com/b${HOVER_TAGS})`
+        );
+    });
+
+    test('a link with a title keeps its title after the tags', () => {
+        assert.strictEqual(
+            outgoingMarkdown('[valid](https://example.com/Material.html "CLICK ME")', 'hover'),
+            `[valid](https://example.com/Material.html${HOVER_TAGS} "CLICK ME")`
+        );
+    });
+
+    test('a link with parentheses in its URL is tagged at its end', () => {
+        assert.strictEqual(
+            outgoingMarkdown('[grade](https://en.wikipedia.org/wiki/Grade_(slope))', 'hover'),
+            `[grade](https://en.wikipedia.org/wiki/Grade_(slope)${HOVER_TAGS})`
+        );
+    });
+
+    test('a link with a query of its own gets the tags after it', () => {
+        assert.strictEqual(
+            outgoingMarkdown(
+                '[MythicRPG](https://mythiccraft.io/index.php?resources/x.129/)',
+                'hover'
+            ),
+            `[MythicRPG](https://mythiccraft.io/index.php?resources/x.129/&${HOVER_TAGS.slice(1)})`
+        );
+    });
+
+    test('a link that is not to an http or https URL is left as it is', () => {
+        const text = '[here](L) and [mail](mailto:a@b.c) and https://example.com';
+        assert.strictEqual(outgoingMarkdown(text, 'completion'), text);
     });
 });
