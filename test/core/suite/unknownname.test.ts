@@ -46,7 +46,7 @@ suite('unknown-name', () => {
     /** The `unknown-name` Findings of a text, each as the text at its range and its message. */
     function unknownNames(text: string, uri = skillsFile): { name: string; message: string }[] {
         read(text, uri);
-        return unknownNamesRead(text, uri);
+        return unknownNamesOfStoredFindings(text, uri);
     }
 
     /** Hands the text to the store, as the extension does when a document opens or changes. */
@@ -56,8 +56,11 @@ suite('unknown-name', () => {
         store.replaceDocument(uri, fileType, text);
     }
 
-    /** `unknownNames` of a text that the store has already read. */
-    function unknownNamesRead(text: string, uri = skillsFile): { name: string; message: string }[] {
+    /** `unknownNames` of the Findings the store already holds: the text is not read again. */
+    function unknownNamesOfStoredFindings(
+        text: string,
+        uri = skillsFile
+    ): { name: string; message: string }[] {
         const rows = text.split('\n');
         return store
             .findingsOf(uri)
@@ -101,7 +104,7 @@ suite('unknown-name', () => {
         ]);
 
         assertQuick(() => read(text));
-        const found = unknownNamesRead(text);
+        const found = unknownNamesOfStoredFindings(text);
         assert.strictEqual(found.length, 3 * rows);
         for (const { name, message } of found) {
             assert.ok(message.includes(`Did you mean \`${near.get(name)}\`?`), message);
