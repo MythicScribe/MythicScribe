@@ -165,4 +165,48 @@ suite('The links of outgoing Markdown', () => {
         const text = '[here](L) and [mail](mailto:a@b.c) and https://example.com';
         assert.strictEqual(outgoingMarkdown(text, 'completion'), text);
     });
+
+    // Code shows its text as written: a tag in it would be seen, not clicked.
+    test('a link written inside a code span is left as written', () => {
+        for (const text of [
+            'Write `[x](https://a.b)` in the description.',
+            'Write ``[x](https://a.b) or `y` `` in it.',
+            'Not [a `link](https://a.b)` either.',
+        ]) {
+            assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
+        }
+    });
+
+    test('a link written inside a fenced code block is left as written', () => {
+        for (const text of [
+            'Example:\n```yaml\nlink: [x](https://a.b)\n```\n',
+            'Example:\n  ~~~~\n[x](https://a.b)\n~~~\n~~~~~',
+            'Example:\n```\n[x](https://a.b)',
+        ]) {
+            assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
+        }
+    });
+
+    test('a link after an escaped bracket is left as written', () => {
+        const text = 'Write \\[x](https://a.b) to show the brackets.';
+        assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
+    });
+
+    test('a link around code, beside code, after a fence or after an escaped backslash is tagged', () => {
+        assert.strictEqual(
+            outgoingMarkdown(
+                '[`damage`](https://a.b) `c` [\\[d\\]](https://a.b)\n```\nx\n```\n\\\\[e](https://a.b)',
+                'hover'
+            ),
+            `[\`damage\`](https://a.b${HOVER_TAGS}) \`c\` [\\[d\\]](https://a.b${HOVER_TAGS})\n` +
+                `\`\`\`\nx\n\`\`\`\n\\\\[e](https://a.b${HOVER_TAGS})`
+        );
+    });
+
+    test('an image with an escaped ! is a link, and is tagged', () => {
+        assert.strictEqual(
+            outgoingMarkdown('\\![x](https://a.b)', 'hover'),
+            `\\![x](https://a.b${HOVER_TAGS})`
+        );
+    });
 });

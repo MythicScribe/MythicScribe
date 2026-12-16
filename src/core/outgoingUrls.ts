@@ -1,3 +1,5 @@
+import { lineStarts, rowsOf } from './textPlaces';
+
 /** Names and values, each escaped on its own when it goes into a URL. */
 export type UrlParameters = Readonly<Record<string, string>>;
 
@@ -85,25 +87,133 @@ export function outgoingUrl(
 }
 
 /**
- * A Markdown link: a `!` if it is an image, then `[text](`, with one level of brackets inside the
- * text, so that an image can be one; then an `http:` or `https:` URL, with one level of
- * parentheses inside it, as `Grade_(slope)`; then an optional title, and the `)`.
+ * A Markdown link: a `!` if it is an image, then `[text](`, with escaped characters and one level
+ * of brackets inside the text, so that an image can be one; then an `http:` or `https:` URL, with
+ * one level of parentheses inside it, as `Grade_(slope)`; then an optional title, and the `)`.
  */
 const MARKDOWN_LINK =
-    /(!?)(\[(?:[^[\]]|\[[^[\]]*\])*\]\(\s*)(https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(\s+(?:"[^"]*"|'[^']*'))?(\s*\))/gi;
+    /(!?)(\[(?:\\[\s\S]|[^[\]\\]|\[(?:\\[\s\S]|[^[\]\\])*\])*\]\(\s*)(https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gi;
+
+/** The fence of a row that can open or close a fenced code block, and what follows it. */
+const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
+
+/**
+ * The places of the fenced code blocks of Markdown, each `[start, end)`: from a row of three
+ * backticks or more (with no backtick after them) or three tildes or more, indented by three
+ * spaces at most, to the row of as many of the same or more and nothing else, or to the end of
+ * the text.
+ */
+function fencedBlocks(markdown: string): [number, number][] {
+    const starts = lineStarts(markdown);
+    const blocks: [number, number][] = [];
+    let open: { fence: string; start: number } | undefined;
+    rowsOf(markdown).forEach((row, i) => {
+        const [, fence, rest] = FENCE.exec(row) ?? [];
+        if (fence === undefined) {
+            return;
+        }
+        if (!open) {
+            if (!(fence.startsWith('`') && rest.includes('`'))) {
+                open = { fence, start: starts[i] };
+            }
+        } else if (
+            fence[0] === open.fence[0] &&
+            fence.length >= open.fence.length &&
+            rest.trim() === ''
+        ) {
+            blocks.push([open.start, starts[i] + row.length]);
+            open = undefined;
+        }
+    });
+    if (open) {
+        blocks.push([open.start, markdown.length]);
+    }
+    return blocks;
+}
+
+/** Whether a stretch of Markdown holds a blank row, which ends a paragraph. */
+function crossesParagraphs(stretch: string): boolean {
+    const rows = rowsOf(stretch);
+    return rows.slice(1, -1).some((row) => row.trim() === '');
+}
+
+/** Whether the character at `index` is escaped: after an odd number of backslashes. */
+function isEscaped(text: string, index: number): boolean {
+    let backslashes = 0;
+    while (text[index - 1 - backslashes] === '\\') {
+        backslashes++;
+    }
+    return backslashes % 2 === 1;
+}
+
+/**
+ * The places of the code spans of Markdown with no fenced block, each `[start, end)`: from a run
+ * of backticks to the next run of as many, in the same paragraph. A run with no such closing one
+ * is plain text, and so is a backtick after a `\`.
+ */
+function codeSpans(prose: string): [number, number][] {
+    const spans: [number, number][] = [];
+    const runs = /`+/g;
+    for (let run = runs.exec(prose); run; run = runs.exec(prose)) {
+        const start = run.index + (isEscaped(prose, run.index) ? 1 : 0);
+        const ticks = prose.slice(start, run.index + run[0].length);
+        if (ticks === '') {
+            continue;
+        }
+        const closing = new RegExp(`(?<!\`)${ticks}(?!\`)`, 'g');
+        closing.lastIndex = start + ticks.length;
+        const close = closing.exec(prose);
+        if (close && !crossesParagraphs(prose.slice(start, close.index))) {
+            spans.push([start, close.index + ticks.length]);
+            runs.lastIndex = close.index + ticks.length;
+        }
+    }
+    return spans;
+}
+
+/** `outgoingMarkdown` on Markdown with no fenced block. */
+function taggedLinks(prose: string, content: 'hover' | 'completion'): string {
+    const spans = codeSpans(prose);
+    const inCode = (start: number, end: number) =>
+        spans.some(([spanStart, spanEnd]) => spanStart < end && start < spanEnd);
+    const links = new RegExp(MARKDOWN_LINK);
+    let shown = '';
+    let copied = 0;
+    for (let link = links.exec(prose); link; link = links.exec(prose)) {
+        const [, image, opening, url] = link;
+        if (image !== '' && !isEscaped(prose, link.index)) {
+            continue;
+        }
+        const bracket = link.index + image.length;
+        const urlStart = bracket + opening.length;
+        if (
+            isEscaped(prose, bracket) ||
+            inCode(bracket, bracket + 1) ||
+            inCode(urlStart, urlStart + url.length)
+        ) {
+            // Not a link: one may start inside it.
+            links.lastIndex = link.index + 1;
+            continue;
+        }
+        shown += prose.slice(copied, urlStart) + outgoingUrl(url, { campaign: 'wiki', content });
+        copied = urlStart + url.length;
+    }
+    return shown + prose.slice(copied);
+}
 
 /**
  * Markdown that a hover or a completion's documentation shows, with the URL of each of its links
  * made by `outgoingUrl`, in the campaign `wiki` (every such link belongs to that feature, whatever
  * its site). A link is the target of `[text](url)` with an `http:` or `https:` URL. An image,
- * `![alt](url)` or `<img src>`, is not one: it loads without a click.
+ * `![alt](url)` or `<img src>`, is not one: it loads without a click. Nor is what is shown as
+ * written: a `[text](url)` in a code span or a fenced code block, or after an escaped `\[`.
  */
 export function outgoingMarkdown(markdown: string, content: 'hover' | 'completion'): string {
-    return markdown.replaceAll(
-        MARKDOWN_LINK,
-        (link, image: string, opening: string, url: string, title = '', closing: string) =>
-            image === ''
-                ? `${opening}${outgoingUrl(url, { campaign: 'wiki', content })}${title}${closing}`
-                : link
-    );
+    let shown = '';
+    let copied = 0;
+    for (const [start, end] of fencedBlocks(markdown)) {
+        shown += taggedLinks(markdown.slice(copied, start), content) + markdown.slice(start, end);
+        copied = end;
+    }
+    return shown + taggedLinks(markdown.slice(copied), content);
 }
