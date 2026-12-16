@@ -36,34 +36,44 @@ export function unknownNameMessage(type: ObjectTypeId, name: string, known: stri
  * How many lists of known names keep their suggestions: the Object types of one file alternate,
  * and each new set of Datasets, or Lambda Mechanic that comes or goes, makes new lists.
  */
-const keptLists = 8;
-
-/** The key of each list of known names that a caller has handed in: its names, one per row. */
-const keysOfLists = new WeakMap<readonly string[], string>();
+const maxKeptLists = 8;
 
 /**
- * The suggestion of each lower-cased name, by the key of the list of known names it was looked
- * up in, the most recently used list last. A list is known by its names, not by its array: each
+ * The remembered suggestions. A list of known names is known by its names, not by its array: each
  * file builds its own arrays, and the names can change between files.
  */
-const suggestionsByList = new Map<string, Map<string, string | undefined>>();
+const remembered = {
+    /** The key of each list that a caller has handed in: its names, one per row. */
+    keys: new WeakMap<readonly string[], string>(),
+    /**
+     * The suggestion of each lower-cased name, by the key of the list it was looked up in, the
+     * most recently used list last.
+     */
+    byKey: new Map<string, Map<string, string | undefined>>(),
+
+    /** The suggestions of a list, which becomes the most recently used; the oldest list goes. */
+    of(known: readonly string[]): Map<string, string | undefined> {
+        let key = this.keys.get(known);
+        if (key === undefined) {
+            key = known.join('\n');
+            this.keys.set(known, key);
+        }
+        const suggestions = this.byKey.get(key) ?? new Map<string, string | undefined>();
+        this.byKey.delete(key);
+        this.byKey.set(key, suggestions);
+        for (const oldest of this.byKey.keys()) {
+            if (this.byKey.size <= maxKeptLists) {
+                break;
+            }
+            this.byKey.delete(oldest);
+        }
+        return suggestions;
+    },
+};
 
 /** `nearName`, remembered for the last few lists of known names. */
 function rememberedNearName(name: string, known: readonly string[]): string | undefined {
-    let key = keysOfLists.get(known);
-    if (key === undefined) {
-        key = known.join('\n');
-        keysOfLists.set(known, key);
-    }
-    const suggestions = suggestionsByList.get(key) ?? new Map<string, string | undefined>();
-    suggestionsByList.delete(key);
-    suggestionsByList.set(key, suggestions);
-    for (const oldest of suggestionsByList.keys()) {
-        if (suggestionsByList.size <= keptLists) {
-            break;
-        }
-        suggestionsByList.delete(oldest);
-    }
+    const suggestions = remembered.of(known);
     const lowerName = name.toLowerCase();
     if (!suggestions.has(lowerName)) {
         suggestions.set(lowerName, nearName(lowerName, known));
