@@ -76,10 +76,8 @@ suite('pnpm run check-configs', () => {
                 drawsFromEveryNodeOf(name, 'metaskill')
             );
             assert.ok(metaskills, 'a shipped Enum holds every metaskill');
-            // The scan reads the files in the order of their paths, and a file knows the Lambda
-            // Mechanics of those read before it: this one is defined first.
             const found = await findingsOfPack('lambda/MythicMobs', {
-                'Skills/a-lambda.yml': [
+                'Skills/runner.yml': [
                     '# @mechanic',
                     `# @param {${metaskills}} run The metaskill to run`,
                     'Runner:',

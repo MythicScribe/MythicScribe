@@ -16,7 +16,14 @@ import { isLink, isNamed, kindsInWords } from '@core/links';
 import { lookedUpName, type NodeKind } from '@core/fileType';
 
 import { MythicNode, NodeLink, NodeLookup } from './MythicNode';
-import { type FileReading, lambdaMechanicOf, NodeFileType, NodeMark, readNodes } from './readNodes';
+import {
+    type FileReading,
+    lambdaMechanicOf,
+    lambdaMechanicsIn,
+    NodeFileType,
+    NodeMark,
+    readNodes,
+} from './readNodes';
 
 /** A document of Nodes, as the store reads it. */
 export interface NodeFile {
@@ -248,12 +255,15 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
 
     /**
      * Forgets everything, the documents kept included, and reads each document, checking the Links
-     * once all are read.
+     * once all are read. Every Lambda Mechanic of the documents is known before any is read
+     * ({@link withLambdasOf}).
      */
     replaceAll(documents: NodeFile[]): void {
         this.forgetAll();
-        const added = documents.map(({ uri, fileType, text }) =>
-            this.add(uri, text, readNodes(text, fileType, uri))
+        const added = this.withLambdasOf(documents, () =>
+            documents.map(({ uri, fileType, text }) =>
+                this.add(uri, text, readNodes(text, fileType, uri))
+            )
         );
         for (const document of added) {
             this.checkLinks(document);
@@ -445,13 +455,43 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         this.options.findings?.report(uri, this.findingsOf(uri));
     }
 
+    /**
+     * Gives what `read` gives, run with the Lambda Mechanics that the documents define known
+     * beside those of the store, so that the Links that it reads of a document do not hang on
+     * where the document of a Lambda comes, nor on its being the same document. They are known
+     * only while `read` runs: {@link add} keeps those of the Nodes it adds.
+     */
+    private withLambdasOf<T>(documents: readonly NodeFile[], read: () => T): T {
+        const lambdas = documents.flatMap(({ uri, fileType, text }) =>
+            lambdaMechanicsIn(text, fileType, uri)
+        );
+        lambdas.forEach((mechanic) => this.addLambda(mechanic));
+        try {
+            return read();
+        } finally {
+            lambdas.forEach((mechanic) => this.takeLambda(mechanic));
+        }
+    }
+
+    /** Makes a definition of a Lambda Mechanic known by each of its names. */
+    private addLambda(mechanic: Mechanic): void {
+        mechanic.name.forEach((name) => addTo(this.lambdas, name.toLowerCase(), mechanic));
+    }
+
+    /** Takes back a definition that {@link addLambda} made known. */
+    private takeLambda(mechanic: Mechanic): void {
+        mechanic.name.forEach((name) => takeFrom(this.lambdas, name.toLowerCase(), mechanic));
+    }
+
     private add(uri: string, text: string, reading: FileReading): StoredDocument {
         const document: StoredDocument = { uri, text, ...reading, linkFindings: [] };
         this.documents.set(this.keyOf(uri), document);
         for (const node of document.nodes) {
             addTo(this.named, nameKey(node.type, node.name.text), node);
             const mechanic = lambdaMechanicOf(node);
-            mechanic?.name.forEach((name) => addTo(this.lambdas, name.toLowerCase(), mechanic));
+            if (mechanic) {
+                this.addLambda(mechanic);
+            }
         }
         return document;
     }
@@ -471,7 +511,9 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         for (const node of document.nodes) {
             takeFrom(this.named, nameKey(node.type, node.name.text), node);
             const mechanic = lambdaMechanicOf(node);
-            mechanic?.name.forEach((name) => takeFrom(this.lambdas, name.toLowerCase(), mechanic));
+            if (mechanic) {
+                this.takeLambda(mechanic);
+            }
         }
         return document;
     }

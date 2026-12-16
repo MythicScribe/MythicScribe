@@ -183,6 +183,7 @@ ExampleMetaskill:
 - The schema of `MythicScribe.customDatasets` asking for `path`, where MythicScribe reads `pathOrUrl`: the entries that the commands write got a "Missing property" warning, and one written from the schema was left out. The schema now names `pathOrUrl`, and `elementType` is optional
 - A bundle made by `Create Bundle Dataset` not finding the files it lists: it wrote their paths as `mine.json`, or `..\other\mine.json` on Windows, which were not read as relative to the bundle. It now writes `./mine.json` and `../other/mine.json`
 - A link in the description of a mechanic, an attribute or an option, from a Custom Dataset or from a metaskill's `@mechanic` comment, being able to run an editor command from the hover. The hovers no longer trust that text; web links in it still open
+- The scan of the workspace, and the reading again of every file when the datasets change, knowing a metaskill with a `@mechanic` comment as a mechanic only in the files read after its own. A line such as `- skill:Runner{run=NoSuchSkill}` in the same file, or in one read before it, was read as a plain `skill`, so an attribute that names a metaskill had no `missing-node` entry, until its file was read again
 
 ## [1.7.8]
 

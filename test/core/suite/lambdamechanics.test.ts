@@ -6,7 +6,9 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { completionsAt } from '../../../src/core/completions';
+import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
+import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import {
     ScribeMechanicHandler,
     setLambdaMechanics,
@@ -14,7 +16,7 @@ import {
 import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
-import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -213,5 +215,81 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         await reload();
 
         assert.deepStrictEqual(findings(), []);
+    });
+
+    suite('a scan knows every Lambda Mechanic before it reads any Link', () => {
+        const runnerUri = 'file:///w/MythicMobs/Skills/runner.yml';
+        const callerUri = 'file:///w/MythicMobs/Skills/caller.yml';
+        const unresolved = 'Unresolved metaskill at Caller -> NoSuchSkill';
+
+        /** `Runner`, a Lambda Mechanic whose `run` names a metaskill, and `Target`, one to run. */
+        function runner(): string {
+            const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+                drawsFromEveryNodeOf(name, 'metaskill')
+            );
+            assert.ok(metaskills, 'a shipped Enum holds every metaskill');
+            return [
+                '# @mechanic',
+                `# @param {${metaskills}} run The metaskill to run`,
+                'Runner:',
+                '  Skills:',
+                '  - skill{s=<skill.run>} @self',
+                'Target:',
+                '  Skills:',
+                '  - delay 1',
+                '',
+            ].join('\n');
+        }
+
+        const caller = [
+            'Caller:',
+            '  Skills:',
+            '  - skill:Runner{run=Target} @self',
+            '  - skill:Runner{run=NoSuchSkill} @self',
+            '',
+        ].join('\n');
+
+        function document(uri: string, text: string): NodeFile {
+            const fileType = getNodeFileType(uri);
+            assert.ok(fileType, `${uri} is no file of Nodes`);
+            return { uri, fileType, text };
+        }
+
+        /** The messages of the Findings of every document of the store. */
+        function allFindings(): string[] {
+            return [runnerUri, callerUri].flatMap((uri) =>
+                store.findingsOf(uri).map(({ message }) => message)
+            );
+        }
+
+        test('with the Lambda in a document read before the caller', () => {
+            store.replaceAll([document(runnerUri, runner()), document(callerUri, caller)]);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test("with the Lambda in the caller's own document", () => {
+            store.replaceAll([document(callerUri, `${runner()}${caller}`)]);
+
+            assert.deepStrictEqual(
+                store.findingsOf(callerUri).map(({ message }) => message),
+                [unresolved]
+            );
+        });
+
+        test('with the Lambda in a document read after the caller', () => {
+            store.replaceAll([document(callerUri, caller), document(runnerUri, runner())]);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('read again, with the Lambda in a document read after the caller', () => {
+            read(callerUri, caller);
+            read(runnerUri, runner());
+
+            store.readAllAgain(getNodeFileType);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
     });
 });
