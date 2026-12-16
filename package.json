@@ -747,12 +747,6 @@
             "wheelSensitivity": 2
           }
         },
-        "MythicScribe.allowExternalTools": {
-          "title": "Allow External Tools",
-          "type": "boolean",
-          "default": false,
-          "description": "Whether to allow external tools to be used from within MythicScribe, without being redirected to a browser."
-        },
         "MythicScribe.decorationOptions": {
           "title": "Decoration Options",
           "description": "Options for various decorations shown in MythicScript files",

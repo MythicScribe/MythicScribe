@@ -85,7 +85,6 @@ const genericConfigCache = {
     datasetSource: undefined as DatasetSource | undefined,
     attributeAliasUsedInCompletions: undefined as attributeAliasUsedInCompletions | undefined,
     alwaysEnabled: undefined as boolean | undefined,
-    allowExternalTools: undefined as boolean | undefined,
     enableEmptyBracketsAutomaticRemoval: undefined as boolean | undefined,
     enableShortcuts: undefined as boolean | undefined,
     minecraftVersion: undefined as string | undefined,

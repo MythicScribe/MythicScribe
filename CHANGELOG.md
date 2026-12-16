@@ -108,6 +108,7 @@ ExampleMetaskill:
 ### Removed
 - Deprecated `MythicScribe.enableFileSpecificSuggestions` configuration.
 - `MythicScribe.diagnosticsPolicy` configuration, replaced by `MythicScribe.checks`. Where `diagnosticsPolicy.enabled` was `true`, in the user or the workspace settings, `duplicate-template`, `duplicate-entry` and `missing-node` are set to `warning` there, and where it was `false`, to `off`, so that a workspace that turned them off does not take the user's level; unless `checks` already gives them a level there
+- `MythicScribe.allowExternalTools` configuration, which did nothing
 
 ### Fixed
 - "Create Bundle Dataset" with no entry checked, or in a scope with no entries of its own, saved an empty Bundle and could add it to the setting. It now stops, as "Remove Custom Dataset" does
