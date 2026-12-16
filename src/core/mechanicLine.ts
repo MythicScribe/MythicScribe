@@ -83,6 +83,16 @@ export interface MechanicLineHere {
 }
 
 /**
+ * The metaskill that a mechanic name names after its prefix `skill:` or `meta:`, as `Fire` in
+ * `meta:Fire`: MythicMobs reads `meta:Name`, in any case, as `skill:Name`. Undefined for a name
+ * with neither prefix at its start.
+ */
+export function metaskillOf(name: string): string | undefined {
+    const prefix = /^(?:skill|meta):/i.exec(name);
+    return prefix ? name.substring(prefix[0].length) : undefined;
+}
+
+/**
  * The keys that hold lines of an Object type in a file of the type: only what its Schema
  * says. A file with no type has none.
  */
@@ -638,12 +648,10 @@ class Reader {
 
     private mechanicOf(name: string, type?: ObjectTypeId) {
         const registry = type === undefined ? undefined : registryOf(type);
-        // MythicMobs reads `meta:Name`, in any case, as `skill:Name`.
-        const prefix = type === 'mechanic' ? /^(?:skill|meta):/i.exec(name) : null;
-        if (!prefix) {
+        const metaskill = type === 'mechanic' ? metaskillOf(name) : undefined;
+        if (metaskill === undefined) {
             return { mechanic: registry?.getMechanicByName(name) };
         }
-        const metaskill = name.substring(prefix[0].length);
         // A metaskill that is a Lambda Mechanic is named `skill:Name`.
         const lambda = registry?.getMechanicByName(`skill:${metaskill}`);
         if (lambda) {

@@ -30,7 +30,12 @@ import {
 } from '@core/datasets/objectTypes';
 import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { FileTypeInfo } from '@core/fileType';
-import { linesOfKeys, readMechanicLine, type MechanicLineHere } from '@core/mechanicLine';
+import {
+    linesOfKeys,
+    metaskillOf,
+    readMechanicLine,
+    type MechanicLineHere,
+} from '@core/mechanicLine';
 import type { NodeStore } from '@core/mythicnodes/nodeStore';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
@@ -393,14 +398,17 @@ const inlineList: Part = {
 const metaskillsOfSkill: Part = {
     triggers: [':'],
     offer(request) {
-        if (!/(?:skill|meta):$/i.test(request.before)) {
+        if (!request.before.endsWith(':')) {
             return undefined;
         }
         // `- skill:` alone on its row is a YAML key: the line is read without its `:`.
         const { text, offset } = request;
         const withoutColon = text.substring(0, offset - 1) + text.substring(offset);
         const here = readMechanicLine(withoutColon, offset - 1, linesOfKeys(request.fileType));
-        return here?.lines === 'mechanic' ? metaskills('{$0}') : undefined;
+        const name = here?.on === 'object' ? here.object?.name : undefined;
+        // The whole name before the `:` is the prefix: it names a metaskill yet to be written.
+        const afterPrefix = name !== undefined && metaskillOf(`${name}:`) === '';
+        return here?.lines === 'mechanic' && afterPrefix ? metaskills('{$0}') : undefined;
     },
 };
 

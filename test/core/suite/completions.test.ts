@@ -617,7 +617,7 @@ suite('Completions', () => {
         });
 
         test('after `meta:`, in any case, the metaskills', () => {
-            for (const prefix of ['meta:', 'META:']) {
+            for (const prefix of ['meta:', 'META:', 'skill{s=[ - Meta:']) {
                 assertOffered(skills(prefix), { trigger: ':' }, [
                     again('Fireball', 'Fireball{$0}'),
                     again('Icebolt', 'Icebolt{$0}'),
@@ -628,6 +628,11 @@ suite('Completions', () => {
         test('after another mechanic and `:`, or in a list of conditions, nothing', () => {
             assertOffered(skills('damage:'), { trigger: ':' }, []);
             assertOffered(conditions('skill:'), { trigger: ':' }, []);
+        });
+
+        test('after a mechanic whose name ends in `skill` or `meta`, nothing', () => {
+            assertOffered(skills('castmeta:'), { trigger: ':' }, []);
+            assertOffered(skills('xskill:'), { trigger: ':' }, []);
         });
     });
 
