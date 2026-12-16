@@ -39,6 +39,12 @@ export function unknownNameMessage(type: ObjectTypeId, name: string, known: stri
 const maxKeptLists = 8;
 
 /**
+ * How many names each list keeps the suggestion of. Typing a name makes a new unknown name at
+ * each letter, so without a bound a list would keep every name typed while its Datasets last.
+ */
+const maxKeptNames = 1000;
+
+/**
  * The remembered suggestions. A list of known names is known by its names, not by its array: each
  * file builds its own arrays, and the names can change between files.
  */
@@ -75,10 +81,16 @@ const remembered = {
 function rememberedNearName(name: string, known: readonly string[]): string | undefined {
     const suggestions = remembered.of(known);
     const lowerName = name.toLowerCase();
-    if (!suggestions.has(lowerName)) {
-        suggestions.set(lowerName, nearName(lowerName, known));
+    if (suggestions.has(lowerName)) {
+        return suggestions.get(lowerName);
     }
-    return suggestions.get(lowerName);
+    if (suggestions.size >= maxKeptNames) {
+        // The name remembered first goes: a Map keeps the order its keys were set in.
+        suggestions.delete(suggestions.keys().next().value!);
+    }
+    const near = nearName(lowerName, known);
+    suggestions.set(lowerName, near);
+    return near;
 }
 
 /** The one known name that is one or two letters away from the name, case ignored, if one is. */
