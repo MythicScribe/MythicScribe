@@ -181,7 +181,8 @@ export function isNamed(
  * Each Link of a text of the file type, in the order of the rules. Whether a Built-in name is
  * one depends on the other files: see `isLink`. A caller that has read the objects of the text's
  * Mechanic lines (`objectsOfMechanicLines`, of the text and `linesOfKeys(fileType)`) passes them,
- * so they are not read twice.
+ * so they are not read twice. They may come from the raw text: the Reader of `mechanicLine.ts`
+ * skips comment rows and inline comments, so they equal those of `blankComments(text)`.
  */
 export function findLinks(
     text: string,
