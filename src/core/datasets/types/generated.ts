@@ -35,6 +35,10 @@ export type ComposedEnumPart = NodesPart | EnumPart | ObjectsPart | OptionsPart 
  * Every Meta keyword.
  */
 export type MetaKeywordDataset = MetaKeyword[];
+/**
+ * The sites that publish the Plugins' wikis.
+ */
+export type WikiSourceDataset = WikiSource[];
 
 /**
  * The one file that holds every Dataset, which MythicScribe downloads.
@@ -105,6 +109,11 @@ export interface Datasets {
      * The Meta keywords.
      */
     metaKeywords?: MetaKeywordDataset;
+    /**
+     * The Wiki sources: the sites that publish the Plugins' wikis, each Plugin of
+     * them one of `plugins`.
+     */
+    wikiSources?: WikiSourceDataset;
 }
 /**
  * Every Object type, by its id.
@@ -580,4 +589,26 @@ export interface MetaKeyword {
      * What it returns: the text of the `Return Value` column.
      */
     returnValue: string;
+}
+/**
+ * A site that publishes the Plugins' wikis, which MythicScribe can send the links
+ * to a page of a Plugin's wiki to.
+ */
+export interface WikiSource {
+    /**
+     * What MythicScribe's setting `MythicScribe.wikiSource` calls it.
+     */
+    name: string;
+    /**
+     * The bases of each Plugin's wiki on the site, by the Plugin: a link to a page
+     * there starts with one of them. The first is the one a link is written with, and the
+     * one MythicScribe puts in a link's place when its user picks the site; the others
+     * are other hosts of the same pages.
+     */
+    wikis: {
+        /**
+         * @minItems 1
+         */
+        [k: string]: string[];
+    };
 }
