@@ -616,6 +616,15 @@ suite('Completions', () => {
             ]);
         });
 
+        test('after `meta:`, in any case, the metaskills', () => {
+            for (const prefix of ['meta:', 'META:']) {
+                assertOffered(skills(prefix), { trigger: ':' }, [
+                    again('Fireball', 'Fireball{$0}'),
+                    again('Icebolt', 'Icebolt{$0}'),
+                ]);
+            }
+        });
+
         test('after another mechanic and `:`, or in a list of conditions, nothing', () => {
             assertOffered(skills('damage:'), { trigger: ':' }, []);
             assertOffered(conditions('skill:'), { trigger: ':' }, []);

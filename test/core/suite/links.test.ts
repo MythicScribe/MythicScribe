@@ -507,6 +507,26 @@ suite('Links', () => {
             ]);
         });
 
+        test('`meta:`, in any case, is `skill:`', () => {
+            for (const prefix of ['meta:', 'META:', 'Meta:']) {
+                assert.deepStrictEqual(
+                    links(skills, 'a:', '  Skills:', `  - ${prefix}Fire @Self`),
+                    ['skill metaskill Fire']
+                );
+            }
+        });
+
+        test('`meta:` in an inline skill list', () => {
+            assert.deepStrictEqual(
+                links(skills, 'a:', '  Skills:', '  - skill{s=[ - meta:Fire ]} @Self'),
+                ['skill metaskill Fire']
+            );
+            assert.deepStrictEqual(
+                links(skills, 'a:', '  Skills:', '  - aura{ontick=[ - Meta:Fire ]} @Self'),
+                ['skill metaskill Fire']
+            );
+        });
+
         test('`skill:` in an inline skill list', () => {
             assert.deepStrictEqual(
                 links(skills, 'a:', '  Skills:', '  - skill{s=[ - skill:Fire ]} @Self'),

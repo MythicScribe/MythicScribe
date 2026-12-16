@@ -33,7 +33,7 @@ interface LineObject {
     sign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
-    /** The metaskill that a `skill:Name` names: the end of its name. */
+    /** The metaskill that a `skill:Name` or `meta:Name` names: the end of its name. */
     metaskill?: string;
     /** Where the name starts and ends in the text. */
     start: number;
@@ -639,10 +639,15 @@ class Reader {
     private mechanicOf(name: string, type?: ObjectTypeId) {
         const registry = type === undefined ? undefined : registryOf(type);
         const mechanic = registry?.getMechanicByName(name);
-        if (mechanic || type !== 'mechanic' || !name.toLowerCase().startsWith('skill:')) {
+        // MythicMobs reads `meta:Name`, in any case, as `skill:Name`.
+        const prefix = /^(?:skill|meta):/i.exec(name);
+        if (mechanic || type !== 'mechanic' || !prefix) {
             return { mechanic };
         }
-        return { mechanic: registry?.getMechanicByName('skill'), metaskill: name.substring(6) };
+        return {
+            mechanic: registry?.getMechanicByName('skill'),
+            metaskill: name.substring(prefix[0].length),
+        };
     }
 
     /** What the cursor is on, once the line is read up to the end of the word at it. */
