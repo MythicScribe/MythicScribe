@@ -18,7 +18,6 @@ import {
     SchemaElementTypes,
     type SchemaKeys,
 } from '../objectInfos';
-import { outgoingMarkdown } from '../outgoingUrls';
 import { rangesOf, rowAt, rowStart, spaceAfterDash } from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
 
@@ -97,7 +96,7 @@ function optionCompletions(schema: Schema, indentation: string): CompletionItem[
                 // Markdown already, as in the hover.
                 item.documentation = {
                     kind: MarkupKind.Markdown,
-                    value: outgoingMarkdown(`Default ${option.element.default}`, 'completion'),
+                    value: `Default ${option.element.default}`,
                 };
             }
             items.push(item);

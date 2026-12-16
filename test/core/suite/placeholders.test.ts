@@ -4,6 +4,7 @@ import type { CompletionItem } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
 import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
+import { completionsAt } from '../../../src/core/completions';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import {
     initializeMetaKeywords,
@@ -228,7 +229,8 @@ suite('Placeholders', () => {
         initializePlaceholders({
             'caster.absorption': placeholder({ description: DESCRIPTION_WITH_LINKS }),
         });
-        const [absorption] = placeholderCompletionsAt('<caster.', 8)!;
+        // The completions leave the core through `completionsAt`, where the tagging is.
+        const [absorption] = completionsAt('<caster.', 8, undefined, '.')!;
         assert.strictEqual(shownWith(absorption).text, taggedFor('completion'));
     });
 });

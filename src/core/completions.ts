@@ -1,8 +1,9 @@
 /**
  * What can be written here: the completions at an offset of a text, from the families of the place.
- * The rules of each family are in its own module; this one only routes to them.
+ * The rules of each family are in its own module; this one routes to them, and sends the links
+ * of every item's documentation out through `outgoingMarkdown`.
  */
-import type { CompletionItem } from 'vscode-languageserver-types';
+import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
 import {
     commentTagCompletionsAt,
@@ -15,6 +16,7 @@ import {
     mechanicLineCompletionsAt,
     mechanicLineTriggerCharacters,
 } from './mechanicLineCompletions';
+import { outgoingMarkdown } from './outgoingUrls';
 import { schemaCompletionsAt } from './schemas/schemaCompletions';
 import { isInComment, rowAt, rowStart, symbolBefore } from './textPlaces';
 
@@ -101,9 +103,27 @@ export const completionTriggerCharacters = [
 ];
 
 /**
+ * An item as it leaves the core: each link of its Markdown documentation goes out through
+ * `outgoingMarkdown`, whatever family made it. Its `detail`, and documentation given as a plain
+ * string, are plain text, with no link to click: they stay as written. An item with no link to
+ * tag is the same item.
+ */
+function withOutgoingLinks(item: CompletionItem): CompletionItem {
+    const { documentation } = item;
+    if (typeof documentation !== 'object' || documentation.kind !== MarkupKind.Markdown) {
+        return item;
+    }
+    const value = outgoingMarkdown(documentation.value, 'completion');
+    return value === documentation.value
+        ? item
+        : { ...item, documentation: { ...documentation, value } };
+}
+
+/**
  * The completions at an offset of a text of a file type, on the character typed last (`trigger`),
  * or when the user asked for them (`undefined`): the items of each family that the character
- * asks, or of all of them when the user asked. `undefined` where no family answers.
+ * asks, or of all of them when the user asked, with their links tagged (`withOutgoingLinks`).
+ * `undefined` where no family answers.
  */
 export function completionsAt(
     text: string,
@@ -120,7 +140,7 @@ export function completionsAt(
         }
         const offered = family.offer(request);
         if (offered) {
-            items = [...(items ?? []), ...offered];
+            items = [...(items ?? []), ...offered.map(withOutgoingLinks)];
         }
     }
     return items;

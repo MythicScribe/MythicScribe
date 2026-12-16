@@ -6,7 +6,6 @@ import {
 } from 'vscode-languageserver-types';
 
 import { retriggerCompletionsCommand } from '../completionCommands';
-import { outgoingMarkdown } from '../outgoingUrls';
 import { getSettings } from '../settings';
 import { generateNumbersInRange } from '../utils/schemautils';
 import { drawsFromNodes } from './composedEnums';
@@ -243,10 +242,7 @@ export class PlaceholderNode {
             detail: this.returnType,
         };
         if (this.description) {
-            completion.documentation = {
-                kind: MarkupKind.Markdown,
-                value: outgoingMarkdown(this.description, 'completion'),
-            };
+            completion.documentation = { kind: MarkupKind.Markdown, value: this.description };
         }
         return completion;
     }
