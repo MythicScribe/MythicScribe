@@ -226,17 +226,20 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
     /**
      * `Runner`, a metaskill whose `run` is of the type, by default the shipped Enum of every
-     * metaskill, and a Lambda Mechanic unless `mechanic` is false; and `Target`, one to run.
+     * metaskill, with the description, and a Lambda Mechanic unless `mechanic` is false; and
+     * `Target`, one to run.
      */
-    function runner({ run, mechanic = true }: { run?: string; mechanic?: boolean } = {}): string {
+    function runner({
+        run,
+        about = 'The metaskill to run',
+        mechanic = true,
+    }: { run?: string; about?: string; mechanic?: boolean } = {}): string {
         const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
             drawsFromEveryNodeOf(name, 'metaskill')
         );
         assert.ok(metaskills, 'a shipped Enum holds every metaskill');
         return [
-            ...(mechanic
-                ? ['# @mechanic', `# @param {${run ?? metaskills}} run The metaskill to run`]
-                : []),
+            ...(mechanic ? ['# @mechanic', `# @param {${run ?? metaskills}} run ${about}`] : []),
             'Runner:',
             '  Skills:',
             '  - skill{s=<skill.run>} @self',
@@ -394,6 +397,52 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             read(runnerUri, runner({ run: 'number' }).replace('delay 1', 'delay 2'));
 
             assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+    });
+
+    suite('two metaskills that define a Lambda Mechanic of one name: the first one wins', () => {
+        const secondUri = 'file:///w/MythicMobs/Skills/second.yml';
+
+        /** The description of the `run` of the `Runner` that the registry finds. */
+        function runAbout(): (string | null)[] | undefined {
+            return mechanics()
+                .getMechanicByName('skill:Runner')
+                ?.getMyAttributes()
+                .map(({ description }) => description);
+        }
+
+        test('an edit of the first that keeps its Lambda keeps it first, and reads no other document again', () => {
+            read(runnerUri, runner());
+            read(secondUri, runner({ run: 'number', about: 'How far' }));
+            // The caller is read while the registry pulls the Lambda Mechanics from another store,
+            // whose `Runner` takes a number: read again, it would have a Finding.
+            const elsewhere = new NodeStore();
+            const { fileType } = document(runnerUri, '');
+            elsewhere.replaceDocument(runnerUri, fileType, runner({ run: 'number' }));
+            setLambdaMechanics(elsewhere);
+            try {
+                read(callerUri, caller);
+            } finally {
+                setLambdaMechanics(store);
+            }
+            assert.deepStrictEqual(allFindings(), []);
+
+            read(runnerUri, runner().replace('delay 1', 'delay 2'));
+
+            assert.deepStrictEqual(runAbout(), ['The metaskill to run']);
+            assert.deepStrictEqual(allFindings(), []);
+        });
+
+        test("an edit of the first's Lambda gives its callers the new definition", () => {
+            read(runnerUri, runner({ run: 'number' }));
+            read(secondUri, runner());
+            read(callerUri, caller);
+            assert.deepStrictEqual(allFindings(), []);
+
+            read(runnerUri, runner({ run: 'number', about: 'How far' }));
+
+            assert.deepStrictEqual(runAbout(), ['How far']);
+            assert.deepStrictEqual(allFindings(), []);
         });
     });
 });

@@ -107,20 +107,45 @@ function takeFrom<T>(map: Map<string, T[]>, key: string, value: T): void {
     }
 }
 
-/** Puts a value in the place of another in the list of a key. */
-function putInPlaceOf<T>(map: Map<string, T[]>, key: string, old: T, value: T): void {
-    const list = map.get(key);
-    if (list) {
-        map.set(
-            key,
-            list.map((other) => (other === old ? value : other))
-        );
+/**
+ * Puts the values `after` in the places of the values `before` in the lists of their keys: those
+ * of a key go where its first value of `before` was, or last when it had none. So which value of
+ * a key comes first changes only when that one comes or goes.
+ */
+function putInPlaceOf<T>(
+    map: Map<string, T[]>,
+    before: readonly T[],
+    after: readonly T[],
+    keysOf: (value: T) => readonly string[]
+): void {
+    const old = new Map<string, T[]>();
+    const fresh = new Map<string, T[]>();
+    before.forEach((value) => keysOf(value).forEach((key) => addTo(old, key, value)));
+    after.forEach((value) => keysOf(value).forEach((key) => addTo(fresh, key, value)));
+    for (const key of new Set([...old.keys(), ...fresh.keys()])) {
+        const gone = old.get(key) ?? [];
+        const list = map.get(key) ?? [];
+        const at = list.findIndex((value) => gone.includes(value));
+        const left = list.filter((value) => !gone.includes(value));
+        const values = fresh.get(key) ?? [];
+        const placed =
+            at < 0 ? [...left, ...values] : [...left.slice(0, at), ...values, ...left.slice(at)];
+        if (placed.length > 0) {
+            map.set(key, placed);
+        } else {
+            map.delete(key);
+        }
     }
 }
 
 /** A name in lower case, as the store keeps the names of the Lambda Mechanics. */
 function lowerCase(name: string): string {
     return name.toLowerCase();
+}
+
+/** The names of a definition of a Lambda Mechanic, in lower case, as the store keeps them. */
+function lambdaKeysOf(mechanic: Mechanic): string[] {
+    return mechanic.name.map(lowerCase);
 }
 
 /** The definitions of the Lambda Mechanics of the Nodes, of those that define one. */
@@ -246,7 +271,9 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
 
     /**
      * Reads the text of a document and keeps it in place of what was read before. It is read with
-     * its own Lambda Mechanics, not those of the text it replaces ({@link withLambdasOf}). The
+     * its own Lambda Mechanics, not those of the text it replaces ({@link withLambdasOf}). Its new
+     * Nodes and Lambda Mechanics take the places of the old ones among those of their names
+     * ({@link putInPlaceOf}): of two files that define one name, the first stays first. The
      * other documents are read again where they call a Lambda Mechanic that it changed, and
      * checked again where they link to a name that it changed ({@link changeDocument}).
      */
@@ -254,11 +281,15 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         const file = { uri, fileType, text };
         const reading = this.withLambdasOf([file], () => readNodes(text, fileType, uri), uri);
         this.changeDocument(uri, reading.nodes, () => {
-            const stored = this.remove(uri);
+            const key = this.keyOf(uri);
+            this.kept.delete(key);
+            const stored = this.documents.get(key);
             if (stored && stored.uri !== uri) {
                 this.options.findings?.forget(stored.uri);
             }
-            const document = this.add(file, reading);
+            const document: StoredDocument = { ...file, ...reading, linkFindings: [] };
+            this.documents.set(key, document);
+            this.putNodesInPlaceOf(stored?.nodes ?? [], document.nodes);
             this.checkLinks(document);
             this.publish(document.uri);
         });
@@ -484,8 +515,9 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
      * beside those of the store, so that the Links that it reads of a document do not hang on
      * where the document of a Lambda comes, nor on its being the same document. Those of the
      * document at `replaced`, which the documents replace, are not known meanwhile: the new text
-     * does not call a Lambda that it takes away. `read` only reads: once it ends, the store knows
-     * the Lambda Mechanics it knew before, and {@link add} keeps those of the Nodes it adds.
+     * does not call a Lambda that it takes away, and its Lambdas take their places
+     * ({@link putInPlaceOf}). `read` only reads: once it ends, the store knows the Lambda
+     * Mechanics it knew before, and {@link add} keeps those of the Nodes it adds.
      */
     private withLambdasOf<T>(documents: readonly NodeFile[], read: () => T, replaced?: string): T {
         const lambdas = documents.flatMap(({ uri, fileType, text }) =>
@@ -495,10 +527,9 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         if (lambdas.length === 0 && old.length === 0) {
             return read();
         }
-        const names = new Set([...lambdas, ...old].flatMap(({ name }) => name.map(lowerCase)));
+        const names = new Set([...lambdas, ...old].flatMap(lambdaKeysOf));
         const known = [...names].map((name) => [name, this.lambdas.get(name)] as const);
-        old.forEach((mechanic) => this.takeLambda(mechanic));
-        lambdas.forEach((mechanic) => this.addLambda(mechanic));
+        putInPlaceOf(this.lambdas, old, lambdas, lambdaKeysOf);
         try {
             return read();
         } finally {
@@ -591,18 +622,22 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
             document.fileType,
             document.uri
         );
-        document.nodes.forEach((old, i) => {
-            const node = nodes[i];
-            putInPlaceOf(this.named, nameKey(old.type, old.name.text), old, node);
-            const before = lambdaMechanicOf(old);
-            const after = lambdaMechanicOf(node);
-            if (before && after) {
-                before.name.forEach((name) =>
-                    putInPlaceOf(this.lambdas, name.toLowerCase(), before, after)
-                );
-            }
-        });
+        this.putNodesInPlaceOf(document.nodes, nodes);
         Object.assign(document, { nodes, findings, silenced });
+    }
+
+    /**
+     * Puts the Nodes `after` of a document, and their Lambda Mechanics, in the places of its
+     * Nodes `before` among those of their names ({@link putInPlaceOf}).
+     */
+    private putNodesInPlaceOf(before: readonly MythicNode[], after: readonly MythicNode[]): void {
+        putInPlaceOf(this.named, before, after, (node) => [nameKey(node.type, node.name.text)]);
+        putInPlaceOf(
+            this.lambdas,
+            lambdaMechanicsOf(before),
+            lambdaMechanicsOf(after),
+            lambdaKeysOf
+        );
     }
 
     /** Makes a definition of a Lambda Mechanic known by each of its names. */

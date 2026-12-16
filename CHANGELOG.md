@@ -186,6 +186,7 @@ ExampleMetaskill:
 - A link in the description of a mechanic, an attribute or an option, from a Custom Dataset or from a metaskill's `@mechanic` comment, being able to run an editor command from the hover. The hovers no longer trust that text; web links in it still open
 - The scan of the workspace, and the reading again of every file when the datasets change, knowing a metaskill with a `@mechanic` comment as a mechanic only in the files read after its own. A line such as `- skill:Runner{run=NoSuchSkill}` in the same file, or in one read before it, was read as a plain `skill`, so an attribute that names a metaskill had no `missing-node` entry, until its file was read again
 - Adding, changing or removing the `@mechanic` comment of a metaskill in the editor, or deleting its file, leaving the lines that call it as they were read before. A line such as `- skill:Runner{run=NoSuchSkill}` in another file kept the attributes of the old mechanic until its file was read again, and one in the same file was read with the old mechanic, or as a plain `skill` on the file's first read. Those lines are now read again at once
+- Editing a file that defines a node of the same name as another file, such as a metaskill, or a metaskill with a `@mechanic` comment, defined in two files, making the other file's node the one that Go to Definition lists first, that warnings follow and that lines calling the mechanic are read with, even when the edit left that node as it was. The file that defined it first now stays first
 
 ## [1.7.8]
 
