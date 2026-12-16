@@ -638,16 +638,18 @@ class Reader {
 
     private mechanicOf(name: string, type?: ObjectTypeId) {
         const registry = type === undefined ? undefined : registryOf(type);
-        const mechanic = registry?.getMechanicByName(name);
         // MythicMobs reads `meta:Name`, in any case, as `skill:Name`.
-        const prefix = /^(?:skill|meta):/i.exec(name);
-        if (mechanic || type !== 'mechanic' || !prefix) {
-            return { mechanic };
+        const prefix = type === 'mechanic' ? /^(?:skill|meta):/i.exec(name) : null;
+        if (!prefix) {
+            return { mechanic: registry?.getMechanicByName(name) };
         }
-        return {
-            mechanic: registry?.getMechanicByName('skill'),
-            metaskill: name.substring(prefix[0].length),
-        };
+        const metaskill = name.substring(prefix[0].length);
+        // A metaskill that is a Lambda Mechanic is named `skill:Name`.
+        const lambda = registry?.getMechanicByName(`skill:${metaskill}`);
+        if (lambda) {
+            return { mechanic: lambda };
+        }
+        return { mechanic: registry?.getMechanicByName('skill'), metaskill };
     }
 
     /** What the cursor is on, once the line is read up to the end of the word at it. */

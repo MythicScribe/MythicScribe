@@ -45,7 +45,7 @@ What a name on a **Mechanic line** is, such as a mechanic, a targeter (`@`), a t
 _Avoid_: registry, mechanic type
 
 **Lambda Mechanic**:
-A mechanic that a metaskill defines itself, through an `@mechanic` tag in the comment that describes it, so that the extension treats it like a mechanic of a **Dataset**, with completions and hovers. MythicMobs itself only runs it as `skill:Name`. It lasts as long as the file that defines it.
+A mechanic that a metaskill defines itself, through an `@mechanic` tag in the comment that describes it, so that the extension treats it like a mechanic of a **Dataset**, with completions and hovers. MythicMobs itself only runs it as `skill:Name` or `meta:Name`, in any case. It lasts as long as the file that defines it.
 _Avoid_: custom mechanic, comment mechanic
 
 **Dataset**:
