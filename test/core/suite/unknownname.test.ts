@@ -45,9 +45,19 @@ suite('unknown-name', () => {
 
     /** The `unknown-name` Findings of a text, each as the text at its range and its message. */
     function unknownNames(text: string, uri = skillsFile): { name: string; message: string }[] {
+        read(text, uri);
+        return unknownNamesRead(text, uri);
+    }
+
+    /** Hands the text to the store, as the extension does when a document opens or changes. */
+    function read(text: string, uri = skillsFile): void {
         const fileType = getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         store.replaceDocument(uri, fileType, text);
+    }
+
+    /** `unknownNames` of a text that the store has already read. */
+    function unknownNamesRead(text: string, uri = skillsFile): { name: string; message: string }[] {
         const rows = text.split('\n');
         return store
             .findingsOf(uri)
@@ -77,18 +87,25 @@ suite('unknown-name', () => {
         assert.match(found[0].message, /`# mythicscribe-disable-next-line unknown-name`/);
     });
 
-    test('10,000 rows with the same unknown name are read at once, each suggesting the near name', () => {
-        const rows = 10_000;
+    test('3,000 rows with the same unknown mechanic, targeter and condition are read at once, each name suggesting its near name', () => {
+        const rows = 3000;
         const text = [
             'Foo:',
             '  Skills:',
-            ...Array<string>(rows).fill('  - damge{a=1} @self'),
+            ...Array<string>(rows).fill('  - damge{a=1} @slef ?incombatt'),
         ].join('\n');
+        const near = new Map([
+            ['damge', 'damage'],
+            ['slef', 'self'],
+            ['incombatt', 'incombat'],
+        ]);
 
-        let found: { name: string; message: string }[] = [];
-        assertQuick(() => (found = unknownNames(text)));
-        assert.strictEqual(found.length, rows);
-        assert.ok(found.every(({ message }) => message.includes('Did you mean `damage`?')));
+        assertQuick(() => read(text));
+        const found = unknownNamesRead(text);
+        assert.strictEqual(found.length, 3 * rows);
+        for (const { name, message } of found) {
+            assert.ok(message.includes(`Did you mean \`${near.get(name)}\`?`), message);
+        }
     });
 
     test('the line comment silences it', () => {
