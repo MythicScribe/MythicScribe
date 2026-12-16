@@ -11,8 +11,20 @@ export type ShownAt = {
     content: 'hover' | 'completion' | 'command' | 'button';
 };
 
-/** The sites that MythicScribe runs itself: a URL to them gets no tags. */
-const OWN_SITES = ['https://github.com/mythicscribe/'];
+/**
+ * Whether a URL goes to a site that MythicScribe runs itself, which gets no tags: its GitHub
+ * account, over `http:` or `https:`, with or without `www.`, in any case.
+ */
+function isOwnSite(url: string): boolean {
+    if (!URL.canParse(url)) {
+        return false;
+    }
+    const { hostname, pathname } = new URL(url);
+    return (
+        ['github.com', 'www.github.com'].includes(hostname) &&
+        pathname.split('/')[1].toLowerCase() === 'mythicscribe'
+    );
+}
 
 function joined(parameters: UrlParameters): string {
     return Object.entries(parameters)
@@ -31,8 +43,7 @@ function nameOfPair(pair: string): string {
 }
 
 function tagsFor(url: string, shownAt: ShownAt): UrlParameters {
-    const lowerCase = url.toLowerCase();
-    if (OWN_SITES.some((site) => lowerCase.startsWith(site))) {
+    if (isOwnSite(url)) {
         return {};
     }
     return {

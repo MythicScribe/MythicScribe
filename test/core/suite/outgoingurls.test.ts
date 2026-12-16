@@ -90,6 +90,26 @@ suite('An outgoing URL', () => {
         );
     });
 
+    test("to MythicScribe's own GitHub over http or www gets no tags either", () => {
+        for (const url of [
+            'http://github.com/MythicScribe/MythicScribe/releases',
+            'https://www.github.com/MythicScribe/MythicScribe/releases',
+            'http://WWW.GitHub.com/mythicscribe',
+        ]) {
+            assert.strictEqual(outgoingUrl(url, fromCommand), url);
+        }
+    });
+
+    test('to an account whose name starts with MythicScribe, or to another site, is tagged', () => {
+        for (const url of [
+            'https://github.com/MythicScribeFan/repo',
+            'https://gist.github.com/MythicScribe/1',
+            'https://example.com/MythicScribe/page',
+        ]) {
+            assert.ok(outgoingUrl(url, fromCommand).includes('?utm_source=mythicscribe'), url);
+        }
+    });
+
     test('to another GitHub account is tagged', () => {
         assert.ok(
             outgoingUrl('https://github.com/sponsors/Lxlp38', fromCommand).includes(
