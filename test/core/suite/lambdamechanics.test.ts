@@ -6,7 +6,9 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { completionsAt } from '../../../src/core/completions';
+import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
+import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import {
     ScribeMechanicHandler,
     setLambdaMechanics,
@@ -14,7 +16,7 @@ import {
 import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
-import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -213,5 +215,234 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         await reload();
 
         assert.deepStrictEqual(findings(), []);
+    });
+
+    // `Runner`, a Lambda Mechanic whose `run` names a metaskill, and the lines that call it: one
+    // that names a metaskill no file defines has a Finding only where the line is read as calling
+    // the Lambda, not the plain `skill`.
+    const runnerUri = 'file:///w/MythicMobs/Skills/runner.yml';
+    const callerUri = 'file:///w/MythicMobs/Skills/caller.yml';
+    const unresolved = 'Unresolved metaskill at Caller -> NoSuchSkill';
+
+    /**
+     * `Runner`, a metaskill whose `run` is of the type, by default the shipped Enum of every
+     * metaskill, with the description, and a Lambda Mechanic unless `mechanic` is false; and
+     * `Target`, one to run.
+     */
+    function runner({
+        run,
+        about = 'The metaskill to run',
+        mechanic = true,
+    }: { run?: string; about?: string; mechanic?: boolean } = {}): string {
+        const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+            drawsFromEveryNodeOf(name, 'metaskill')
+        );
+        assert.ok(metaskills, 'a shipped Enum holds every metaskill');
+        return [
+            ...(mechanic ? ['# @mechanic', `# @param {${run ?? metaskills}} run ${about}`] : []),
+            'Runner:',
+            '  Skills:',
+            '  - skill{s=<skill.run>} @self',
+            'Target:',
+            '  Skills:',
+            '  - delay 1',
+            '',
+        ].join('\n');
+    }
+
+    const caller = [
+        'Caller:',
+        '  Skills:',
+        '  - skill:Runner{run=Target} @self',
+        '  - skill:Runner{run=NoSuchSkill} @self',
+        '',
+    ].join('\n');
+
+    function document(uri: string, text: string): NodeFile {
+        const fileType = getNodeFileType(uri);
+        assert.ok(fileType, `${uri} is no file of Nodes`);
+        return { uri, fileType, text };
+    }
+
+    /** The messages of the Findings of every document of the store. */
+    function allFindings(): string[] {
+        return [runnerUri, callerUri].flatMap((uri) =>
+            store.findingsOf(uri).map(({ message }) => message)
+        );
+    }
+
+    suite('a scan knows every Lambda Mechanic before it reads any Link', () => {
+        test('with the Lambda in a document read before the caller', () => {
+            store.replaceAll([document(runnerUri, runner()), document(callerUri, caller)]);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test("with the Lambda in the caller's own document", () => {
+            store.replaceAll([document(callerUri, `${runner()}${caller}`)]);
+
+            assert.deepStrictEqual(
+                store.findingsOf(callerUri).map(({ message }) => message),
+                [unresolved]
+            );
+        });
+
+        test('with the Lambda in a document read after the caller', () => {
+            store.replaceAll([document(callerUri, caller), document(runnerUri, runner())]);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('read again, with the Lambda in a document read after the caller', () => {
+            read(callerUri, caller);
+            read(runnerUri, runner());
+
+            store.readAllAgain(getNodeFileType);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+    });
+
+    suite('an edit that changes a Lambda Mechanic reads again the lines that call it', () => {
+        test('in another document, when the Lambda comes', () => {
+            read(callerUri, caller);
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('in another document that calls it `META:`, when the Lambda comes', () => {
+            read(callerUri, caller.replaceAll('skill:', 'META:'));
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('in another document, when the Lambda changes', () => {
+            read(runnerUri, runner({ run: 'number' }));
+            read(callerUri, caller);
+            assert.deepStrictEqual(allFindings(), []);
+
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('in another document, when the Lambda goes', () => {
+            read(runnerUri, runner());
+            read(callerUri, caller);
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+
+            read(runnerUri, runner({ mechanic: false }));
+
+            assert.deepStrictEqual(allFindings(), []);
+        });
+
+        test('in another document, when the document of the Lambda is forgotten', () => {
+            read(runnerUri, runner());
+            read(callerUri, caller);
+
+            store.forgetDocument(runnerUri);
+
+            assert.deepStrictEqual(allFindings(), [
+                'Unresolved metaskill at Caller -> Runner',
+                'Unresolved metaskill at Caller -> Runner',
+            ]);
+        });
+
+        test("in the Lambda's own document, on its first read", () => {
+            read(callerUri, `${runner()}${caller}`);
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test("in the Lambda's own document, on the edit that takes the Lambda away", () => {
+            read(callerUri, `${runner()}${caller}`);
+
+            read(callerUri, `${runner({ mechanic: false })}${caller}`);
+
+            assert.deepStrictEqual(allFindings(), []);
+        });
+
+        test('a document read again keeps the place of its Nodes among those of their names', () => {
+            const otherUri = 'file:///w/MythicMobs/Skills/other.yml';
+            const shared = 'Shared:\n  Skills:\n  - delay 1\n';
+            read(callerUri, `${caller}${shared}`);
+            read(otherUri, shared);
+
+            read(runnerUri, runner());
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+            assert.deepStrictEqual(
+                store.getNodes('metaskill', 'Shared').map(({ uri }) => uri),
+                [callerUri, otherUri]
+            );
+        });
+
+        test('an edit that changes no Lambda reads no other document again', () => {
+            read(runnerUri, runner({ run: 'number' }));
+            // The caller is read while the registry pulls the Lambda Mechanics from another store,
+            // whose `Runner` names a metaskill: read again, it would have no Finding.
+            const elsewhere = new NodeStore();
+            const { fileType } = document(runnerUri, '');
+            elsewhere.replaceDocument(runnerUri, fileType, runner());
+            setLambdaMechanics(elsewhere);
+            try {
+                read(callerUri, caller);
+            } finally {
+                setLambdaMechanics(store);
+            }
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+
+            read(runnerUri, runner({ run: 'number' }).replace('delay 1', 'delay 2'));
+
+            assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+    });
+
+    suite('two metaskills that define a Lambda Mechanic of one name: the first one wins', () => {
+        const secondUri = 'file:///w/MythicMobs/Skills/second.yml';
+
+        /** The description of the `run` of the `Runner` that the registry finds. */
+        function runAbout(): (string | null)[] | undefined {
+            return mechanics()
+                .getMechanicByName('skill:Runner')
+                ?.getMyAttributes()
+                .map(({ description }) => description);
+        }
+
+        test('an edit of the first that keeps its Lambda keeps it first, and reads no other document again', () => {
+            read(runnerUri, runner());
+            read(secondUri, runner({ run: 'number', about: 'How far' }));
+            // The caller is read while the registry pulls the Lambda Mechanics from another store,
+            // whose `Runner` takes a number: read again, it would have a Finding.
+            const elsewhere = new NodeStore();
+            const { fileType } = document(runnerUri, '');
+            elsewhere.replaceDocument(runnerUri, fileType, runner({ run: 'number' }));
+            setLambdaMechanics(elsewhere);
+            try {
+                read(callerUri, caller);
+            } finally {
+                setLambdaMechanics(store);
+            }
+            assert.deepStrictEqual(allFindings(), []);
+
+            read(runnerUri, runner().replace('delay 1', 'delay 2'));
+
+            assert.deepStrictEqual(runAbout(), ['The metaskill to run']);
+            assert.deepStrictEqual(allFindings(), []);
+        });
+
+        test("an edit of the first's Lambda gives its callers the new definition", () => {
+            read(runnerUri, runner({ run: 'number' }));
+            read(secondUri, runner());
+            read(callerUri, caller);
+            assert.deepStrictEqual(allFindings(), []);
+
+            read(runnerUri, runner({ run: 'number', about: 'How far' }));
+
+            assert.deepStrictEqual(runAbout(), ['How far']);
+            assert.deepStrictEqual(allFindings(), []);
+        });
     });
 });

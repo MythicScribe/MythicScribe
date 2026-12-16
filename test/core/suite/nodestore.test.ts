@@ -292,18 +292,23 @@ suite('The document store', () => {
                 assert.deepStrictEqual(warnings(a), ['Unresolved metaskill at Caster -> Fire']);
             });
 
-            test('when two files define the metaskill, another file follows the one that the store holds after an edit', () => {
+            test('when two files define the metaskill, an edit keeps the first one first, and another file follows the one that the store holds', () => {
                 const d = 'untitled:d.yml';
                 store.replaceDocument(b, skills, 'Fire:\n  Spell: true\n');
                 store.replaceDocument(d, skills, 'Fire:\n  Spell: false\n');
                 store.replaceDocument(a, skills, caster);
                 assert.deepStrictEqual(warnings(a), []);
 
-                // Read again, `b` goes after `d`: the store holds the Fire of `d`.
                 store.replaceDocument(b, skills, 'Fire:\n  Spell: true\n  Skills: []\n');
+                assert.deepStrictEqual(warnings(a), []);
+
+                // Without its Fire, `b` leaves that of `d` first, and its Fire comes back after.
+                store.replaceDocument(b, skills, 'Other:\n  Spell: true\n');
+                assert.deepStrictEqual(warnings(a), ['Unresolved metaskill at Caster -> Fire']);
+                store.replaceDocument(b, skills, 'Fire:\n  Spell: true\n');
                 assert.deepStrictEqual(warnings(a), ['Unresolved metaskill at Caster -> Fire']);
 
-                store.replaceDocument(d, skills, 'Fire:\n  Spell: false\n  Skills: []\n');
+                store.replaceDocument(d, skills, 'Fire:\n  Spell: true\n');
                 assert.deepStrictEqual(warnings(a), []);
             });
 

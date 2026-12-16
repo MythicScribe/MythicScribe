@@ -686,6 +686,22 @@ suite('Custom Datasets', () => {
         });
     }
 
+    test('"Create Bundle Dataset" with no entry checked asks for no save location and changes no setting', async () => {
+        const entries = [{ source: 'File', pathOrUrl: pathOrUrl('File', 'mine.json') }];
+        const saved = globalSetting(entries);
+        const quickPick = pick([]);
+        const dialog = sinon
+            .stub(vscode.window, 'showSaveDialog')
+            .resolves(vscode.Uri.file(path.join(folder, 'empty.mythicbundle.json')));
+
+        await createBundleDataset();
+
+        sinon.assert.calledOnce(quickPick);
+        sinon.assert.notCalled(dialog);
+        assert.deepStrictEqual(saved, []);
+        assert.ok(!fs.existsSync(path.join(folder, 'empty.mythicbundle.json')));
+    });
+
     for (const [title, command, answers] of [
         ['Add Custom Dataset', addCustomDataset, [['New Custom Dataset']]],
         ['Remove Custom Dataset', removeCustomDataset, [['mine.json']]],

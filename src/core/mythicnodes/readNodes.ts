@@ -338,17 +338,41 @@ export function lambdaMechanicOf(node: MythicNode): Mechanic | undefined {
  * definition, which the registry of mechanics pulls from the store: see `lambdaMechanicOf`.
  */
 function readLambdaMechanic(node: MythicNode): void {
-    const description = node.description.text;
-    if (!description.includes('@mechanic')) {
-        return;
-    }
-    const mechanic = getMechanicFromComment(description.split('@mechanic', 2)[1], {
-        name: node.name.text,
-        documentUri: node.uri,
-    });
+    const mechanic = lambdaMechanicFrom(node.description.text, node.name.text, node.uri);
     if (mechanic) {
         setLambdaMechanic(node, mechanic);
     }
+}
+
+/** The definition of the Lambda Mechanic that the description of a metaskill says, if it says one. */
+function lambdaMechanicFrom(
+    description: string,
+    name: string,
+    documentUri: string
+): Mechanic | undefined {
+    if (!description.includes('@mechanic')) {
+        return undefined;
+    }
+    return getMechanicFromComment(description.split('@mechanic', 2)[1], { name, documentUri });
+}
+
+/**
+ * The definitions of the Lambda Mechanics that the metaskills of a file say, read as
+ * {@link readNodes} reads them, without its Links: what lets the store know every Lambda Mechanic
+ * of a scan before it reads any Link. A file with no `@mechanic` costs one search of its text.
+ */
+export function lambdaMechanicsIn(text: string, fileType: NodeFileType, uri: string): Mechanic[] {
+    if (
+        fileType.kind !== 'metaskill' ||
+        !text.includes('@mechanic') ||
+        rowAt(text, 0) === DISABLE_PARSING
+    ) {
+        return [];
+    }
+    return nodePlaces(text).flatMap(
+        ({ start, keyRow, key }) =>
+            lambdaMechanicFrom(uncommentRows(text.substring(start, keyRow)), key.text, uri) ?? []
+    );
 }
 
 // --- Sounds ---

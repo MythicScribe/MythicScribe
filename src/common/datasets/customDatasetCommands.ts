@@ -232,7 +232,7 @@ export async function createBundleDataset() {
         canPickMany: true,
     });
 
-    if (!datasets) {
+    if (!datasets?.length) {
         return;
     }
 
