@@ -6,6 +6,7 @@ import { addEnumDataset } from '../../src/core/datasets/composedEnums';
 import {
     type BuiltInDatasets,
     parsePublishedDatasets,
+    type PublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../src/core/datasets/publishedDatasets';
 import { type ObjectTypeId, setObjectTypes } from '../../src/core/datasets/objectTypes';
@@ -31,13 +32,31 @@ export function checkoutRoot(): string {
     return folder;
 }
 
+/** The shipped Published datasets, read and parsed once per process: the file is 2.5 MB. */
+let shippedFile: PublishedDatasets | undefined;
+
 /**
  * The Published datasets that the extension ships: the Bundled copy of this checkout. CI runs the
- * tests on the newest one, so a test checks only what new data will not change.
+ * tests on the newest one, so a test checks only what new data will not change. Every test shares
+ * them, so they are frozen: a test that changes a part takes a `structuredClone` of it first.
  */
-export function readShippedFile() {
-    const text = fs.readFileSync(path.join(checkoutRoot(), PUBLISHED_DATASETS_FILE), 'utf8');
-    return parsePublishedDatasets(text);
+export function readShippedFile(): PublishedDatasets {
+    if (!shippedFile) {
+        const text = fs.readFileSync(path.join(checkoutRoot(), PUBLISHED_DATASETS_FILE), 'utf8');
+        shippedFile = deepFreeze(parsePublishedDatasets(text));
+    }
+    return shippedFile;
+}
+
+/** Freezes a value, and each object and array in it. */
+function deepFreeze<T>(value: T): T {
+    if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+        Object.freeze(value);
+        for (const part of Object.values(value)) {
+            deepFreeze(part);
+        }
+    }
+    return value;
 }
 
 /** The Datasets that the extension ships. */
