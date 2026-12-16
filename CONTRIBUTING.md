@@ -60,7 +60,7 @@ To list the Findings in a folder of config files, such as a config pack or Mythi
 pnpm run check-configs <folder> [--format text|github]
 ```
 
-It scans the folder as the extension scans a workspace ([scripts/checkConfigs.ts](scripts/checkConfigs.ts)), with the Bundled copy, `datasets-v4.json` (see [Set up](#set-up)), and the default settings, every Check at `warning`: it reads no `.vscode/settings.json` and no Custom datasets. The folder counts as a MythicMobs folder wherever it is. Each Finding is a line, `file:line:column: message [check]`, or with `--format github` a warning that GitHub Actions shows on the file. It exits 1 when there is any Finding, and 2 when it cannot run or cannot check the whole folder: when `datasets-v4.json` cannot be read, or a file of Nodes in the folder cannot (it prints the Findings of the others, then the files it could not read).
+It scans the folder as the extension scans a workspace ([scripts/checkConfigs.ts](scripts/checkConfigs.ts)), with the Bundled copy, `datasets-v4.json` (see [Set up](#set-up)), and the default settings, every Check at `warning`: it reads no `.vscode/settings.json` and no Custom datasets. The folder counts as a MythicMobs folder wherever it is. Each Finding is a line, `file:line:column: message [check]`, or with `--format github` a warning that GitHub Actions shows on the file. It exits 1 when there is any Finding, and 2 when it cannot run or cannot check the whole folder: when `datasets-v4.json` cannot be read, or a file of Nodes or a folder in the folder cannot (it prints the Findings of the others, then the files and folders it could not read).
 
 ## Check before you push
 

@@ -23,6 +23,11 @@ import { checkoutRoot } from '../shippedDatasets';
 /** The BOM that some editors write at the start of a file. */
 const BOM = '\uFEFF';
 
+/** The error of the disk for a file or folder that the user may not read. */
+function permissionDenied(): NodeJS.ErrnoException {
+    return Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+}
+
 suite('pnpm run check-configs', () => {
     let storage: string;
     let packs: string;
@@ -123,13 +128,33 @@ suite('pnpm run check-configs', () => {
                 'Locked:\n  Skills:\n  - delay 1\n'
             );
             setSettings(settingsFor(root));
-            const { files, unread } = await findingsOfFolder(root, (file) =>
-                path.basename(file) === 'locked.yml'
-                    ? Promise.reject(new Error('EACCES: permission denied'))
-                    : fs.promises.readFile(file)
-            );
+            const { files, unread } = await findingsOfFolder(root, {
+                readFile: (file) =>
+                    path.basename(file) === 'locked.yml'
+                        ? Promise.reject(permissionDenied())
+                        : fs.promises.readFile(file),
+            });
             assert.deepStrictEqual(files, ['Skills/good.yml']);
             assert.deepStrictEqual(unread, ['Skills/locked.yml']);
+        });
+
+        test('a folder that cannot be listed is among the unread, with a slash, and its files are not read', async () => {
+            const root = path.join(packs, 'unlistable/MythicMobs');
+            fs.mkdirSync(path.join(root, 'Skills/locked'), { recursive: true });
+            fs.writeFileSync(path.join(root, 'Skills/good.yml'), 'Good:\n  Skills:\n  - delay 1\n');
+            fs.writeFileSync(
+                path.join(root, 'Skills/locked/hidden.yml'),
+                'Hidden:\n  Skills:\n  - delay 1\n'
+            );
+            setSettings(settingsFor(root));
+            const { files, unread } = await findingsOfFolder(root, {
+                readdir: (folder) =>
+                    path.basename(folder) === 'locked'
+                        ? Promise.reject(permissionDenied())
+                        : fs.promises.readdir(folder, { withFileTypes: true }),
+            });
+            assert.deepStrictEqual(files, ['Skills/good.yml']);
+            assert.deepStrictEqual(unread, ['Skills/locked/']);
         });
     });
 

@@ -2,10 +2,11 @@
  * The Findings of a folder of config files, in plain Node: the scan that the extension runs on a
  * workspace, through `WorkspaceSync`, over the disk of this machine, with no open documents.
  */
+import type { Dirent } from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
-import { glob } from 'glob';
+import { glob, type GlobOptions } from 'glob';
 import { URI } from 'vscode-uri';
 
 import { setNodesInFiles } from '../../src/core/datasets/composedEnums';
@@ -72,22 +73,70 @@ export async function loadDatasets(
     }
 }
 
-/** Gives the bytes of the file at a path on this machine. */
-export type ReadFile = (file: string) => Promise<Uint8Array>;
+/** The disk that a check reads, by paths on this machine: a test makes a part of it fail. */
+export interface CheckDisk {
+    /** The bytes of a file. */
+    readFile(file: string): Promise<Uint8Array>;
+    /** The entries of a folder, with their types, as `glob` lists them. */
+    readdir(folder: string): Promise<Dirent[]>;
+}
+
+/** The disk of this machine. */
+const nodeDisk: CheckDisk = {
+    readFile: (file) => fs.readFile(file),
+    readdir: (folder) => fs.readdir(folder, { withFileTypes: true }),
+};
+
+/**
+ * The `fs` of `glob`, which lists the folders through `disk`, and notes in `unlisted` each that it
+ * could not list for another reason than its not being a folder, or not being there any more:
+ * `glob` counts such a folder as empty, and says nothing.
+ */
+function listingThrough(disk: CheckDisk, unlisted: Set<string>): GlobOptions['fs'] {
+    const readdir = async (folder: string) => {
+        try {
+            return await disk.readdir(folder);
+        } catch (error) {
+            const { code } = error as NodeJS.ErrnoException;
+            if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+                unlisted.add(URI.file(folder).toString());
+            }
+            throw error;
+        }
+    };
+    return {
+        readdir: (folder, _options, callback) => {
+            readdir(folder).then(
+                (entries) => callback(null, entries),
+                (error: NodeJS.ErrnoException) => callback(error)
+            );
+        },
+        promises: { readdir: (folder) => readdir(folder) },
+    };
+}
+
+/** What a check could and could not read: URIs of files, and of folders it could not list. */
+interface Reads {
+    read: Set<string>;
+    unread: Set<string>;
+    unlisted: Set<string>;
+}
 
 /**
  * The folder at `root` as a workspace with no open documents. It notes each file that it gives the
- * bytes of in `read`, and each that it could not in `unread`.
+ * bytes of in `read`, each that it could not in `unread`, and each folder that it could not list in
+ * `unlisted`.
  */
 function folderPort(
     root: string,
-    readFile: ReadFile,
-    { read, unread }: { read: Set<string>; unread: Set<string> }
+    disk: CheckDisk,
+    { read, unread, unlisted }: Reads
 ): WorkspacePort {
+    const listing = listingThrough(disk, unlisted);
     return {
         async findFiles(include, exclude, folder) {
             const cwd = folder ? fsPath(folder) : root;
-            const files = await glob(include, { cwd, ignore: exclude, nodir: true });
+            const files = await glob(include, { cwd, ignore: exclude, nodir: true, fs: listing });
             return files.sort().map((file) => URI.file(path.join(cwd, file)).toString());
         },
         isInWorkspace(uri) {
@@ -96,7 +145,7 @@ function folderPort(
         },
         async readFile(uri) {
             try {
-                const bytes = await readFile(fsPath(uri));
+                const bytes = await disk.readFile(fsPath(uri));
                 read.add(uri);
                 return bytes;
             } catch (error) {
@@ -118,13 +167,14 @@ function folderPort(
 /**
  * Scans the folder at `root` as the extension scans a workspace, with the settings and the
  * Datasets in use, and gives the files of Nodes that it read and their Findings: by file, then by
- * line, then by `<check>: <message>`; and the files of Nodes that it could not read, which the scan
- * leaves out, as the extension does. The store of the scan is the one that the mob variables, the
- * Lambda Mechanics and the Enums made of Nodes read from then on.
+ * line, then by `<check>: <message>`; and the files of Nodes that it could not read, and the folders
+ * that it could not list, each with a `/` after it, which the scan leaves out, as the extension
+ * does. The store of the scan is the one that the mob variables, the Lambda Mechanics and the
+ * Enums made of Nodes read from then on. `disk` replaces parts of the disk of this machine.
  */
 export async function findingsOfFolder(
     root: string,
-    readFile: ReadFile = (file) => fs.readFile(file)
+    disk: Partial<CheckDisk> = {}
 ): Promise<{ files: string[]; findings: FileFinding[]; unread: string[] }> {
     const folder = path.resolve(root);
     const store = new NodeStore({
@@ -134,9 +184,8 @@ export async function findingsOfFolder(
     setLambdaMechanics(store);
     setNodesInFiles(store);
 
-    const read = new Set<string>();
-    const unread = new Set<string>();
-    const sync = new WorkspaceSync(folderPort(folder, readFile, { read, unread }), store);
+    const reads: Reads = { read: new Set(), unread: new Set(), unlisted: new Set() };
+    const sync = new WorkspaceSync(folderPort(folder, { ...nodeDisk, ...disk }, reads), store);
     try {
         await sync.scan();
     } finally {
@@ -150,7 +199,7 @@ export async function findingsOfFolder(
                 file: path.relative(folder, URI.parse(uri).fsPath).split(path.sep).join('/'),
             }))
             .sort((a, b) => (a.file < b.file ? -1 : Number(a.file > b.file)));
-    const files = inFolder(read);
+    const files = inFolder(reads.read);
     const findings = files.flatMap(({ uri, file }) =>
         store
             .findingsOf(uri)
@@ -171,7 +220,10 @@ export async function findingsOfFolder(
     return {
         files: files.map(({ file }) => file),
         findings,
-        unread: inFolder(unread).map(({ file }) => file),
+        unread: [
+            ...inFolder(reads.unread).map(({ file }) => file),
+            ...inFolder(reads.unlisted).map(({ file }) => `${file}/`),
+        ].sort(),
     };
 }
 

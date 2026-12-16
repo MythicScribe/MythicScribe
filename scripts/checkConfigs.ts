@@ -1,7 +1,7 @@
 // `pnpm run check-configs <folder> [--format text|github]`: prints the Findings of a folder of
 // config files, with the Bundled copy of the Datasets and the default settings, every Check at
-// "warning". It exits 1 when there is any, 2 when it cannot run: when the Datasets or a file of
-// Nodes of the folder cannot be read, the check is not whole.
+// "warning". It exits 1 when there is any, 2 when it cannot run: when the Datasets, a file of
+// Nodes of the folder or a folder in it cannot be read, the check is not whole.
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -73,7 +73,7 @@ async function main(args: string[]): Promise<number> {
         }
         console.error(`${findings.length} findings in ${files.length} files`);
         if (unread.length > 0) {
-            console.error(`Could not read ${unread.length} files: ${unread.join(', ')}`);
+            console.error(`Could not read ${unread.length} files or folders: ${unread.join(', ')}`);
             return 2;
         }
         return findings.length > 0 ? 1 : 0;
