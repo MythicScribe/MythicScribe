@@ -52,8 +52,9 @@ async function getHover(mechanic: MythicMechanic): Promise<vscode.Hover> {
         mechanic.mechanics().map(getHoverText).join('\n\n---\n\n')
     );
 
-    // Enable support for links
-    hoverContent.isTrusted = true;
+    // The Datasets' descriptions hold `<br>` and `<img>`, which VS Code sanitizes. None of these
+    // hovers is trusted: their text may come from a Custom dataset or a metaskill's `@mechanic`
+    // comment, and trust would let a `command:` link in it run an editor command.
     hoverContent.supportHtml = true;
 
     // Return the hover with the formatted content
@@ -133,9 +134,6 @@ async function getHoverForAttribute(attribute: MythicAttribute): Promise<vscode.
 ### Description\n\n${attribute.description}
 `);
 
-    // Enable support for links
-    hoverContent.isTrusted = true;
-
     // Return a new hover with the formatted content
     return new vscode.Hover(hoverContent);
 }
@@ -158,7 +156,6 @@ ${schemaElement.description ? schemaElement.description : 'No description provid
 
 ---
 `);
-    hoverContent.isTrusted = true;
     return new vscode.Hover(hoverContent);
 }
 
