@@ -12,6 +12,7 @@ import { CallbackProvider } from './callbackProvider';
 import type { MarkKind } from '../../core/mythicnodes/readNodes';
 import type { CoreSettings } from '../../core/settings';
 import { customDatasetsOfSettings } from '../datasets/customDatasetCommands';
+import { hasWorkspaceSettings } from '../utils/workspaceSettings';
 
 class ConfigCache<
     T extends Record<string, string | boolean | number | undefined>,
@@ -269,10 +270,7 @@ export function readEnabledPluginsAgain(): boolean {
  */
 export async function finallySetEnabledPlugins() {
     if (enabledPluginsCacheWasModified) {
-        const target =
-            vscode.workspace.workspaceFolders === undefined
-                ? vscode.ConfigurationTarget.Global
-                : undefined;
+        const target = hasWorkspaceSettings() ? undefined : vscode.ConfigurationTarget.Global;
         await vscode.workspace
             .getConfiguration('MythicScribe')
             .update('enabledPlugins', getEnabledPluginsCache(), target);

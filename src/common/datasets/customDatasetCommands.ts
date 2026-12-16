@@ -16,11 +16,25 @@ import {
     type CustomDatasetSource,
 } from '../../core/packageData';
 import { type CustomDataset } from '../../core/settings';
+import { hasWorkspaceSettings } from '../utils/workspaceSettings';
 
-const validConfigurationTargets = [
-    { label: 'Global', target: vscode.ConfigurationTarget.Global },
-    { label: 'Workspace', target: vscode.ConfigurationTarget.Workspace },
-];
+/**
+ * The scope of the setting that the user picks, or none if they pick none. With no folder open,
+ * `Global` is the only one, so nothing is asked.
+ */
+async function pickScope(placeHolder: string): Promise<vscode.ConfigurationTarget | undefined> {
+    if (!hasWorkspaceSettings()) {
+        return vscode.ConfigurationTarget.Global;
+    }
+    const picked = await vscode.window.showQuickPick(
+        [
+            { label: 'Global', target: vscode.ConfigurationTarget.Global },
+            { label: 'Workspace', target: vscode.ConfigurationTarget.Workspace },
+        ],
+        { placeHolder }
+    );
+    return picked?.target;
+}
 
 /** What "Add Custom Dataset" can add, and how it adds each to the setting at that scope. */
 const sourceChoices: (vscode.QuickPickItem & {
@@ -54,11 +68,7 @@ const sourceChoices: (vscode.QuickPickItem & {
  */
 export async function addCustomDataset() {
     getLogger().debug('addCustomDataset');
-    const scope = await vscode.window
-        .showQuickPick(validConfigurationTargets, {
-            placeHolder: 'Select the scope for which you want to add the custom dataset',
-        })
-        .then((selection) => selection?.target);
+    const scope = await pickScope('Select the scope for which you want to add the custom dataset');
 
     if (!scope) {
         return;
@@ -146,17 +156,17 @@ function withEnding(file: vscode.Uri, ending: string): vscode.Uri {
 
 export async function removeCustomDataset() {
     getLogger().debug('removeCustomDataset');
-    const scope = await vscode.window.showQuickPick(validConfigurationTargets, {
-        placeHolder: 'Select the scope from which you want to remove the custom dataset',
-    });
+    const scope = await pickScope(
+        'Select the scope from which you want to remove the custom dataset'
+    );
 
     if (!scope) {
         return;
     }
 
-    getLogger().debug('removeCustomDataset scope:', scope.target.toString());
+    getLogger().debug('removeCustomDataset scope:', scope.toString());
 
-    const [config, existingMappings] = getCustomDatasetConfiguration(scope?.target);
+    const [config, existingMappings] = getCustomDatasetConfiguration(scope);
 
     const datasets = await vscode.window
         .showQuickPick(existingMappings.map(pickerItem), {
@@ -179,7 +189,7 @@ export async function removeCustomDataset() {
         existingMappings.splice(existingMappings.indexOf(dataset), 1);
     }
 
-    await config.update('customDatasets', existingMappings, scope.target);
+    await config.update('customDatasets', existingMappings, scope);
 
     for (const dataset of datasets) {
         getLogger().info(`Mapping removed: ${dataset.pathOrUrl}`);
@@ -207,17 +217,15 @@ function pickerItem(mapping: CustomDataset) {
  */
 export async function createBundleDataset() {
     getLogger().debug('createBundleDataset');
-    const scope = await vscode.window.showQuickPick(validConfigurationTargets, {
-        placeHolder: 'Select the scope for which you want to create the bundle',
-    });
+    const scope = await pickScope('Select the scope for which you want to create the bundle');
 
     if (!scope) {
         return;
     }
 
-    getLogger().debug('createBundleDataset scope:', scope.target.toString());
+    getLogger().debug('createBundleDataset scope:', scope.toString());
 
-    const [config, existingMappings] = getCustomDatasetConfiguration(scope?.target);
+    const [config, existingMappings] = getCustomDatasetConfiguration(scope);
 
     const datasets = await vscode.window.showQuickPick(existingMappings.map(pickerItem), {
         placeHolder: 'Select datasets to bundle',
@@ -279,7 +287,7 @@ export async function createBundleDataset() {
             }
         }
         existingMappings.push({ source: 'File', pathOrUrl: bundlePath.toString() });
-        await config.update('customDatasets', existingMappings, scope?.target);
+        await config.update('customDatasets', existingMappings, scope);
         getLogger().info('Selected custom datasets replaced with the new bundle');
     }
 }

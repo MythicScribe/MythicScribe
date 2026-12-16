@@ -318,12 +318,10 @@ suite('Custom Datasets', () => {
             pathOrUrl: pathOrUrl('File', name),
         });
         const saved: unknown[] = [];
-        // The first pick is the scope, Global; the second picks the first and the last dataset.
-        (sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub)
-            .onFirstCall()
-            .callsFake((items: readonly unknown[]) => Promise.resolve(items[0]))
-            .onSecondCall()
-            .callsFake((items: readonly unknown[]) => Promise.resolve([items[0], items[2]]));
+        // With no folder open, the scope is Global; the pick is the first and the last dataset.
+        (sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub).callsFake(
+            (items: readonly unknown[]) => Promise.resolve([items[0], items[2]])
+        );
         sinon.stub(vscode.workspace, 'getConfiguration').returns({
             inspect: () => ({
                 globalValue: [entry('first.json'), entry('kept.json'), entry('last.json')],
@@ -343,6 +341,7 @@ suite('Custom Datasets', () => {
     });
 
     test('removing no datasets leaves the Workspace inheriting the Global ones', async () => {
+        withFolderOpen();
         // The first pick is the scope, Workspace, which has no datasets of its own; the second picks none.
         (sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub)
             .onFirstCall()
@@ -368,6 +367,13 @@ suite('Custom Datasets', () => {
         sinon.assert.notCalled(update);
     });
 
+    /** A folder is open, as the tests cannot open one. */
+    function withFolderOpen() {
+        sinon
+            .stub(vscode.workspace, 'workspaceFolders')
+            .value([{ uri: vscode.Uri.file(folder), name: 'folder', index: 0 }]);
+    }
+
     /**
      * The Global entries of the setting are these, and the commands save it into the list it
      * gives, the last save last.
@@ -392,12 +398,12 @@ suite('Custom Datasets', () => {
     }
 
     /**
-     * The quick picks answer, in order, Global for the scope, then each the items whose labels are
-     * or start with its words.
+     * The quick picks answer, in order, each the items whose labels are or start with its words.
+     * The tests run with no folder open, where the commands ask for no scope.
      */
     function pick(...answers: string[][]) {
         const quickPick = sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub;
-        [['Global'], ...answers].forEach((answer, call) => {
+        answers.forEach((answer, call) => {
             quickPick.onCall(call).callsFake((items: readonly { label: string }[], options) => {
                 const picked = items.filter(({ label }) =>
                     answer.some((words) => label === words || label.startsWith(`${words} `))
@@ -539,7 +545,7 @@ suite('Custom Datasets', () => {
 
             await addCustomDataset();
 
-            const [items, options] = quickPick.thirdCall.args as [
+            const [items, options] = quickPick.secondCall.args as [
                 vscode.QuickPickItem[],
                 vscode.QuickPickOptions,
             ];
@@ -576,7 +582,7 @@ suite('Custom Datasets', () => {
             await addCustomDataset();
 
             assert.deepStrictEqual(saved, []);
-            sinon.assert.calledTwice(quickPick);
+            sinon.assert.calledOnce(quickPick);
             // The error is shown, not only logged.
             const shown = errors
                 .getCalls()
@@ -595,7 +601,7 @@ suite('Custom Datasets', () => {
             await addCustomDataset();
 
             assert.deepStrictEqual(saved, []);
-            sinon.assert.calledTwice(quickPick);
+            sinon.assert.calledOnce(quickPick);
             // Shown, not only logged.
             const shown = said
                 .getCalls()
@@ -677,6 +683,55 @@ suite('Custom Datasets', () => {
         });
     }
 
+    for (const [title, command, answers] of [
+        ['Add Custom Dataset', addCustomDataset, [['New Custom Dataset']]],
+        ['Remove Custom Dataset', removeCustomDataset, [['mine.json']]],
+        ['Create Bundle Dataset', createBundleDataset, [['mine.json'], ['Yes']]],
+    ] as const) {
+        test(`with no folder open, "${title}" asks for no scope, and writes to the user settings`, async () => {
+            assert.strictEqual(vscode.workspace.workspaceFolders, undefined, 'a folder is open');
+            const entries = [{ source: 'File', pathOrUrl: pathOrUrl('File', 'mine.json') }];
+            const scopes: unknown[] = [];
+            sinon.stub(vscode.workspace, 'getConfiguration').returns({
+                get: () => entries,
+                inspect: () => ({ globalValue: entries }),
+                update: (_key: string, _value: unknown, scope: unknown) => {
+                    scopes.push(scope);
+                    return Promise.resolve();
+                },
+            } as unknown as vscode.WorkspaceConfiguration);
+            const quickPick = pick(...answers.map((answer) => [...answer]));
+            sinon
+                .stub(vscode.window, 'showSaveDialog')
+                .resolves(vscode.Uri.file(path.join(folder, `${title}.mythicbundle.json`)));
+            sinon.stub(vscode.window, 'showTextDocument').resolves();
+
+            await command();
+
+            const offered = quickPick
+                .getCalls()
+                .flatMap((call) =>
+                    (call.args[0] as vscode.QuickPickItem[]).map(({ label }) => label)
+                );
+            assert.ok(!offered.includes('Workspace'), `offered: ${offered.join(', ')}`);
+            assert.deepStrictEqual(scopes, [vscode.ConfigurationTarget.Global]);
+        });
+
+        test(`with a folder open, "${title}" offers both scopes`, async () => {
+            withFolderOpen();
+            globalSetting([]);
+            // It picks no scope.
+            const quickPick = pick([]);
+
+            await command();
+
+            const labels = (quickPick.firstCall.args[0] as vscode.QuickPickItem[]).map(
+                ({ label }) => label
+            );
+            assert.deepStrictEqual(labels, ['Global', 'Workspace']);
+        });
+    }
+
     for (const [title, command] of [
         ['Remove Custom Dataset', removeCustomDataset],
         ['Create Bundle Dataset', createBundleDataset],
@@ -689,7 +744,7 @@ suite('Custom Datasets', () => {
 
             await command();
 
-            const [item] = quickPick.secondCall.args[0] as vscode.QuickPickItem[];
+            const [item] = quickPick.firstCall.args[0] as vscode.QuickPickItem[];
             assert.match(item.label, /^mine\.json /);
             assert.doesNotMatch(`${item.label} ${item.description}`, /undefined/);
         });
