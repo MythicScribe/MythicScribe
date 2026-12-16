@@ -32,6 +32,11 @@ export interface FileFinding {
     message: string;
 }
 
+/** Orders two texts by their UTF-16 code units, as a sort with no compare function does. */
+function byCodeUnits(a: string, b: string): number {
+    return a < b ? -1 : Number(a > b);
+}
+
 /** A text as a regex that matches only it. */
 function escapeRegex(text: string): string {
     return text.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&');
@@ -137,7 +142,7 @@ function folderPort(
         async findFiles(include, exclude, folder) {
             const cwd = folder ? fsPath(folder) : root;
             const files = await glob(include, { cwd, ignore: exclude, nodir: true, fs: listing });
-            return files.sort().map((file) => URI.file(path.join(cwd, file)).toString());
+            return files.sort(byCodeUnits).map((file) => URI.file(path.join(cwd, file)).toString());
         },
         isInWorkspace(uri) {
             const rel = path.relative(root, fsPath(uri));
@@ -198,7 +203,7 @@ export async function findingsOfFolder(
                 uri,
                 file: path.relative(folder, URI.parse(uri).fsPath).split(path.sep).join('/'),
             }))
-            .sort((a, b) => (a.file < b.file ? -1 : Number(a.file > b.file)));
+            .sort((a, b) => byCodeUnits(a.file, b.file));
     const files = inFolder(reads.read);
     const findings = files.flatMap(({ uri, file }) =>
         store
@@ -223,7 +228,7 @@ export async function findingsOfFolder(
         unread: [
             ...inFolder(reads.unread).map(({ file }) => file),
             ...inFolder(reads.unlisted).map(({ file }) => `${file}/`),
-        ].sort(),
+        ].sort(byCodeUnits),
     };
 }
 
