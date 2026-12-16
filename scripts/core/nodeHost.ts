@@ -28,7 +28,7 @@ function unlessNotThere(error: unknown): undefined {
 }
 
 /** The files of this machine, through Node's `fs`. */
-export const nodeFiles: CoreFileSystem = {
+const nodeFiles: CoreFileSystem = {
     readFile: (file) => fs.readFile(fsPath(file), 'utf8').catch(unlessNotThere),
     writeFile: (file, text) => fs.writeFile(fsPath(file), text),
     async createDirectory(folder) {

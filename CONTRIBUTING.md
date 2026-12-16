@@ -52,6 +52,16 @@ pnpm run test:web
 
 This builds, then downloads VS Code for the Web into `.vscode-test-web/` the first time; with `VSCODE_TEST_CACHE` set, into its `web/` folder. The server always uses port 3000, so run one at a time.
 
+## Check a folder of configs
+
+To list the Findings in a folder of config files, such as a config pack or MythicChecker's fixtures, without VS Code, run:
+
+```
+pnpm run check-configs <folder> [--format text|github]
+```
+
+It scans the folder as the extension scans a workspace ([scripts/checkConfigs.ts](scripts/checkConfigs.ts)), with the Bundled copy, `datasets-v4.json` (see [Set up](#set-up)), and the default settings, every Check at `warning`: it reads no `.vscode/settings.json` and no Custom datasets. The folder counts as a MythicMobs folder wherever it is. Each Finding is a line, `file:line:column: message [check]`, or with `--format github` a warning that GitHub Actions shows on the file. It exits 1 when there is any Finding, and 2 when it cannot run.
+
 ## Check before you push
 
 The list of checks is the steps of the `checks` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) up to `Upload the coverage report`; the steps after it build the dev build ([docs/releasing.md](docs/releasing.md)). Each command of a check also runs locally.
