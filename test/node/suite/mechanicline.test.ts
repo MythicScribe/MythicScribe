@@ -420,6 +420,15 @@ suite('Reading a mechanic line', () => {
             );
         });
 
+        test('a metaskill that is a Lambda Mechanic is named, and its mechanic is the Lambda', async () => {
+            await addObject('mechanic', ['skill:Lambda']);
+            const here = hereAt('Skills:\n- meta:Lam|bda');
+            assert.strictEqual(here?.object?.metaskill, 'Lambda');
+            assert.strictEqual(here?.object?.lambda, true);
+            assert.strictEqual(here?.object?.mechanic?.class, 'mechanic-skill:Lambda');
+            assert.strictEqual(hereAt('Skills:\n- skill:Fire|ball')?.object?.lambda, undefined);
+        });
+
         test('a plain mechanic names no metaskill', () => {
             assert.strictEqual(hereAt('Skills:\n- dam|age')?.object?.metaskill, undefined);
         });
@@ -495,6 +504,16 @@ suite('Hover on a mechanic line', () => {
             'mechanic targeter-Self'
         );
         assert.strictEqual(await hoverAt('Conditions:\n- incombat @PIR{r|=4}'), 'attribute radius');
+    });
+
+    test('a plain skill: shows no mechanic, a Lambda Mechanic shows its own', async () => {
+        await addObject('mechanic', ['skill:Lambda']);
+        assert.strictEqual(await hoverAt('Skills:\n- skill:Fire|ball'), null);
+        assert.strictEqual(
+            await hoverAt('Skills:\n- skill:Lam|bda'),
+            'mechanic mechanic-skill:Lambda'
+        );
+        assert.strictEqual(await hoverAt('Skills:\n- dam|age'), 'mechanic mechanic-damage');
     });
 
     test('B20: an attribute after a space after `;` under Conditions', async () => {

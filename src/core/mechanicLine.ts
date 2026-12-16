@@ -33,12 +33,13 @@ interface LineObject {
     sign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
-    /**
-     * The metaskill that a `skill:Name` or `meta:Name` names, the end of its name, when the
-     * mechanic is the plain `skill`: none for a metaskill that is a Lambda Mechanic, which is the
-     * mechanic itself.
-     */
+    /** The metaskill that a `skill:Name` or `meta:Name` names, as `Name`, Lambda Mechanic or not. */
     metaskill?: string;
+    /**
+     * Set when the metaskill is a Lambda Mechanic: `mechanic` is then the Lambda Mechanic itself,
+     * not the plain `skill`.
+     */
+    lambda?: true;
     /** Where the name starts and ends in the text. */
     start: number;
     end: number;
@@ -659,7 +660,7 @@ class Reader {
         // A metaskill that is a Lambda Mechanic is named `skill:Name`.
         const lambda = registry?.getMechanicByName(`skill:${metaskill}`);
         if (lambda) {
-            return { mechanic: lambda };
+            return { mechanic: lambda, metaskill, lambda: true as const };
         }
         return { mechanic: registry?.getMechanicByName('skill'), metaskill };
     }
