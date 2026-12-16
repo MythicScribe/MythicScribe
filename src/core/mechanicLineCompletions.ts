@@ -389,11 +389,11 @@ const inlineList: Part = {
     },
 };
 
-/** After `skill:` on a mechanic line, the metaskills. */
+/** After `skill:` or `meta:` on a mechanic line, the metaskills. */
 const metaskillsOfSkill: Part = {
     triggers: [':'],
     offer(request) {
-        if (request.charsBefore(6) !== 'skill:') {
+        if (!/(?:skill|meta):$/i.test(request.before)) {
             return undefined;
         }
         // `- skill:` alone on its row is a YAML key: the line is read without its `:`.
