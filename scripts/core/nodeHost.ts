@@ -17,10 +17,11 @@ import type {
 } from '../../src/core/packageData';
 import { type CoreSettings } from '../../src/core/settings';
 
-const fsPath = (uri: string) => URI.parse(uri).fsPath;
+/** The path of a file on this machine, from its URI. */
+export const fsPath = (uri: string) => URI.parse(uri).fsPath;
 
 /** Undefined when the error says that the file is not there: else it throws it again. */
-function unlessNotThere(error: unknown): undefined {
+export function unlessNotThere(error: unknown): undefined {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         throw error;
     }

@@ -17,7 +17,7 @@ import { type WorkspacePort, WorkspaceSync } from '../../src/core/mythicnodes/wo
 import type { Check } from '../../src/core/packageData';
 import { getMobVariables } from '../../src/core/schemas/actions/getMobVariables';
 import { type CoreSettings } from '../../src/core/settings';
-import { defaultSettings, nodeDatasetHost } from './nodeHost';
+import { defaultSettings, fsPath, nodeDatasetHost, unlessNotThere } from './nodeHost';
 
 /** A Finding in a file of the folder. Lines and columns count from 1. */
 export interface FileFinding {
@@ -66,20 +66,11 @@ export function loadDatasets(
     return readAndUseDatasets(nodeDatasetHost({ bundledFolder, storage, testMode }));
 }
 
-/** Undefined when the error says that the file is not there: else it throws it again. */
-function unlessNotThere(error: unknown): undefined {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        throw error;
-    }
-    return undefined;
-}
-
 /**
  * The folder at `root` as a workspace with no open documents. It notes each file that it gives the
  * bytes of in `read`.
  */
 function folderPort(root: string, read: Set<string>): WorkspacePort {
-    const fsPath = (uri: string) => URI.parse(uri).fsPath;
     return {
         async findFiles(include, exclude, folder) {
             const cwd = folder ? fsPath(folder) : root;
