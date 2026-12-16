@@ -12,6 +12,7 @@ import { CallbackProvider } from './callbackProvider';
 import type { MarkKind } from '../../core/mythicnodes/readNodes';
 import type { CoreSettings } from '../../core/settings';
 import { customDatasetsOfSettings } from '../datasets/customDatasetCommands';
+import { hasWorkspaceSettings } from '../utils/workspaceSettings';
 
 class ConfigCache<
     T extends Record<string, string | boolean | number | undefined>,
@@ -263,11 +264,16 @@ export function readEnabledPluginsAgain(): boolean {
     );
 }
 
+/**
+ * Writes the plugins that a load found into `MythicScribe.enabledPlugins`: in the workspace
+ * settings, or in the user settings when no folder is open, as there are no workspace settings then.
+ */
 export async function finallySetEnabledPlugins() {
     if (enabledPluginsCacheWasModified) {
+        const target = hasWorkspaceSettings() ? undefined : vscode.ConfigurationTarget.Global;
         await vscode.workspace
             .getConfiguration('MythicScribe')
-            .update('enabledPlugins', getEnabledPluginsCache());
+            .update('enabledPlugins', getEnabledPluginsCache(), target);
         enabledPluginsCacheWasModified = false;
     }
 }

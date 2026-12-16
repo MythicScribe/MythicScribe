@@ -38,7 +38,7 @@ export namespace CursorLocationAction {
             return null;
         }
         const { object, attribute } = line;
-        if (line.on === 'object' && object?.mechanic && !object.metaskill) {
+        if (line.on === 'object' && object?.mechanic && (object.lambda || !object.metaskill)) {
             return callbacks.mechanicFunction(object.mechanic);
         }
         if (line.on === 'attribute' && attribute?.attribute) {

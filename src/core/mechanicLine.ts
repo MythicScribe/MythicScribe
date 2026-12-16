@@ -33,8 +33,13 @@ interface LineObject {
     sign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
-    /** The metaskill that a `skill:Name` names: the end of its name. */
+    /** The metaskill that a `skill:Name` or `meta:Name` names, as `Name`, Lambda Mechanic or not. */
     metaskill?: string;
+    /**
+     * Set when the metaskill is a Lambda Mechanic: `mechanic` is then the Lambda Mechanic itself,
+     * not the plain `skill`.
+     */
+    lambda?: true;
     /** Where the name starts and ends in the text. */
     start: number;
     end: number;
@@ -80,6 +85,16 @@ export interface MechanicLineHere {
      * cursor, such as the mechanic, the targeter and the conditions.
      */
     objects?: LineObject[];
+}
+
+/**
+ * The metaskill that a mechanic name names after its prefix `skill:` or `meta:`, as `Fire` in
+ * `meta:Fire`: MythicMobs reads `meta:Name`, in any case, as `skill:Name`. Undefined for a name
+ * with neither prefix at its start.
+ */
+export function metaskillOf(name: string): string | undefined {
+    const prefix = /^(?:skill|meta):/i.exec(name);
+    return prefix ? name.substring(prefix[0].length) : undefined;
 }
 
 /**
@@ -638,11 +653,16 @@ class Reader {
 
     private mechanicOf(name: string, type?: ObjectTypeId) {
         const registry = type === undefined ? undefined : registryOf(type);
-        const mechanic = registry?.getMechanicByName(name);
-        if (mechanic || type !== 'mechanic' || !name.toLowerCase().startsWith('skill:')) {
-            return { mechanic };
+        const metaskill = type === 'mechanic' ? metaskillOf(name) : undefined;
+        if (metaskill === undefined) {
+            return { mechanic: registry?.getMechanicByName(name) };
         }
-        return { mechanic: registry?.getMechanicByName('skill'), metaskill: name.substring(6) };
+        // A metaskill that is a Lambda Mechanic is named `skill:Name`.
+        const lambda = registry?.getMechanicByName(`skill:${metaskill}`);
+        if (lambda) {
+            return { mechanic: lambda, metaskill, lambda: true as const };
+        }
+        return { mechanic: registry?.getMechanicByName('skill'), metaskill };
     }
 
     /** What the cursor is on, once the line is read up to the end of the word at it. */

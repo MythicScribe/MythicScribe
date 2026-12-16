@@ -157,4 +157,34 @@ suite('Schema conversion', () => {
         );
         assert.deepStrictEqual(getKeySchema(broken.keys), {});
     });
+
+    test('a section that holds itself further down gives its keys at each depth', () => {
+        others.item = convert({
+            Attributes: { type: 'section', keys: { a: element_('x') } },
+        });
+        // Outer extends another Schema, and Inner, inside Outer, extends Outer; Self extends the
+        // whole Schema, which holds Self.
+        others.deep = convert(
+            {
+                Outer: {
+                    type: 'section',
+                    extends: 'item.Attributes',
+                    keys: { Inner: { type: 'section', description: '', extends: 'deep.Outer' } },
+                },
+                Self: { type: 'section', extends: 'self', keys: { own: element_('own') } },
+            },
+            'deep'
+        );
+        const keysOf = (schema: Schema, key: string) =>
+            getKeySchema(ofType(schema[key], SchemaElementTypes.KEY).keys);
+
+        let outer = keysOf(others.deep, 'Outer');
+        let self = keysOf(others.deep, 'Self');
+        for (let depth = 1; depth <= 3; depth++) {
+            assert.deepStrictEqual(Object.keys(outer), ['a', 'Inner'], `Outer at ${depth}`);
+            assert.deepStrictEqual(Object.keys(self), ['Outer', 'Self', 'own'], `Self at ${depth}`);
+            outer = keysOf(outer, 'Inner');
+            self = keysOf(self, 'Self');
+        }
+    });
 });

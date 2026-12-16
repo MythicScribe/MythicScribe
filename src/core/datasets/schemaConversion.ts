@@ -36,11 +36,19 @@ const simpleTypes: Partial<Record<TypeWord, SchemaElementTypes>> = {
     map: SchemaElementTypes.KEY_LIST,
 };
 
-/** Turns a Schema Dataset into the shape that completions and hovers read. */
-export function convertSchema(name: string, data: SchemaDataset, sources: SchemaSources): Schema {
+/**
+ * Turns a Schema Dataset into the shape that completions and hovers read. `path` is where its
+ * options are, as an `extends` writes it: the name of the Schema for its top-level ones.
+ */
+export function convertSchema(
+    name: string,
+    data: SchemaDataset,
+    sources: SchemaSources,
+    path = name
+): Schema {
     const schema: Schema = {};
     for (const [key, option] of Object.entries(data)) {
-        const element = convertOption(name, option, sources);
+        const element = convertOption(name, option, sources, `${path}.${key}`);
         if (key !== ANY_NAME) {
             schema[key] = option.aliases?.length
                 ? { ...element, aliases: option.aliases }
@@ -91,7 +99,8 @@ function withoutAliases(schema: Schema): Schema {
 function convertOption(
     schema: string,
     option: SchemaOption,
-    sources: SchemaSources
+    sources: SchemaSources,
+    path: string
 ): SchemaElement {
     const values = getListedValues({ type: option.type, values: option.values });
     const base = {
@@ -105,10 +114,15 @@ function convertOption(
         ...(option.unique ? { unique: true } : {}),
         ...(values.length > 0 ? { values } : {}),
     };
-    return { ...base, ...typeOf(schema, option, sources) } as SchemaElement;
+    return { ...base, ...typeOf(schema, option, sources, path) } as SchemaElement;
 }
 
-function typeOf(schema: string, option: SchemaOption, sources: SchemaSources): object {
+function typeOf(
+    schema: string,
+    option: SchemaOption,
+    sources: SchemaSources,
+    path: string
+): object {
     switch (option.type) {
         case 'enum':
             return option.enum
@@ -118,23 +132,23 @@ function typeOf(schema: string, option: SchemaOption, sources: SchemaSources): o
         case 'section':
             return {
                 type: SchemaElementTypes.KEY,
-                keys: keysOf(schema, option, sources),
+                keys: keysOf(schema, option, sources, path),
                 ...(option.maxDepth ? { maxDepth: true } : {}),
             };
         case 'sections':
-            return { type: SchemaElementTypes.LIST, keys: keysOf(schema, option, sources) };
+            return { type: SchemaElementTypes.LIST, keys: keysOf(schema, option, sources, path) };
         case 'list':
             return {
                 type: SchemaElementTypes.LIST,
                 ...elementsOf(schema, option),
-                ...(option.keys ? { keys: keysOf(schema, option, sources) } : {}),
-                ...partsOf(schema, option, sources),
+                ...(option.keys ? { keys: keysOf(schema, option, sources, path) } : {}),
+                ...partsOf(schema, option, sources, path),
             };
         case 'csv':
             return { type: SchemaElementTypes.CSV, ...elementsOf(schema, option) };
         case 'tuple':
             return option.parts
-                ? { type: SchemaElementTypes.ENTRY_LIST, ...partsOf(schema, option, sources) }
+                ? { type: SchemaElementTypes.ENTRY_LIST, ...partsOf(schema, option, sources, path) }
                 : { type: SchemaElementTypes.STRING };
         default:
             return { type: simpleTypes[option.type] ?? SchemaElementTypes.STRING };
@@ -159,26 +173,89 @@ function elementsOf(schema: string, { of, lines }: SchemaOption) {
 function partsOf(
     schema: string,
     option: SchemaOption,
-    sources: SchemaSources
+    sources: SchemaSources,
+    path: string
 ): { entries?: SchemaElement[] } {
     return option.parts
-        ? { entries: option.parts.map((part) => convertOption(schema, part, sources)) }
+        ? { entries: option.parts.map((part) => convertOption(schema, part, sources, path)) }
         : {};
 }
 
-function keysOf(schema: string, option: SchemaOption, sources: SchemaSources): SchemaKeys {
-    const own = convertSchema(schema, option.keys ?? {}, sources);
+function keysOf(
+    schema: string,
+    option: SchemaOption,
+    sources: SchemaSources,
+    path: string
+): SchemaKeys {
+    const own = convertSchema(schema, option.keys ?? {}, sources, path);
     const reference = option.extends;
     if (reference === undefined) {
         return own;
     }
     // The Aliases are those of the options that the section ends up with: the own ones
     // win over those of the section it extends, Aliases included.
-    return (context?: SchemaContext) =>
+    const keys = (context?: SchemaContext): Schema =>
         withAliases({
-            ...withoutAliases(findExtended(schema, reference, sources, context)),
+            ...withoutAliases(
+                extendedBy({ keys, path }, () => findExtended(schema, reference, sources, context))
+            ),
             ...withoutAliases(own),
         });
+    return keys;
+}
+
+/** A section that extends another, by its keys, and where it is. */
+interface ExtendingSection {
+    keys: SchemaKeys;
+    path: string;
+}
+
+/** The sections whose extended options are being found, the innermost last. */
+const sectionsBeingExtended: ExtendingSection[] = [];
+
+/** The sections whose loop the log has named, for the Schemas in use. */
+const loopsLogged = new WeakSet<SchemaKeys>();
+
+/** Found when the options that a section extends lead back to the section itself. */
+class SectionLoop extends Error {
+    constructor(
+        readonly section: SchemaKeys,
+        readonly loop: string[]
+    ) {
+        super(`${loop[0]} extends itself`);
+    }
+}
+
+/**
+ * The options that a section extends, found by `find`. When they lead back to the section
+ * itself, as when it extends itself or one that extends it, it inherits none, and the log says
+ * so. Each section of such a loop inherits nothing, so that it does not matter which of them is
+ * asked first; a section that holds itself further down, as by `self`, is no loop.
+ */
+function extendedBy(section: ExtendingSection, find: () => Schema): Schema {
+    const at = sectionsBeingExtended.findIndex(({ keys }) => keys === section.keys);
+    if (at >= 0) {
+        const loop = [...sectionsBeingExtended.slice(at), section].map(({ path }) => path);
+        throw new SectionLoop(section.keys, loop);
+    }
+    sectionsBeingExtended.push(section);
+    try {
+        return find();
+    } catch (error) {
+        if (!(error instanceof SectionLoop) || error.section !== section.keys) {
+            throw error;
+        }
+        if (!loopsLogged.has(section.keys)) {
+            loopsLogged.add(section.keys);
+            getLogger().warn(
+                `The section ${section.path} extends itself (${error.loop.join(' -> ')}): it inherits no options`,
+                { silent: true }
+            );
+        }
+        return {};
+    } finally {
+        sectionsBeingExtended.pop();
+    }
 }
 
 /** The options of the section that another one in `schema` extends. */

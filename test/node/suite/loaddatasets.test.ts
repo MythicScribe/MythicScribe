@@ -287,6 +287,22 @@ suite('Loading the Datasets', () => {
         );
     });
 
+    test('with no folder open, a Plugin that a load finds is added to the user settings', async function () {
+        this.timeout(60000);
+        assert.strictEqual(vscode.workspace.workspaceFolders, undefined, 'a folder is open');
+        const found = { ...mechanics('newpluginmechanic').data[0], plugin: 'NewPlugin' };
+        write('newplugin/newplugin.json', { version: 2, data: [found] });
+        customDatasets = [customDataset('Mechanic', 'File', 'newplugin/newplugin.json')];
+        const config = () => vscode.workspace.getConfiguration('MythicScribe');
+        try {
+            await loadDatasetsAndScan(context);
+            const user = config().inspect<Record<string, boolean>>('enabledPlugins')?.globalValue;
+            assert.strictEqual(user?.NewPlugin, true, JSON.stringify(user));
+        } finally {
+            await config().update('enabledPlugins', undefined, vscode.ConfigurationTarget.Global);
+        }
+    });
+
     /** An extension that ships this text as its Published datasets. */
     function withPublishedDatasets(text: string): vscode.ExtensionContext {
         const root = path.join(folder, 'extension');

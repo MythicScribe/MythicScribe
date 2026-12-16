@@ -425,12 +425,14 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
 
 /**
  * `- skill:Name`, where a mechanic line names a mechanic: under a key of mechanic lines, or in an
- * inline skill list.
+ * inline skill list. A metaskill that is a Lambda Mechanic is a Link too.
  */
 function findSkillLinks(text: string, linesOf: LinesOfKey): Link[] {
-    return objectsOfMechanicLines(text, linesOf).flatMap(({ metaskill, end }) =>
-        metaskill ? [newLink('skill', ['metaskill'], metaskill, end - metaskill.length)] : []
-    );
+    return objectsOfMechanicLines(text, linesOf).flatMap(({ metaskill, end }) => {
+        return metaskill
+            ? [newLink('skill', ['metaskill'], metaskill, end - metaskill.length)]
+            : [];
+    });
 }
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
