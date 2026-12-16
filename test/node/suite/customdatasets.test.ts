@@ -190,6 +190,8 @@ suite('Custom Datasets', () => {
     });
 
     setup(() => {
+        // Before any stub (see `withFolderOpen`): the commands ask for no scope, as `pick` expects.
+        assert.strictEqual(vscode.workspace.workspaceFolders, undefined, 'a folder is open');
         ScribeMechanicHandler.emptyDatasets();
         const handler = getScribeEnumHandler();
         handler.emptyDatasets();
@@ -399,7 +401,8 @@ suite('Custom Datasets', () => {
 
     /**
      * The quick picks answer, in order, each the items whose labels are or start with its words.
-     * The tests run with no folder open, where the commands ask for no scope.
+     * The tests run with no folder open (the `setup` asserts it), where the commands ask for no
+     * scope.
      */
     function pick(...answers: string[][]) {
         const quickPick = sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub;
@@ -689,7 +692,6 @@ suite('Custom Datasets', () => {
         ['Create Bundle Dataset', createBundleDataset, [['mine.json'], ['Yes']]],
     ] as const) {
         test(`with no folder open, "${title}" asks for no scope, and writes to the user settings`, async () => {
-            assert.strictEqual(vscode.workspace.workspaceFolders, undefined, 'a folder is open');
             const entries = [{ source: 'File', pathOrUrl: pathOrUrl('File', 'mine.json') }];
             const scopes: unknown[] = [];
             sinon.stub(vscode.workspace, 'getConfiguration').returns({
