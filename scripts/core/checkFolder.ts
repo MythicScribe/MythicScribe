@@ -77,7 +77,10 @@ function folderPort(root: string, read: Set<string>): WorkspacePort {
             const files = await glob(include, { cwd, ignore: exclude, nodir: true });
             return files.sort().map((file) => URI.file(path.join(cwd, file)).toString());
         },
-        isInWorkspace: (uri) => !path.relative(root, fsPath(uri)).startsWith('..'),
+        isInWorkspace(uri) {
+            const rel = path.relative(root, fsPath(uri));
+            return !(path.isAbsolute(rel) || rel === '..' || rel.startsWith('..' + path.sep));
+        },
         async readFile(uri) {
             const bytes = await fs.readFile(fsPath(uri));
             read.add(uri);
