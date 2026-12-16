@@ -211,10 +211,10 @@ interface ExtendingSection {
 }
 
 /** The sections whose extended options are being found, the innermost last. */
-const finding: ExtendingSection[] = [];
+const sectionsBeingExtended: ExtendingSection[] = [];
 
 /** The sections whose loop the log has named, for the Schemas in use. */
-const named = new WeakSet<SchemaKeys>();
+const loopsLogged = new WeakSet<SchemaKeys>();
 
 /** Found when the options that a section extends lead back to the section itself. */
 class SectionLoop extends Error {
@@ -233,20 +233,20 @@ class SectionLoop extends Error {
  * asked first; a section that holds itself further down, as by `self`, is no loop.
  */
 function extendedBy(section: ExtendingSection, find: () => Schema): Schema {
-    const at = finding.findIndex(({ keys }) => keys === section.keys);
+    const at = sectionsBeingExtended.findIndex(({ keys }) => keys === section.keys);
     if (at >= 0) {
-        const loop = [...finding.slice(at), section].map(({ path }) => path);
+        const loop = [...sectionsBeingExtended.slice(at), section].map(({ path }) => path);
         throw new SectionLoop(section.keys, loop);
     }
-    finding.push(section);
+    sectionsBeingExtended.push(section);
     try {
         return find();
     } catch (error) {
         if (!(error instanceof SectionLoop) || error.section !== section.keys) {
             throw error;
         }
-        if (!named.has(section.keys)) {
-            named.add(section.keys);
+        if (!loopsLogged.has(section.keys)) {
+            loopsLogged.add(section.keys);
             getLogger().warn(
                 `The section ${section.path} extends itself (${error.loop.join(' -> ')}): it inherits no options`,
                 { silent: true }
@@ -254,7 +254,7 @@ function extendedBy(section: ExtendingSection, find: () => Schema): Schema {
         }
         return {};
     } finally {
-        finding.pop();
+        sectionsBeingExtended.pop();
     }
 }
 
