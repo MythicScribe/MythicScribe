@@ -1,3 +1,5 @@
+import type { ShownInMarkdown } from '../../src/core/outgoingUrls';
+
 /**
  * A description with each kind of link that a Dataset's Markdown holds: a page of a plugin's wiki,
  * a page of another site, an image, a link to an anchor, and MythicScribe's own GitHub.
@@ -10,7 +12,7 @@ export const DESCRIPTION_WITH_LINKS =
     'and [the changelog](https://github.com/MythicScribe/MythicScribe/blob/master/CHANGELOG.md).';
 
 /** `DESCRIPTION_WITH_LINKS` as it is shown in a hover or a completion: every link tagged but ours. */
-export function taggedFor(content: 'hover' | 'completion'): string {
+export function taggedFor(content: ShownInMarkdown): string {
     const tags = `?utm_source=mythicscribe&utm_medium=referral&utm_campaign=wiki&utm_content=${content}`;
     return (
         `Read [the page](https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Skills/Mechanics/damage${tags}), ` +

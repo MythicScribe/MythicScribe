@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { outgoingUrl, type ShownAt, type UrlParameters } from '@core/outgoingUrls';
+import { type AddedParameters, outgoingUrl, type ShownAt } from '@core/outgoingUrls';
 
 /**
  * The extension's one way out to the web: opens in the browser the URL that `outgoingUrl` makes
@@ -8,7 +8,7 @@ import { outgoingUrl, type ShownAt, type UrlParameters } from '@core/outgoingUrl
 export function openUrl(
     url: string,
     shownAt: ShownAt,
-    parameters?: { query?: UrlParameters; anchor?: UrlParameters }
+    parameters?: AddedParameters
 ): Thenable<boolean> {
     const target = outgoingUrl(url, shownAt, parameters);
     // VS Code opens a string as it is. A Uri reaches the browser as

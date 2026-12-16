@@ -13,6 +13,12 @@ export type ShownAt = {
     content: 'hover' | 'completion' | 'command' | 'button';
 };
 
+/** Where Markdown with links is shown: what VS Code opens itself, on a click. */
+export type ShownInMarkdown = Extract<ShownAt['content'], 'hover' | 'completion'>;
+
+/** What `outgoingUrl` adds to a URL: parameters of its query, and of the anchor it puts in place. */
+export type AddedParameters = { query?: UrlParameters; anchor?: UrlParameters };
+
 /**
  * Whether a URL goes to a site that MythicScribe runs itself, which gets no tags: its GitHub
  * account, over `http:` or `https:`, with or without `www.`, in any case.
@@ -66,7 +72,7 @@ function tagsFor(url: string, shownAt: ShownAt): UrlParameters {
 export function outgoingUrl(
     url: string,
     shownAt: ShownAt,
-    parameters: { query?: UrlParameters; anchor?: UrlParameters } = {}
+    parameters: AddedParameters = {}
 ): string {
     const query = { ...parameters.query, ...tagsFor(url, shownAt) };
     const anchorStart = url.indexOf('#');
@@ -172,7 +178,7 @@ function codeSpans(prose: string): [number, number][] {
 }
 
 /** `outgoingMarkdown` on Markdown with no fenced block. */
-function taggedLinks(prose: string, content: 'hover' | 'completion'): string {
+function taggedLinks(prose: string, content: ShownInMarkdown): string {
     const spans = codeSpans(prose);
     const inCode = (start: number, end: number) =>
         spans.some(([spanStart, spanEnd]) => spanStart < end && start < spanEnd);
@@ -208,7 +214,7 @@ function taggedLinks(prose: string, content: 'hover' | 'completion'): string {
  * `![alt](url)` or `<img src>`, is not one: it loads without a click. Nor is what is shown as
  * written: a `[text](url)` in a code span or a fenced code block, or after an escaped `\[`.
  */
-export function outgoingMarkdown(markdown: string, content: 'hover' | 'completion'): string {
+export function outgoingMarkdown(markdown: string, content: ShownInMarkdown): string {
     let shown = '';
     let copied = 0;
     for (const [start, end] of fencedBlocks(markdown)) {
