@@ -14,7 +14,9 @@ import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
+import { type SchemaOption } from '../../../src/core/datasets/types/Schema';
 import { getFileType, isNodeKind } from '../../../src/core/fileType';
+import { getKeySchema, type SchemaKeys } from '../../../src/core/objectInfos';
 import { setLogger } from '../../../src/core/log';
 import { quiet } from '../quietLogger';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
@@ -329,6 +331,54 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(errors, []);
         assert.strictEqual(warnings.length, 1, warnings.join('\n'));
         assert.ok(warnings[0].startsWith('ZzzOrphan of Zzz extends zzznosuch:Foo'), warnings[0]);
+    });
+
+    /** A section of a Custom Schema that extends another, with one option of its own. */
+    const section = (parent: string, option: string): SchemaOption => ({
+        type: 'section',
+        description: '',
+        extends: parent,
+        keys: { [option]: { type: 'string', description: '' } },
+    });
+
+    /** The names of the options of a section of the `mob` Schema in use, its own and inherited alike. */
+    function optionsOf(key: string): string[] {
+        const { keys } = getSchema('mob')[key] as { keys: SchemaKeys };
+        return Object.keys(getKeySchema(keys));
+    }
+
+    test('a section of a Schema that extends itself has its own options alone, and the log names it', async function () {
+        this.timeout(60000);
+        const datasets = { schemas: { mob: { ZZ: section('mob.ZZ', 'zzzown') } } };
+        await load(entryOf('self.json', customDatasetFile(datasets)));
+
+        assert.deepStrictEqual(optionsOf('ZZ'), ['zzzown']);
+        assert.deepStrictEqual(errors, []);
+        assert.strictEqual(warnings.length, 1, warnings.join('\n'));
+        assert.ok(warnings[0].startsWith('The section mob.ZZ extends itself'), warnings[0]);
+    });
+
+    test('of sections that extend each other in a loop, each has its own options alone, and one that extends them inherits those of its parent', async function () {
+        this.timeout(60000);
+        const datasets = {
+            schemas: {
+                mob: {
+                    ZzzA: section('mob.ZzzB', 'ofa'),
+                    ZzzB: section('mob.ZzzA', 'ofb'),
+                    ZzzC: section('mob.ZzzA', 'ofc'),
+                },
+            },
+        };
+        await load(entryOf('loop.json', customDatasetFile(datasets)));
+
+        assert.deepStrictEqual(optionsOf('ZzzA'), ['ofa']);
+        assert.deepStrictEqual(optionsOf('ZzzB'), ['ofb']);
+        assert.deepStrictEqual(optionsOf('ZzzC'), ['ofa', 'ofc']);
+        assert.deepStrictEqual(errors, []);
+        assert.deepStrictEqual(
+            warnings.map((warning) => warning.split(' extends itself')[0]).sort(),
+            ['The section mob.ZzzA', 'The section mob.ZzzB']
+        );
     });
 
     test('an Enum value of a built-in Enum is replaced, and the others stay', async function () {
