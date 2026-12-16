@@ -76,13 +76,10 @@ jobs:
             exit 1
           fi
 
-      - name: Test the core
-        # Runs test/core/ with mocha under tsx, in plain Node: no VS Code.
-        run: pnpm run test:core
-
       - name: Test
-        # Compiles, then runs the core's tests again and test/node/ in VS Code, both under c8
-        # (settings in .c8rc.json), which writes the coverage of both to coverage/lcov.info.
+        # Builds with esbuild, then runs the core's tests in plain Node and test/node/ in VS Code,
+        # both under c8 (settings in .c8rc.json), which writes the coverage of both to
+        # coverage/lcov.info. The Type-check step does the type-checking: no other step repeats it.
         run: xvfb-run -a pnpm run test:coverage
 
       - name: Test the web build
