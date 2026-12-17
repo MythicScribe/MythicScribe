@@ -645,6 +645,98 @@ suite('Custom datasets in the Dataset shape', () => {
         );
     });
 
+    test('a wikiSources with a base that is not an http(s) URL ending in a slash is left out, with an error that names it', async function () {
+        this.timeout(60000);
+        for (const base of ['https://a.b/wiki', 'mailto:x', 'https://a.b/wiki/ x/', 'ftp://a.b/']) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'unslashedwikis.json',
+                    customDatasetFile({
+                        objects: { mechanic: { Custom: [mechanic('zzzbesideunslashed')] } },
+                        wikiSources: [{ name: 'Stellius', wikis: { ZzzPlugin: [base] } }],
+                    })
+                )
+            );
+
+            assert.ok(
+                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesideunslashed')
+            );
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['wikiSources'],
+                base
+            );
+        }
+    });
+
+    test("a Custom dataset's base replaces the built-in one of the same source and Plugin", async function () {
+        this.timeout(60000);
+        const [[plugin]] = Object.entries(
+            shippedDatasets().wikiSources.find((source) => source.name === 'Stellius')?.wikis ?? {}
+        );
+        const [gitLabBase] =
+            shippedDatasets().wikiSources.find((source) => source.name === 'MythicCraft')?.wikis[
+                plugin
+            ] ?? [];
+        const replacement = 'https://replaced.example/wiki/';
+        await load(
+            entryOf(
+                'replacewiki.json',
+                customDatasetFile({
+                    objects: {
+                        mechanic: {
+                            Custom: [{ ...mechanic('zzzreplaced'), link: `${gitLabBase}Page` }],
+                        },
+                    },
+                    wikiSources: [{ name: 'Stellius', wikis: { [plugin]: [replacement] } }],
+                })
+            )
+        );
+
+        const found = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzreplaced');
+        assert.ok(found);
+        const hover = mechanicHoverText(found);
+        assert.ok(hover.includes(`](${replacement}Page?utm_`), hover);
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a later Custom dataset wins over an earlier one for the base of the same source and Plugin', async function () {
+        this.timeout(60000);
+        const [[plugin]] = Object.entries(
+            shippedDatasets().wikiSources.find((source) => source.name === 'Stellius')?.wikis ?? {}
+        );
+        const [gitLabBase] =
+            shippedDatasets().wikiSources.find((source) => source.name === 'MythicCraft')?.wikis[
+                plugin
+            ] ?? [];
+        const wikiOf = (base: string) => ({
+            objects: {
+                mechanic: {
+                    Custom: [{ ...mechanic('zzzlater'), link: `${gitLabBase}Page` }],
+                },
+            },
+            wikiSources: [{ name: 'Stellius', wikis: { [plugin]: [base] } }],
+        });
+        const earlier = entryOf(
+            'earlierwiki.json',
+            customDatasetFile(wikiOf('https://earlier.example/'))
+        );
+        const later = entryOf(
+            'laterwiki.json',
+            customDatasetFile(wikiOf('https://later.example/'))
+        );
+        await load(earlier, later);
+
+        const found = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzlater');
+        assert.ok(found);
+        const hover = mechanicHoverText(found);
+        assert.ok(hover.includes('](https://later.example/Page?utm_'), hover);
+        assert.ok(!hover.includes('earlier.example'), hover);
+    });
+
     test('a Placeholder of a new Plugin completes, with its description and the type it returns', async function () {
         this.timeout(60000);
         await load(

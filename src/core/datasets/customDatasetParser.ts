@@ -403,7 +403,7 @@ export function readMetaKeywordDataset(data: unknown): MetaKeyword[] {
 
 /**
  * The Wiki sources of a Custom dataset: each with a name, and the bases of each of its Plugins'
- * wikis, at least one, each a URL. It throws for one that is not so.
+ * wikis, at least one, each an http or https URL that ends in `/`. It throws for one that is not so.
  */
 export function readWikiSourceDataset(data: unknown): WikiSource[] {
     if (!Array.isArray(data)) {
@@ -418,16 +418,17 @@ export function readWikiSourceDataset(data: unknown): WikiSource[] {
             throw new Error(`${about} has no object of wikis by their Plugins`);
         }
         for (const [plugin, bases] of Object.entries(source.wikis)) {
-            if (
-                !isListOfText(bases) ||
-                bases.length === 0 ||
-                !bases.every((base) => URL.canParse(base))
-            ) {
+            if (!isListOfText(bases) || bases.length === 0 || !bases.every(isWikiBase)) {
                 throw new Error(`${about} has no list of URLs for the wiki of ${plugin}`);
             }
         }
     }
     return data as WikiSource[];
+}
+
+/** A base of a wiki, as the shape of the Datasets writes it: an http(s) URL ending in `/`. */
+function isWikiBase(base: string): boolean {
+    return /^https?:\/\/\S+\/$/.test(base) && URL.canParse(base);
 }
 
 function isText(value: unknown): value is string {
