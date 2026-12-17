@@ -189,6 +189,8 @@ suite('The links of outgoing Markdown', () => {
             'Example:\n```yaml\nlink: [x](https://a.b)\n```\n',
             'Example:\n  ~~~~\n[x](https://a.b)\n~~~\n~~~~~',
             'Example:\n```\n[x](https://a.b)',
+            // Its fence indented as the text of the list item it is in.
+            '- item\n\n    ```\n\n    [x](https://a.b)\n    ```',
         ]) {
             assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
         }
@@ -241,6 +243,11 @@ suite('The links of outgoing Markdown', () => {
             'Example:\n\n    first\n\n    [x](https://a.b)',
             '- item\n\n      [x](https://a.b)',
             '1. item\n\n       [x](https://a.b)',
+            // A heading or a thematic break less indented than the item's text ends the list.
+            '- item\n# Heading\n    [x](https://a.b)',
+            '- item\n***\n    [x](https://a.b)',
+            // So does the underline of a heading.
+            'Heading\n===\n    [x](https://a.b)',
         ]) {
             assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
         }
@@ -253,6 +260,12 @@ suite('The links of outgoing Markdown', () => {
             '- item\n\n    [x](https://a.b)',
             '1. item\n    [x](https://a.b)',
             '- item\n  - inner\n\n    [x](https://a.b)',
+            // A fenced code block in the item does not end it.
+            '1. item\n   ```\n   example\n   ```\n\n    [x](https://a.b)',
+            // Nor does one whose fences are indented by 3 columns past the item's text.
+            '- item\n\n     ```\n     example\n     ```\n\n  [x](https://a.b)',
+            // A row of `=` alone, with no paragraph above, is a paragraph.
+            '===\n    [x](https://a.b)',
         ]) {
             assert.strictEqual(
                 outgoingMarkdown(text, 'hover'),

@@ -115,43 +115,6 @@ function asLinkTarget(url: string): string {
     return READ_AS_WRITTEN.test(url) ? url : url.replace(/[\\()]/g, '\\$&');
 }
 
-/** The fence of a row that can open or close a fenced code block, and what follows it. */
-const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
-
-/**
- * The places of the fenced code blocks of Markdown, each `[start, end)`: from a row of three
- * backticks or more (with no backtick after them) or three tildes or more, indented by three
- * spaces at most, to the row of as many of the same or more and nothing else, or to the end of
- * the text.
- */
-function fencedBlocks(markdown: string): [number, number][] {
-    const starts = lineStarts(markdown);
-    const blocks: [number, number][] = [];
-    let open: { fence: string; start: number } | undefined;
-    rowsOf(markdown).forEach((row, i) => {
-        const [, fence, rest] = FENCE.exec(row) ?? [];
-        if (fence === undefined) {
-            return;
-        }
-        if (!open) {
-            if (!(fence.startsWith('`') && rest.includes('`'))) {
-                open = { fence, start: starts[i] };
-            }
-        } else if (
-            fence[0] === open.fence[0] &&
-            fence.length >= open.fence.length &&
-            rest.trim() === ''
-        ) {
-            blocks.push([open.start, starts[i] + row.length]);
-            open = undefined;
-        }
-    });
-    if (open) {
-        blocks.push([open.start, markdown.length]);
-    }
-    return blocks;
-}
-
 /** Whether a stretch of Markdown holds a blank row, which ends a paragraph. */
 function crossesParagraphs(stretch: string): boolean {
     const rows = rowsOf(stretch);
@@ -180,7 +143,7 @@ function runOfBackticks(prose: string, from: number, length: number): number | u
 }
 
 /**
- * The places of the code spans of Markdown with no fenced block, each `[start, end)`: from a run
+ * The places of the code spans of Markdown with no code block, each `[start, end)`: from a run
  * of backticks to the next run of as many, in the same paragraph. A run with no such closing one
  * is plain text, and so is a backtick after a `\`.
  */
@@ -202,20 +165,25 @@ function codeSpans(prose: string): [number, number][] {
     return spans;
 }
 
+/**
+ * The fence of a row, after its indentation, that can open or close a fenced code block: three
+ * backticks or more (with no backtick after them) or three tildes or more; and what follows it.
+ */
+const FENCE = /^(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
+
 /** A thematic break, after its indentation: three `-`, `*` or `_` or more, alone on their row. */
 const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
-/**
- * Whether a row, after its indentation, ends the block before it: a heading (1 to 6 `#`, then a
- * space or nothing) or a thematic break.
- */
-function endsBlock(text: string): boolean {
+/** The underline of a heading, after its indentation, under a paragraph: `=` alone on its row. */
+const HEADING_UNDERLINE = /^=+[ \t]*$/;
+
+/** Whether a row, after its indentation, is a heading: 1 to 6 `#`, then a space or nothing. */
+function isHeading(text: string): boolean {
     let hashes = 0;
     while (text[hashes] === '#') {
         hashes++;
     }
-    const heading = hashes >= 1 && hashes <= 6 && [undefined, ' ', '\t'].includes(text[hashes]);
-    return heading || THEMATIC_BREAK.test(text);
+    return hashes >= 1 && hashes <= 6 && [undefined, ' ', '\t'].includes(text[hashes]);
 }
 
 /** The marker of a list item, after its indentation, and the spaces before its text. */
@@ -232,44 +200,86 @@ function indentationOf(row: string): { columns: number; length: number } {
 }
 
 /**
- * The places of the indented code blocks of Markdown with no fenced block, each `[start, end)`, a
- * row each: a row indented by 4 columns or more past the text of the list item it is in (or past
- * nothing, out of a list), which does not go on a paragraph: it follows a blank row, a heading, a
- * thematic break, another such row or nothing.
+ * The places of the code blocks of Markdown, each `[start, end)`, in order. Each is indented past
+ * the text of the list item it is in, or past nothing out of a list:
+ * - a fenced one, from a fence indented by 3 columns at most to the row of a fence as indented,
+ *   of the same character, as long or longer and with nothing after it; or to the end of the
+ *   text, or of the list item;
+ * - an indented one, a row each: a row indented by 4 columns or more that does not go on a
+ *   paragraph, as it follows a blank row, a heading, a thematic break, a code block or nothing.
  */
-function indentedBlocks(prose: string): [number, number][] {
-    const starts = lineStarts(prose);
+function codeBlocks(markdown: string): [number, number][] {
+    const starts = lineStarts(markdown);
+    const rows = rowsOf(markdown);
     const blocks: [number, number][] = [];
     // The column where the text of each list item that the row may be in starts, the inner last.
     const items: number[] = [];
+    const itemText = () => items[items.length - 1] ?? 0;
+    const leaveItemsPast = (columns: number) => {
+        while (items.length > 0 && columns < itemText()) {
+            items.pop();
+        }
+    };
     let after: 'nothing' | 'blank' | 'code' | 'paragraph' = 'nothing';
-    rowsOf(prose).forEach((row, i) => {
-        if (row.trim() === '') {
+    let fence: { marker: string; start: number; itemText: number } | undefined;
+    rows.forEach((row, i) => {
+        const { columns, length } = indentationOf(row);
+        const text = row.slice(length);
+        const blank = text.trim() === '';
+        if (fence && !blank && columns < fence.itemText) {
+            // The list item ends, and its fenced block with it.
+            blocks.push([fence.start, starts[i - 1] + rows[i - 1].length]);
+            fence = undefined;
+            after = 'nothing';
+        }
+        if (fence) {
+            const [, marker, rest] = FENCE.exec(text) ?? [];
+            if (
+                marker !== undefined &&
+                columns - fence.itemText <= 3 &&
+                marker[0] === fence.marker[0] &&
+                marker.length >= fence.marker.length &&
+                rest.trim() === ''
+            ) {
+                blocks.push([fence.start, starts[i] + row.length]);
+                fence = undefined;
+                after = 'nothing';
+            }
+            return;
+        }
+        if (blank) {
             after = 'blank';
             return;
         }
-        const { columns, length } = indentationOf(row);
         if (after === 'blank') {
-            while (items.length > 0 && columns < items[items.length - 1]) {
-                items.pop();
-            }
+            leaveItemsPast(columns);
         }
-        if (after !== 'paragraph' && columns - (items[items.length - 1] ?? 0) >= 4) {
-            blocks.push([starts[i], starts[i] + row.length]);
-            after = 'code';
+        if (columns - itemText() >= 4) {
+            if (after !== 'paragraph') {
+                blocks.push([starts[i], starts[i] + row.length]);
+                after = 'code';
+            }
             return;
         }
-        const text = row.slice(length);
-        if (endsBlock(text)) {
+        const [, marker, rest] = FENCE.exec(text) ?? [];
+        if (marker !== undefined && !(marker.startsWith('`') && rest.includes('`'))) {
+            leaveItemsPast(columns);
+            fence = { marker, start: starts[i], itemText: itemText() };
+            return;
+        }
+        if (
+            isHeading(text) ||
+            THEMATIC_BREAK.test(text) ||
+            (after === 'paragraph' && columns >= itemText() && HEADING_UNDERLINE.test(text))
+        ) {
+            leaveItemsPast(columns);
             after = 'nothing';
             return;
         }
-        const marker = LIST_MARKER.exec(text);
-        if (marker) {
-            while (items.length > 0 && columns < items[items.length - 1]) {
-                items.pop();
-            }
-            const [whole, sign, spaces] = marker;
+        const item = LIST_MARKER.exec(text);
+        if (item) {
+            leaveItemsPast(columns);
+            const [whole, sign, spaces] = item;
             const textAfter = text.length > whole.length;
             items.push(
                 columns + sign.length + (textAfter && spaces.length <= 4 ? spaces.length : 1)
@@ -279,6 +289,9 @@ function indentedBlocks(prose: string): [number, number][] {
         }
         after = 'paragraph';
     });
+    if (fence) {
+        blocks.push([fence.start, markdown.length]);
+    }
     return blocks;
 }
 
@@ -340,7 +353,5 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
  * a fenced code block or an indented one, or after an escaped `\[`.
  */
 export function outgoingMarkdown(markdown: string, content: ShownInMarkdown): string {
-    return outOfBlocks(markdown, fencedBlocks(markdown), (prose) =>
-        outOfBlocks(prose, indentedBlocks(prose), (stretch) => taggedLinks(stretch, content))
-    );
+    return outOfBlocks(markdown, codeBlocks(markdown), (prose) => taggedLinks(prose, content));
 }
