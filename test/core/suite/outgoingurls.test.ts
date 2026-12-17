@@ -214,6 +214,50 @@ suite('The links of outgoing Markdown', () => {
             `\\![x](https://a.b${HOVER_TAGS})`
         );
     });
+
+    // In a URL, `\)` is a `)` of the URL, not the end of the link.
+    test('a link whose URL holds an escaped parenthesis is tagged at its end, and still opens it', () => {
+        for (const [url, shown] of [
+            ['https://a.b/x\\)y', 'https://a.b/x\\)y'],
+            ['https://a.b/x\\(y', 'https://a.b/x\\(y'],
+            // Each parenthesis escaped, once one has to be: the same URL opens.
+            ['https://a.b/(x\\)y)', 'https://a.b/\\(x\\)y\\)'],
+        ]) {
+            assert.strictEqual(
+                outgoingMarkdown(`[page](${url}) after`, 'hover'),
+                `[page](${shown}${HOVER_TAGS}) after`
+            );
+        }
+    });
+
+    test('a link written inside an indented code block is left as written', () => {
+        for (const text of [
+            '    [x](https://a.b)',
+            'Example:\n\n    [x](https://a.b)\n',
+            'Example:\n\n\t[x](https://a.b)',
+            '# Example\n    [x](https://a.b)',
+            'Example:\n\n    first\n\n    [x](https://a.b)',
+            '- item\n\n      [x](https://a.b)',
+            '1. item\n\n       [x](https://a.b)',
+        ]) {
+            assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
+        }
+    });
+
+    test('a link indented as a paragraph goes on, or as a paragraph of a list item, is tagged', () => {
+        for (const text of [
+            'A line\n    [x](https://a.b)',
+            '- item\n\n  [x](https://a.b)',
+            '- item\n\n    [x](https://a.b)',
+            '1. item\n    [x](https://a.b)',
+            '- item\n  - inner\n\n    [x](https://a.b)',
+        ]) {
+            assert.strictEqual(
+                outgoingMarkdown(text, 'hover'),
+                text.replace('https://a.b', `https://a.b${HOVER_TAGS}`)
+            );
+        }
+    });
 });
 
 /**

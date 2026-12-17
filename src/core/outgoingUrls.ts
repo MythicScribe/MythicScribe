@@ -96,10 +96,24 @@ export function outgoingUrl(
 /**
  * A Markdown link: a `!` if it is an image, then `[text](`, with escaped characters and one level
  * of brackets inside the text, so that an image can be one; then an `http:` or `https:` URL, with
- * one level of parentheses inside it, as `Grade_(slope)`; then an optional title, and the `)`.
+ * escaped punctuation (`\)` is a `)` of the URL) and one level of parentheses inside it, as
+ * `Grade_(slope)`; then an optional title, and the `)`.
  */
 const MARKDOWN_LINK =
-    /(!?)(\[(?:\\[\s\S]|[^[\]\\]|\[(?:\\[\s\S]|[^[\]\\])*\])*\]\(\s*)(https?:\/\/(?:[^\s()]|\([^\s()]*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gi;
+    /(!?)(\[(?:\\[\s\S]|[^[\]\\]|\[(?:\\[\s\S]|[^[\]\\])*\])*\]\(\s*)(https?:\/\/(?:\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~])|[^\s()\\]|\((?:\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~])|[^\s()\\])*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gi;
+
+/** A URL as Markdown reads it from a link: each escaped punctuation character without its `\`. */
+function unescaped(written: string): string {
+    return written.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+}
+
+/** A URL that Markdown reads as written: no `\`, and its parentheses one level deep and closed. */
+const READ_AS_WRITTEN = /^(?:[^\s()\\]|\([^\s()\\]*\))*$/;
+
+/** A URL written as a link's target: as it is when Markdown reads it so, else each `\`, `(` and `)` escaped. */
+function asLinkTarget(url: string): string {
+    return READ_AS_WRITTEN.test(url) ? url : url.replace(/[\\()]/g, '\\$&');
+}
 
 /** The fence of a row that can open or close a fenced code block, and what follows it. */
 const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
@@ -178,7 +192,102 @@ function codeSpans(prose: string): [number, number][] {
     return spans;
 }
 
-/** `outgoingMarkdown` on Markdown with no fenced block. */
+/** A thematic break, after its indentation: three `-`, `*` or `_` or more, alone on their row. */
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+
+/**
+ * Whether a row, after its indentation, ends the block before it: a heading (1 to 6 `#`, then a
+ * space or nothing) or a thematic break.
+ */
+function endsBlock(text: string): boolean {
+    let hashes = 0;
+    while (text[hashes] === '#') {
+        hashes++;
+    }
+    const heading = hashes >= 1 && hashes <= 6 && [undefined, ' ', '\t'].includes(text[hashes]);
+    return heading || THEMATIC_BREAK.test(text);
+}
+
+/** The marker of a list item, after its indentation, and the spaces before its text. */
+const LIST_MARKER = /^([-+*]|\d{1,9}[.)])( +|$)/;
+
+/** The columns of a row's indentation, a tab reaching the next multiple of 4, and its length. */
+function indentationOf(row: string): { columns: number; length: number } {
+    let columns = 0;
+    let length = 0;
+    for (; row[length] === ' ' || row[length] === '\t'; length++) {
+        columns += row[length] === ' ' ? 1 : 4 - (columns % 4);
+    }
+    return { columns, length };
+}
+
+/**
+ * The places of the indented code blocks of Markdown with no fenced block, each `[start, end)`, a
+ * row each: a row indented by 4 columns or more past the text of the list item it is in (or past
+ * nothing, out of a list), which does not go on a paragraph: it follows a blank row, a heading, a
+ * thematic break, another such row or nothing.
+ */
+function indentedBlocks(prose: string): [number, number][] {
+    const starts = lineStarts(prose);
+    const blocks: [number, number][] = [];
+    // The column where the text of each list item that the row may be in starts, the inner last.
+    const items: number[] = [];
+    let after: 'nothing' | 'blank' | 'code' | 'paragraph' = 'nothing';
+    rowsOf(prose).forEach((row, i) => {
+        if (row.trim() === '') {
+            after = 'blank';
+            return;
+        }
+        const { columns, length } = indentationOf(row);
+        if (after === 'blank') {
+            while (items.length > 0 && columns < items[items.length - 1]) {
+                items.pop();
+            }
+        }
+        if (after !== 'paragraph' && columns - (items[items.length - 1] ?? 0) >= 4) {
+            blocks.push([starts[i], starts[i] + row.length]);
+            after = 'code';
+            return;
+        }
+        const text = row.slice(length);
+        if (endsBlock(text)) {
+            after = 'nothing';
+            return;
+        }
+        const marker = LIST_MARKER.exec(text);
+        if (marker) {
+            while (items.length > 0 && columns < items[items.length - 1]) {
+                items.pop();
+            }
+            const [whole, sign, spaces] = marker;
+            const textAfter = text.length > whole.length;
+            items.push(
+                columns + sign.length + (textAfter && spaces.length <= 4 ? spaces.length : 1)
+            );
+            after = textAfter ? 'paragraph' : 'nothing';
+            return;
+        }
+        after = 'paragraph';
+    });
+    return blocks;
+}
+
+/** The text with `tagged` made of each stretch out of the blocks, and the blocks as written. */
+function outOfBlocks(
+    text: string,
+    blocks: [number, number][],
+    tagged: (stretch: string) => string
+): string {
+    let shown = '';
+    let copied = 0;
+    for (const [start, end] of blocks) {
+        shown += tagged(text.slice(copied, start)) + text.slice(start, end);
+        copied = end;
+    }
+    return shown + tagged(text.slice(copied));
+}
+
+/** `outgoingMarkdown` on Markdown with no code block. */
 function taggedLinks(prose: string, content: ShownInMarkdown): string {
     const spans = codeSpans(prose);
     const inCode = (start: number, end: number) =>
@@ -202,9 +311,11 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
             links.lastIndex = link.index + 1;
             continue;
         }
-        shown +=
-            prose.slice(copied, urlStart) +
-            outgoingUrl(onChosenWikiSource(url), { campaign: 'wiki', content });
+        const opened = outgoingUrl(onChosenWikiSource(unescaped(url)), {
+            campaign: 'wiki',
+            content,
+        });
+        shown += prose.slice(copied, urlStart) + asLinkTarget(opened);
         copied = urlStart + url.length;
     }
     return shown + prose.slice(copied);
@@ -215,15 +326,11 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
  * on the chosen Wiki source (`onChosenWikiSource`), then made by `outgoingUrl`, in the campaign
  * `wiki` (every such link belongs to that feature, whatever its site). A link is the target of
  * `[text](url)` with an `http:` or `https:` URL. An image, `![alt](url)` or `<img src>`, is not
- * one: it loads without a click. Nor is what is shown as written: a `[text](url)` in a code span
- * or a fenced code block, or after an escaped `\[`.
+ * one: it loads without a click. Nor is what is shown as written: a `[text](url)` in a code span,
+ * a fenced code block or an indented one, or after an escaped `\[`.
  */
 export function outgoingMarkdown(markdown: string, content: ShownInMarkdown): string {
-    let shown = '';
-    let copied = 0;
-    for (const [start, end] of fencedBlocks(markdown)) {
-        shown += taggedLinks(markdown.slice(copied, start), content) + markdown.slice(start, end);
-        copied = end;
-    }
-    return shown + taggedLinks(markdown.slice(copied), content);
+    return outOfBlocks(markdown, fencedBlocks(markdown), (prose) =>
+        outOfBlocks(prose, indentedBlocks(prose), (stretch) => taggedLinks(stretch, content))
+    );
 }
