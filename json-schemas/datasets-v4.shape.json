@@ -251,6 +251,14 @@
                         }
                     ],
                     "description": "The Meta keywords."
+                },
+                "wikiSources": {
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/WikiSourceDataset"
+                        }
+                    ],
+                    "description": "The Wiki sources: the sites that publish the Plugins' wikis, each Plugin of\nthem one of `plugins`."
                 }
             },
             "title": "Datasets",
@@ -1015,6 +1023,43 @@
             ],
             "title": "ValuesPart",
             "type": "object"
+        },
+        "WikiSource": {
+            "additionalProperties": false,
+            "description": "A site that publishes the Plugins' wikis, which MythicScribe can send the links\nto a page of a Plugin's wiki to.",
+            "properties": {
+                "name": {
+                    "description": "What MythicScribe's setting `MythicScribe.wikiSource` calls it.",
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "wikis": {
+                    "additionalProperties": {
+                        "items": {
+                            "pattern": "^https?://\\S+/$",
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                    },
+                    "description": "The bases of each Plugin's wiki on the site, by the Plugin: a link to a page\nthere starts with one of them. The first is the one a link is written with, and the\none MythicScribe puts in a link's place when its user picks the site; the others\nare other hosts of the same pages.",
+                    "type": "object"
+                }
+            },
+            "required": [
+                "name",
+                "wikis"
+            ],
+            "title": "WikiSource",
+            "type": "object"
+        },
+        "WikiSourceDataset": {
+            "description": "The sites that publish the Plugins' wikis.",
+            "items": {
+                "$ref": "#/$defs/WikiSource"
+            },
+            "type": "array",
+            "title": "WikiSourceDataset"
         }
     }
 }

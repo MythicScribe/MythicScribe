@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { LogLevel } from '@core/packageData';
 import type { CoreLogger, LogOptions } from '@core/log';
+import { openUrl } from '@common/utils/openUrl';
 
 /**
  * What the logger needs from a callback provider. Typed here, not imported from callbackProvider,
@@ -105,7 +106,10 @@ export class Logger implements CoreLogger {
                 switch (sel.type) {
                     case 'external':
                         this.debug(`Opened ${sel.target}`);
-                        return vscode.env.openExternal(vscode.Uri.parse(sel.target));
+                        return openUrl(sel.target, {
+                            campaign: 'notification',
+                            content: 'button',
+                        });
                     case 'command':
                         this.debug(`Executed command: ${sel.target} with action: ${sel.action}`);
                         return vscode.commands.executeCommand(sel.target, sel.action);

@@ -55,6 +55,11 @@ export interface CoreSettings {
     /** Which name of an attribute its completion inserts and lists first. */
     attributeAliasUsedInCompletions(): attributeAliasUsedInCompletions | undefined;
     /**
+     * The name of the Wiki source whose pages the links to a plugin's wiki open: read each time a
+     * link is made, so that a change reaches the next hover and completion.
+     */
+    wikiSource(): string | undefined;
+    /**
      * Calls `listener` each time a setting that the core keeps something of may have changed: the
      * file types and the plugins. The levels of the Checks are read each time they are needed.
      */
@@ -63,7 +68,8 @@ export interface CoreSettings {
 
 /**
  * No setting set: the newest version, every plugin, the data's patterns, no Custom dataset, the
- * defaults of `fileParsingPolicy` in `package.json`, and every Check off.
+ * defaults of `fileParsingPolicy` in `package.json`, every Check off, and no Wiki source, so that
+ * links stay as the data writes them.
  */
 const noSettings: CoreSettings = {
     datasetSource: () => undefined,
@@ -79,6 +85,7 @@ const noSettings: CoreSettings = {
     parseOnModification: () => true,
     checkLevel: () => 'off',
     attributeAliasUsedInCompletions: () => undefined,
+    wikiSource: () => undefined,
     onDidChange: () => undefined,
 };
 

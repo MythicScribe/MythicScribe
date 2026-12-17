@@ -16,6 +16,7 @@
 - The `unknown-name` Check, `off` by default: a mechanic, targeter, trigger, condition, AI goal, AI target, consume effect or aura component on a mechanic line that no dataset knows, also in lists such as `conditions=[ - ... ]` and inline skills. It suggests the known name one or two letters away, if only one is. See "Checks" in the README
 - The `name-case` Check, `off` by default: a name written with other capital letters than in the file that defines it, of a kind whose plugin ignores them: archetypes, talent trees, reagents, experience curves and sources, points, fonts, waystones, graveyards and enchantments. It suggests the defined spelling, as in "Reagent `RAGE` is written `rage` where it is defined". `information` is a good level for it, since the name works. See "Checks" in the README
 - The `disabled-plugin-name` Check, `off` by default: a name on a mechanic line that only plugins disabled in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine disabled. Such a name is never an `unknown-name`. See "Checks" in the README
+- `MythicScribe.wikiSource` configuration: the site that the links to a plugin's wiki page open, in hovers and in the documentation of completions. `Stellius` (the default) opens them on wiki.stellius.studio, `MythicCraft` on MythicCraft's GitLab. A plugin whose wiki the chosen site does not publish keeps its link. A custom dataset can add the wikis of its plugins with `wikiSources`
 
 ```yaml
 # This piece will not be parsed because it's before the mechanic tag
@@ -108,6 +109,7 @@ ExampleMetaskill:
 ### Removed
 - Deprecated `MythicScribe.enableFileSpecificSuggestions` configuration.
 - `MythicScribe.diagnosticsPolicy` configuration, replaced by `MythicScribe.checks`. Where `diagnosticsPolicy.enabled` was `true`, in the user or the workspace settings, `duplicate-template`, `duplicate-entry` and `missing-node` are set to `warning` there, and where it was `false`, to `off`, so that a workspace that turned them off does not take the user's level; unless `checks` already gives them a level there
+- `MythicScribe.allowExternalTools` configuration, which did nothing
 
 ### Fixed
 - "Create Bundle Dataset" with no entry checked, or in a scope with no entries of its own, saved an empty Bundle and could add it to the setting. It now stops, as "Remove Custom Dataset" does
@@ -187,6 +189,7 @@ ExampleMetaskill:
 - The scan of the workspace, and the reading again of every file when the datasets change, knowing a metaskill with a `@mechanic` comment as a mechanic only in the files read after its own. A line such as `- skill:Runner{run=NoSuchSkill}` in the same file, or in one read before it, was read as a plain `skill`, so an attribute that names a metaskill had no `missing-node` entry, until its file was read again
 - Adding, changing or removing the `@mechanic` comment of a metaskill in the editor, or deleting its file, leaving the lines that call it as they were read before. A line such as `- skill:Runner{run=NoSuchSkill}` in another file kept the attributes of the old mechanic until its file was read again, and one in the same file was read with the old mechanic, or as a plain `skill` on the file's first read. Those lines are now read again at once
 - Editing a file that defines a node of the same name as another file, such as a metaskill, or a metaskill with a `@mechanic` comment, defined in two files, making the other file's node the one that Go to Definition lists first, that warnings follow and that lines calling the mechanic are read with, even when the edit left that node as it was. The file that defined it first now stays first
+- Opening AuraFX adding `#?` to the end of its URL
 
 ## [1.7.8]
 

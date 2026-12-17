@@ -24,6 +24,7 @@ function withDatasets(datasets: BuiltInDatasets, added: Datasets): BuiltInDatase
         enums: { ...datasets.enums, ...added.enums },
         placeholders: { ...datasets.placeholders, ...added.placeholders },
         metaKeywords: added.metaKeywords ?? datasets.metaKeywords,
+        wikiSources: added.wikiSources ?? datasets.wikiSources,
     };
 }
 

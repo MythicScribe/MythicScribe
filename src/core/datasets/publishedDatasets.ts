@@ -86,6 +86,7 @@ export function builtInDatasets(datasets: Datasets = {}): BuiltInDatasets {
         enums: objectsIn(datasets.enums),
         placeholders: objectsIn(datasets.placeholders),
         metaKeywords: listOf(datasets.metaKeywords),
+        wikiSources: listOf(datasets.wikiSources),
     };
 }
 

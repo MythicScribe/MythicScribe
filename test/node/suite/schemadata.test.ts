@@ -258,7 +258,7 @@ suite('Schemas of the real data', () => {
     test('the hover of a consume effect and of its attributes', async () => {
         const potion = await hover(ITEM, effect('pot|ion{type=SPEED}'));
         assert.match(potion, /Consume Effect/);
-        assert.match(potion, /ConsumeEffects\/Potion\)/);
+        assert.match(potion, /ConsumeEffects\/Potion[?)]/);
         assert.match(await hover(ITEM, effect('potion{cha|nce=1}')), /probability, chance, c/);
         const speed = await hover(ITEM, effect('spe|ed{duration=60}'));
         assert.match(speed, /`speed`/);

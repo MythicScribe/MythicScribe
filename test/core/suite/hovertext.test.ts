@@ -19,7 +19,8 @@ import {
 import { MythicNode } from '../../../src/core/mythicnodes/MythicNode';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
-import { useShippedObjectTypes } from '../shippedDatasets';
+import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
+import { useShippedObjectTypes, useShippedWikiSources } from '../shippedDatasets';
 
 const nowhere = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
@@ -40,6 +41,9 @@ const lines = (...all: string[]) => all.join('\n');
 // What the hovers of the editor say, as plain Markdown: the words are today's, odd blank lines
 // included.
 suite('The text of a hover', () => {
+    suiteSetup(useNoWikiSources);
+    suiteTeardown(useShippedWikiSources);
+
     test('of a Node: its description over a rule, then its kind', () => {
         assert.strictEqual(
             nodeHoverText(node('mob', 'A boss.\nOf the cave.')),
@@ -49,6 +53,13 @@ suite('The text of a hover', () => {
 
     test('of a Node with no description: its kind alone, without a final s', () => {
         assert.strictEqual(nodeHoverText(node('metaskills', '')), lines('Type: metaskill', '', ''));
+    });
+
+    test('of a Node: the links of its description are tagged too', () => {
+        assert.strictEqual(
+            nodeHoverText(node('mob', DESCRIPTION_WITH_LINKS)),
+            lines(taggedFor('hover'), '---', 'Type: mob', '', '')
+        );
     });
 
     suite('of a Mechanic', () => {
@@ -86,8 +97,8 @@ suite('The text of a hover', () => {
                 mechanicHoverText(damage),
                 lines(
                     '',
-                    `### [${heading()}](${link})`,
-                    `[\`damage, d\`](${link})`,
+                    `### [${heading()}](${link}${HOVER_TAGS})`,
+                    `[\`damage, d\`](${link}${HOVER_TAGS})`,
                     '',
                     '',
                     '### Description',
@@ -113,7 +124,7 @@ suite('The text of a hover', () => {
                     '',
                     '---',
                     '',
-                    `[Get More Information By Visiting Its Wiki Page](${link})`
+                    `[Get More Information By Visiting Its Wiki Page](${link}${HOVER_TAGS})`
                 )
             );
         });
@@ -121,6 +132,12 @@ suite('The text of a hover', () => {
         test('with neither attributes nor author: its names, description and plugin', () => {
             const heal = added({ name: ['heal'], description: 'Heals.', link: 'L' });
             assert.strictEqual(mechanicHoverText(heal), lines(...healText('HoverTextPlugin')));
+        });
+
+        test('tags each link of its description for the wiki and the hover, and no image', () => {
+            const heal = added({ name: ['heal'], description: DESCRIPTION_WITH_LINKS, link: 'L' });
+            const text = mechanicHoverText(heal).split('\n');
+            assert.strictEqual(text[text.indexOf('### Description') + 1], taggedFor('hover'));
         });
 
         test('of a Shared name: the text of each Mechanic, in their order, between rules', () => {
@@ -178,8 +195,8 @@ suite('The text of a hover', () => {
                 attributeHoverText(amount),
                 lines(
                     '',
-                    '## [Attribute](https://wiki/amount)',
-                    '### [`amount, a`](https://wiki/amount)',
+                    `## [Attribute](https://wiki/amount${HOVER_TAGS})`,
+                    `### [\`amount, a\`](https://wiki/amount${HOVER_TAGS})`,
                     '',
                     '#### Type `double`',
                     '#### Default `1`',
@@ -201,8 +218,8 @@ suite('The text of a hover', () => {
                 attributeHoverText(power),
                 lines(
                     '',
-                    '## [Attribute](https://wiki/hovered)',
-                    '### [`power`](https://wiki/hovered)',
+                    `## [Attribute](https://wiki/hovered${HOVER_TAGS})`,
+                    `### [\`power\`](https://wiki/hovered${HOVER_TAGS})`,
                     '',
                     '#### Type `Unknown`',
                     '#### Default ``',
@@ -243,7 +260,7 @@ suite('The text of a hover', () => {
                 optionHoverText('Interval', schema.Interval),
                 lines(
                     '',
-                    '## [Interval](https://wiki/interval)',
+                    `## [Interval](https://wiki/interval${HOVER_TAGS})`,
                     '',
                     '#### Default `20`',
                     '',
@@ -264,7 +281,7 @@ suite('The text of a hover', () => {
                 optionHoverText('Armor', schema.Armor),
                 lines(
                     '',
-                    '## [Armor](https://wiki/armor)',
+                    `## [Armor](https://wiki/armor${HOVER_TAGS})`,
                     '',
                     '#### Aliases `Armour`, `Gear`',
                     '',
@@ -285,7 +302,7 @@ suite('The text of a hover', () => {
                 optionHoverText('Gear', schema.Gear),
                 lines(
                     '',
-                    '## [Gear](https://wiki/armor)',
+                    `## [Gear](https://wiki/armor${HOVER_TAGS})`,
                     '',
                     '#### Alias of `Armor`',
                     '',
@@ -306,7 +323,7 @@ suite('The text of a hover', () => {
                 optionHoverText('Mode', schema.Mode),
                 lines(
                     '',
-                    '## [Mode](https://wiki/mode)',
+                    `## [Mode](https://wiki/mode${HOVER_TAGS})`,
                     '',
                     'No description provided.',
                     '',
@@ -321,6 +338,10 @@ suite('The text of a hover', () => {
         });
     });
 });
+
+/** The tags of a link of the wiki feature, shown in a hover. */
+const HOVER_TAGS =
+    '?utm_source=mythicscribe&utm_medium=referral&utm_campaign=wiki&utm_content=hover';
 
 const registry = () => ScribeMechanicHandler.registry.mechanic;
 

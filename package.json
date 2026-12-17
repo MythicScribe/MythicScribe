@@ -261,6 +261,20 @@
           "default": "GitHub",
           "description": "Select what dataset to use: `GitHub` downloads newer datasets in the background, and uses them from the next start, while `Local` uses the ones that came bundled with the extension"
         },
+        "MythicScribe.wikiSource": {
+          "title": "Wiki Source",
+          "type": "string",
+          "enum": [
+            "Stellius",
+            "MythicCraft"
+          ],
+          "enumDescriptions": [
+            "Open the plugins' wiki pages on Stellius, at wiki.stellius.studio.",
+            "Open the plugins' wiki pages on MythicCraft's GitLab, at git.lumine.io."
+          ],
+          "default": "Stellius",
+          "description": "The site that the links to a plugin's wiki page open, in hovers and completions. A plugin whose wiki the site does not publish keeps its link."
+        },
         "MythicScribe.enableShortcuts": {
           "title": "Enable Shortcuts",
           "type": "boolean",
@@ -746,12 +760,6 @@
           "default": {
             "wheelSensitivity": 2
           }
-        },
-        "MythicScribe.allowExternalTools": {
-          "title": "Allow External Tools",
-          "type": "boolean",
-          "default": false,
-          "description": "Whether to allow external tools to be used from within MythicScribe, without being redirected to a browser."
         },
         "MythicScribe.decorationOptions": {
           "title": "Decoration Options",

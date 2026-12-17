@@ -13,7 +13,7 @@ import {
     type EnumValues,
 } from './types/Enum';
 import { type Attribute } from './types/Attribute';
-import { type ObjectType } from './types/generated';
+import { type ObjectType, type WikiSource } from './types/generated';
 import { Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type Placeholder, type PlaceholderDataset } from './types/Placeholder';
@@ -399,6 +399,36 @@ export function readMetaKeywordDataset(data: unknown): MetaKeyword[] {
         });
     }
     return data as MetaKeyword[];
+}
+
+/**
+ * The Wiki sources of a Custom dataset: each with a name, and the bases of each of its Plugins'
+ * wikis, at least one, each an http or https URL that ends in `/`. It throws for one that is not so.
+ */
+export function readWikiSourceDataset(data: unknown): WikiSource[] {
+    if (!Array.isArray(data)) {
+        throw new Error('It is not a list of Wiki sources');
+    }
+    for (const source of data) {
+        const about = `The Wiki source ${JSON.stringify(source)}`;
+        if (!isObject(source) || typeof source.name !== 'string' || source.name === '') {
+            throw new Error(`${about} has no name`);
+        }
+        if (!isObject(source.wikis)) {
+            throw new Error(`${about} has no object of wikis by their Plugins`);
+        }
+        for (const [plugin, bases] of Object.entries(source.wikis)) {
+            if (!isListOfText(bases) || bases.length === 0 || !bases.every(isWikiBase)) {
+                throw new Error(`${about} has no list of URLs for the wiki of ${plugin}`);
+            }
+        }
+    }
+    return data as WikiSource[];
+}
+
+/** A base of a wiki, as the shape of the Datasets writes it: an http(s) URL ending in `/`. */
+function isWikiBase(base: string): boolean {
+    return /^https?:\/\/\S+\/$/.test(base) && URL.canParse(base);
 }
 
 function isText(value: unknown): value is string {

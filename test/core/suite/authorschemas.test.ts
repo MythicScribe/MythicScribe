@@ -76,6 +76,7 @@ suite('The schema of a Custom dataset', () => {
             enums: { mymode: { values: { FIRST: { versions: ['26.4'] } } } },
             placeholders: { MyPlugin: { a: { aliases: [], description: '', returnType: '' } } },
             metaKeywords: [],
+            wikiSources: [{ name: 'Stellius', wikis: { MyPlugin: ['https://a.b/myplugin/'] } }],
         };
         assert.deepStrictEqual(customDatasetErrors(customDataset(sections)), []);
     });

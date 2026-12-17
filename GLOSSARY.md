@@ -84,6 +84,10 @@ _Avoid_: local data
 The **Published datasets** that the extension downloaded after it was installed, kept until a newer one replaces it.
 _Avoid_: EDCS, cloned storage, GitHub data
 
+**Wiki source**:
+A site that publishes the plugins' wiki pages, such as Stellius or MythicCraft's own wiki on GitLab. The user picks one, and every link the extension shows to a page of a plugin's wiki goes there, unless that site does not publish that plugin's wiki.
+_Avoid_: wiki link (a **Link** is a place in a config file), wiki host, mirror
+
 **Built-in name**:
 A name that a plugin or Minecraft already knows, so no **Node** has to define it. A Built-in name is a **Link** only while a file defines the **Node**.
 _Avoid_: vanilla name, hardcoded name
