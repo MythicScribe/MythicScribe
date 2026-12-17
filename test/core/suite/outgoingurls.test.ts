@@ -177,6 +177,8 @@ suite('The links of outgoing Markdown', () => {
             'Write `[x](https://a.b)` in the description.',
             'Write ``[x](https://a.b) or `y` `` in it.',
             'Not [a `link](https://a.b)` either.',
+            // A longer run of backticks does not close a span.
+            'Write `a ``` [x](https://a.b)` in it.',
         ]) {
             assert.strictEqual(outgoingMarkdown(text, 'hover'), text);
         }

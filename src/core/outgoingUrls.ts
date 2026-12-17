@@ -167,6 +167,18 @@ function isEscaped(text: string, index: number): boolean {
     return backslashes % 2 === 1;
 }
 
+/** Where the first run of exactly `length` backticks starts, from `from` on, if there is one. */
+function runOfBackticks(prose: string, from: number, length: number): number | undefined {
+    const runs = /`+/g;
+    runs.lastIndex = from;
+    for (let run = runs.exec(prose); run; run = runs.exec(prose)) {
+        if (run[0].length === length) {
+            return run.index;
+        }
+    }
+    return undefined;
+}
+
 /**
  * The places of the code spans of Markdown with no fenced block, each `[start, end)`: from a run
  * of backticks to the next run of as many, in the same paragraph. A run with no such closing one
@@ -177,16 +189,14 @@ function codeSpans(prose: string): [number, number][] {
     const runs = /`+/g;
     for (let run = runs.exec(prose); run; run = runs.exec(prose)) {
         const start = run.index + (isEscaped(prose, run.index) ? 1 : 0);
-        const ticks = prose.slice(start, run.index + run[0].length);
-        if (ticks === '') {
+        const end = run.index + run[0].length;
+        if (start === end) {
             continue;
         }
-        const closing = new RegExp(`(?<!\`)${ticks}(?!\`)`, 'g');
-        closing.lastIndex = start + ticks.length;
-        const close = closing.exec(prose);
-        if (close && !crossesParagraphs(prose.slice(start, close.index))) {
-            spans.push([start, close.index + ticks.length]);
-            runs.lastIndex = close.index + ticks.length;
+        const close = runOfBackticks(prose, end, end - start);
+        if (close !== undefined && !crossesParagraphs(prose.slice(start, close))) {
+            spans.push([start, close + end - start]);
+            runs.lastIndex = close + end - start;
         }
     }
     return spans;
