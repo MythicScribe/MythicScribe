@@ -199,100 +199,169 @@ function indentationOf(row: string): { columns: number; length: number } {
     return { columns, length };
 }
 
+/** A row of Markdown: where it starts and ends, its indentation in columns, and its text after it. */
+interface Row {
+    start: number;
+    end: number;
+    columns: number;
+    text: string;
+}
+
+/** An open fenced code block: its fence, where it starts, and where its list item's text starts. */
+interface OpenFence {
+    marker: string;
+    start: number;
+    itemText: number;
+}
+
+/** What the row before was, as far as an indented row after it is code. */
+type RowBefore = 'nothing' | 'blank' | 'code' | 'paragraph';
+
+/** The fence that a row opens, after its indentation, if it opens one. */
+function fenceOpenedBy(text: string): string | undefined {
+    const [, marker, rest] = FENCE.exec(text) ?? [];
+    return marker !== undefined && !(marker.startsWith('`') && rest.includes('`'))
+        ? marker
+        : undefined;
+}
+
+/** Whether a row closes the open fenced block: a fence as indented, as long or longer, alone. */
+function closesFence(fence: OpenFence, row: Row): boolean {
+    const [, marker, rest] = FENCE.exec(row.text) ?? [];
+    return (
+        marker !== undefined &&
+        row.columns - fence.itemText <= 3 &&
+        marker[0] === fence.marker[0] &&
+        marker.length >= fence.marker.length &&
+        rest.trim() === ''
+    );
+}
+
+/** The column where the text of a list item starts, from the row of its marker. */
+function itemTextOf(row: Row, [whole, sign, spaces]: RegExpExecArray): number {
+    const textAfter = row.text.length > whole.length;
+    return row.columns + sign.length + (textAfter && spaces.length <= 4 ? spaces.length : 1);
+}
+
 /**
- * The places of the code blocks of Markdown, each `[start, end)`, in order. Each is indented past
- * the text of the list item it is in, or past nothing out of a list:
+ * The places of the code blocks of Markdown, each `[start, end)`, in order, read a row at a time.
+ * Each is indented past the text of the list item it is in, or past nothing out of a list:
  * - a fenced one, from a fence indented by 3 columns at most to the row of a fence as indented,
  *   of the same character, as long or longer and with nothing after it; or to the end of the
  *   text, or of the list item;
  * - an indented one, a row each: a row indented by 4 columns or more that does not go on a
  *   paragraph, as it follows a blank row, a heading, a thematic break, a code block or nothing.
  */
+class CodeBlocks {
+    readonly places: [number, number][] = [];
+    // The column where the text of each list item that the row may be in starts, the inner last.
+    private readonly items: number[] = [];
+    private before: RowBefore = 'nothing';
+    private fence: OpenFence | undefined;
+    private previousEnd = 0;
+
+    read(row: Row): void {
+        const fence = this.fence;
+        if (!fence) {
+            this.readOutOfFence(row);
+        } else if (row.text.trim() !== '' && row.columns < fence.itemText) {
+            // The list item ends, and its fenced block with it.
+            this.closeFence(fence, this.previousEnd);
+            this.readOutOfFence(row);
+        } else if (closesFence(fence, row)) {
+            this.closeFence(fence, row.end);
+        }
+        this.previousEnd = row.end;
+    }
+
+    /** Reads the end of the text, which closes a fenced block still open. */
+    end(length: number): void {
+        if (this.fence) {
+            this.closeFence(this.fence, length);
+        }
+    }
+
+    private itemText(): number {
+        return this.items[this.items.length - 1] ?? 0;
+    }
+
+    private leaveItemsPast(columns: number): void {
+        while (this.items.length > 0 && columns < this.itemText()) {
+            this.items.pop();
+        }
+    }
+
+    private closeFence(fence: OpenFence, end: number): void {
+        this.places.push([fence.start, end]);
+        this.fence = undefined;
+        this.before = 'nothing';
+    }
+
+    private readOutOfFence(row: Row): void {
+        if (row.text.trim() === '') {
+            this.before = 'blank';
+            return;
+        }
+        if (this.before === 'blank') {
+            this.leaveItemsPast(row.columns);
+        }
+        if (row.columns - this.itemText() < 4) {
+            this.readStartOfBlock(row);
+        } else if (this.before !== 'paragraph') {
+            this.places.push([row.start, row.end]);
+            this.before = 'code';
+        }
+    }
+
+    /** Whether a row ends the block before it: a heading, a thematic break or an underline. */
+    private endsBlock(row: Row): boolean {
+        const underline =
+            this.before === 'paragraph' &&
+            row.columns >= this.itemText() &&
+            HEADING_UNDERLINE.test(row.text);
+        return underline || isHeading(row.text) || THEMATIC_BREAK.test(row.text);
+    }
+
+    /**
+     * Reads a row indented by 3 columns at most past its item's text, or less: a fence, a row that
+     * ends a block, a list item's first row or a paragraph's. All but the last leave the list
+     * items whose text it is less indented than.
+     */
+    private readStartOfBlock(row: Row): void {
+        const marker = fenceOpenedBy(row.text);
+        const ends = marker === undefined && this.endsBlock(row);
+        const item = marker === undefined && !ends ? LIST_MARKER.exec(row.text) : null;
+        if (marker === undefined && !ends && !item) {
+            this.before = 'paragraph';
+            return;
+        }
+        this.leaveItemsPast(row.columns);
+        if (marker !== undefined) {
+            this.fence = { marker, start: row.start, itemText: this.itemText() };
+        } else if (item) {
+            this.items.push(itemTextOf(row, item));
+            this.before = row.text.length > item[0].length ? 'paragraph' : 'nothing';
+        } else {
+            this.before = 'nothing';
+        }
+    }
+}
+
+/** The places of the code blocks of Markdown, each `[start, end)`, in order (`CodeBlocks`). */
 function codeBlocks(markdown: string): [number, number][] {
     const starts = lineStarts(markdown);
-    const rows = rowsOf(markdown);
-    const blocks: [number, number][] = [];
-    // The column where the text of each list item that the row may be in starts, the inner last.
-    const items: number[] = [];
-    const itemText = () => items[items.length - 1] ?? 0;
-    const leaveItemsPast = (columns: number) => {
-        while (items.length > 0 && columns < itemText()) {
-            items.pop();
-        }
-    };
-    let after: 'nothing' | 'blank' | 'code' | 'paragraph' = 'nothing';
-    let fence: { marker: string; start: number; itemText: number } | undefined;
-    rows.forEach((row, i) => {
+    const blocks = new CodeBlocks();
+    rowsOf(markdown).forEach((row, i) => {
         const { columns, length } = indentationOf(row);
-        const text = row.slice(length);
-        const blank = text.trim() === '';
-        if (fence && !blank && columns < fence.itemText) {
-            // The list item ends, and its fenced block with it.
-            blocks.push([fence.start, starts[i - 1] + rows[i - 1].length]);
-            fence = undefined;
-            after = 'nothing';
-        }
-        if (fence) {
-            const [, marker, rest] = FENCE.exec(text) ?? [];
-            if (
-                marker !== undefined &&
-                columns - fence.itemText <= 3 &&
-                marker[0] === fence.marker[0] &&
-                marker.length >= fence.marker.length &&
-                rest.trim() === ''
-            ) {
-                blocks.push([fence.start, starts[i] + row.length]);
-                fence = undefined;
-                after = 'nothing';
-            }
-            return;
-        }
-        if (blank) {
-            after = 'blank';
-            return;
-        }
-        if (after === 'blank') {
-            leaveItemsPast(columns);
-        }
-        if (columns - itemText() >= 4) {
-            if (after !== 'paragraph') {
-                blocks.push([starts[i], starts[i] + row.length]);
-                after = 'code';
-            }
-            return;
-        }
-        const [, marker, rest] = FENCE.exec(text) ?? [];
-        if (marker !== undefined && !(marker.startsWith('`') && rest.includes('`'))) {
-            leaveItemsPast(columns);
-            fence = { marker, start: starts[i], itemText: itemText() };
-            return;
-        }
-        if (
-            isHeading(text) ||
-            THEMATIC_BREAK.test(text) ||
-            (after === 'paragraph' && columns >= itemText() && HEADING_UNDERLINE.test(text))
-        ) {
-            leaveItemsPast(columns);
-            after = 'nothing';
-            return;
-        }
-        const item = LIST_MARKER.exec(text);
-        if (item) {
-            leaveItemsPast(columns);
-            const [whole, sign, spaces] = item;
-            const textAfter = text.length > whole.length;
-            items.push(
-                columns + sign.length + (textAfter && spaces.length <= 4 ? spaces.length : 1)
-            );
-            after = textAfter ? 'paragraph' : 'nothing';
-            return;
-        }
-        after = 'paragraph';
+        blocks.read({
+            start: starts[i],
+            end: starts[i] + row.length,
+            columns,
+            text: row.slice(length),
+        });
     });
-    if (fence) {
-        blocks.push([fence.start, markdown.length]);
-    }
-    return blocks;
+    blocks.end(markdown.length);
+    return blocks.places;
 }
 
 /** The text with `tagged` made of each stretch out of the blocks, and the blocks as written. */
