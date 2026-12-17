@@ -213,9 +213,10 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
 /**
  * Markdown that a hover or a completion's documentation shows, with the URL of each of its links
  * on the chosen Wiki source (`onChosenWikiSource`), then made by `outgoingUrl`, in the campaign
- * `wiki` (every such link belongs to that feature, whatever its site). A link is the target of `[text](url)` with an `http:` or `https:` URL. An image,
- * `![alt](url)` or `<img src>`, is not one: it loads without a click. Nor is what is shown as
- * written: a `[text](url)` in a code span or a fenced code block, or after an escaped `\[`.
+ * `wiki` (every such link belongs to that feature, whatever its site). A link is the target of
+ * `[text](url)` with an `http:` or `https:` URL. An image, `![alt](url)` or `<img src>`, is not
+ * one: it loads without a click. Nor is what is shown as written: a `[text](url)` in a code span
+ * or a fenced code block, or after an escaped `\[`.
  */
 export function outgoingMarkdown(markdown: string, content: ShownInMarkdown): string {
     let shown = '';

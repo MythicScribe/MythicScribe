@@ -13,6 +13,7 @@ import { type ObjectTypeId, setObjectTypes } from '../../src/core/datasets/objec
 import { getScribeEnumHandler } from '../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../src/core/datasets/ScribeMechanic';
 import { type Enum } from '../../src/core/datasets/types/Enum';
+import { setWikiSources } from '../../src/core/datasets/wikiSources';
 import { builtInNamesOf, type NodeKind, setFileTypes } from '../../src/core/fileType';
 import { type FileType } from '../../src/core/fileTypes';
 
@@ -76,6 +77,14 @@ export function shippedFileTypes(): Record<string, FileType> {
  */
 export function useShippedFileTypes(): void {
     setFileTypes(shippedFileTypes());
+}
+
+/**
+ * Puts the Wiki sources that the extension ships in use, as a test that put others, or none, in
+ * use leaves them for the test files after it.
+ */
+export function useShippedWikiSources(): void {
+    setWikiSources(shippedDatasets().wikiSources);
 }
 
 /**

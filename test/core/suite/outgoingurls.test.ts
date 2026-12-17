@@ -5,6 +5,7 @@ import { setWikiSources } from '../../../src/core/datasets/wikiSources';
 import { outgoingMarkdown, outgoingUrl, type ShownAt } from '../../../src/core/outgoingUrls';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
+import { useNoWikiSources } from '../linksInDescriptions';
 
 const fromCommand = { campaign: 'tools', content: 'command' } as const;
 
@@ -263,7 +264,7 @@ function shownUrl(url: string): string {
 suite('The Wiki source of outgoing Markdown', () => {
     suiteSetup(() => setWikiSources(WIKI_SOURCES));
     suiteTeardown(() => {
-        setWikiSources([]);
+        useNoWikiSources();
         setSettings(defaultSettings());
     });
 

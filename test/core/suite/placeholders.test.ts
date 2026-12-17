@@ -17,6 +17,7 @@ import type { Placeholder } from '../../../src/core/datasets/types/Placeholder';
 import { setWikiSources } from '../../../src/core/datasets/wikiSources';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
+import { useShippedWikiSources } from '../shippedDatasets';
 
 function placeholder(fields: Partial<Placeholder> = {}): Placeholder {
     return { aliases: [], description: '', returnType: 'ALL', ...fields };
@@ -207,6 +208,7 @@ function shownWith(item: CompletionItem): { text: string; type?: string } {
 
 suite('Placeholders', () => {
     suiteSetup(useNoWikiSources);
+    suiteTeardown(useShippedWikiSources);
 
     test("a placeholder's aliases complete like its name", () => {
         initializePlaceholders({

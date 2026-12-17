@@ -20,7 +20,7 @@ import { MythicNode } from '../../../src/core/mythicnodes/MythicNode';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
-import { useShippedObjectTypes } from '../shippedDatasets';
+import { useShippedObjectTypes, useShippedWikiSources } from '../shippedDatasets';
 
 const nowhere = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
@@ -42,6 +42,7 @@ const lines = (...all: string[]) => all.join('\n');
 // included.
 suite('The text of a hover', () => {
     suiteSetup(useNoWikiSources);
+    suiteTeardown(useShippedWikiSources);
 
     test('of a Node: its description over a rule, then its kind', () => {
         assert.strictEqual(
