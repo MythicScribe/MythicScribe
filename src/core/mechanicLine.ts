@@ -15,7 +15,15 @@ import {
 import { MythicAttribute, MythicMechanic, registryOf } from '@core/datasets/ScribeMechanic';
 import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
-import { isCommentRow, rowEnd, rowStart, startsComment, type Word } from '@core/textPlaces';
+import {
+    isCommentRow,
+    rowEnd,
+    rowStart,
+    startsComment,
+    trimmedWord,
+    unquoted,
+    type Word,
+} from '@core/textPlaces';
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if
@@ -52,6 +60,40 @@ interface LineAttribute {
     /** Where the name starts and ends in the text. */
     start: number;
     end: number;
+}
+
+/** An attribute written in the braces of an object, with its value. */
+interface WrittenAttribute {
+    name: string;
+    /** What the dataset says about it, if it knows the object and the name. */
+    attribute?: MythicAttribute;
+    /** As MythicMobs reads it: without the blanks around it, and the quotes if it has them. */
+    value: string;
+    /** Where the value starts and ends in the text, quotes included. */
+    start: number;
+    end: number;
+}
+
+/** An object of a Mechanic line with braces, and the attributes written in them, in order. */
+export interface ObjectAttributes {
+    object: LineObject;
+    attributes: WrittenAttribute[];
+}
+
+/**
+ * The value of an attribute of the object, by any of its names: as written, or else its default
+ * value in the Datasets. An object that no Dataset knows has the attributes written by the name,
+ * whatever the capital letters.
+ */
+export function attributeValueOf(
+    { object, attributes }: ObjectAttributes,
+    name: string
+): string | undefined {
+    const known = object.mechanic?.getAttributeByName(name);
+    const written = attributes.find((attribute) =>
+        known ? attribute.attribute === known : attribute.name.toLowerCase() === name.toLowerCase()
+    );
+    return written?.value ?? known?.default_value ?? undefined;
 }
 
 /** What is at a place of a mechanic line. */
@@ -260,19 +302,34 @@ export function readMechanicLines(
  */
 export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineObject[] {
     const objects: LineObject[] = [];
+    readListsOfLines(text, linesOf, { object: (object) => objects.push(object) });
+    return objects;
+}
+
+/**
+ * Each object of the Mechanic lines of a text that has braces, with the attributes written in
+ * them, in the order in which their braces close: an object in a list in a value, such as an inline
+ * skill's mechanic, comes before the object whose value holds it. An object whose braces do not
+ * close is left out. Only the lists under a key that holds Mechanic lines are read, each once.
+ */
+export function attributesOfMechanicLines(text: string, linesOf: LinesOfKey): ObjectAttributes[] {
+    const found: ObjectAttributes[] = [];
+    readListsOfLines(text, linesOf, { braces: (object) => found.push(object) });
+    return found;
+}
+
+/** Reads each list under a key that holds Mechanic lines, once, telling the listeners. */
+function readListsOfLines(text: string, linesOf: LinesOfKey, listeners: Listeners): void {
     const keys = allKeys(text);
     keys.forEach((key, index) => {
         const lines = linesOf(key.name);
         if (!lines) {
             return;
         }
-        const reader = new Reader(text, rowEnd(text, key.at), lines, (object) =>
-            objects.push(object)
-        );
+        const reader = new Reader(text, rowEnd(text, key.at), lines, listeners);
         reader.readTo(keys[index + 1]?.at ?? text.length);
         reader.finish();
     });
-    return objects;
 }
 
 /** Each key of the text, in order. */
@@ -363,6 +420,10 @@ interface ArgsFrame {
     kind: 'args';
     object?: LineObject;
     attribute?: LineAttribute;
+    /** Where the value of `attribute` starts: just after its `=`. */
+    valueStart?: number;
+    /** The attributes whose values are read, for `Listeners.braces`. */
+    written: WrittenAttribute[];
 }
 
 /** The value of an attribute, up to the next `;` or `}`. */
@@ -381,6 +442,14 @@ interface SkipFrame {
 
 type Frame = ListFrame | ArgsFrame | ValueFrame | SkipFrame;
 
+/** What a `Reader` tells as it reads. */
+interface Listeners {
+    /** Each object of a list, once its word ends, such as the mechanic and the targeter of an entry. */
+    object?: (object: LineObject) => void;
+    /** Each object with braces, once they close, with the attributes written in them. */
+    braces?: (object: ObjectAttributes) => void;
+}
+
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
 class Reader {
     private stack: Frame[];
@@ -388,15 +457,11 @@ class Reader {
     /** Where the dash of the entry that is read stands. */
     private entryIndent = Infinity;
 
-    /**
-     * @param found Hears each object of a list once its word ends, such as the mechanic and the
-     * targeter of an entry.
-     */
     constructor(
         private readonly text: string,
         start: number,
         private readonly lines?: ObjectTypeId,
-        private readonly found?: (object: LineObject) => void
+        private readonly listeners: Listeners = {}
     ) {
         this.stack = [this.rootFrame()];
         this.at = start;
@@ -489,7 +554,7 @@ class Reader {
         if (char === '{') {
             const object = this.objectOf(word, frame);
             this.endWord();
-            this.stack.push({ kind: 'args', object });
+            this.stack.push({ kind: 'args', object, written: [] });
         } else if (STOPS.has(char)) {
             this.endWord();
             this.readList(frame, char, end);
@@ -526,10 +591,14 @@ class Reader {
     private readArgs(frame: ArgsFrame, char: string) {
         if (char === '}') {
             this.stack.pop();
+            if (frame.object) {
+                this.listeners.braces?.({ object: frame.object, attributes: frame.written });
+            }
         } else if (char === ';') {
             frame.attribute = undefined;
         } else if (char === '=') {
             frame.attribute ??= this.attributeOf(frame, '', this.at);
+            frame.valueStart = this.at + 1;
             this.stack.push({ kind: 'value', started: false });
         } else if (isSpace(char)) {
             return;
@@ -558,7 +627,11 @@ class Reader {
     private readValue(frame: ValueFrame, char: string) {
         if (char === ';' || char === '}') {
             this.stack.pop();
-            this.readArgs(this.top as ArgsFrame, char);
+            const args = this.top as ArgsFrame;
+            if (this.listeners.braces) {
+                this.keepValue(args);
+            }
+            this.readArgs(args, char);
             return;
         }
         if (char === '[' && !frame.started) {
@@ -574,7 +647,9 @@ class Reader {
             });
         } else if (char === '{' && frame.word) {
             const object = this.objectOf(frame.word);
-            this.stack.push(object ? { kind: 'args', object } : { kind: 'skip', closer: '}' });
+            this.stack.push(
+                object ? { kind: 'args', object, written: [] } : { kind: 'skip', closer: '}' }
+            );
         } else if (isSpace(char) || char === ',') {
             frame.word = undefined;
             return;
@@ -589,6 +664,27 @@ class Reader {
             frame.word = undefined;
         }
         frame.started = true;
+    }
+
+    /** Keeps the value of the attribute of the braces, which ends here. */
+    private keepValue(args: ArgsFrame) {
+        const { attribute, valueStart } = args;
+        if (!attribute?.name || valueStart === undefined) {
+            return;
+        }
+        const { text: written, start } = trimmedWord(
+            this.text.substring(valueStart, this.at),
+            valueStart
+        );
+        // MythicMobs reads a value in double quotes without them.
+        const value = written.startsWith('"') ? unquoted(written) : written;
+        args.written.push({
+            name: attribute.name,
+            attribute: attribute.attribute,
+            value,
+            start,
+            end: start + written.length,
+        });
     }
 
     /**
@@ -623,7 +719,7 @@ class Reader {
             if (object) {
                 frame.objects.push(object);
                 frame.expectName = false;
-                this.found?.(object);
+                this.listeners.object?.(object);
             }
             frame.word = undefined;
         } else if (frame.kind === 'value') {

@@ -219,6 +219,15 @@ export function loadNodeEvents(context: vscode.ExtensionContext) {
     disposables.push({
         dispose: () => decorationOptions.unregisterCallback('configChange', drawingOnChange),
     });
+    vscode.workspace.onDidChangeConfiguration(
+        (event) => {
+            if (event.affectsConfiguration('MythicScribe.toolHooks')) {
+                drawMarks();
+            }
+        },
+        undefined,
+        disposables
+    );
 
     // All of them when the extension ends: the scan adds the watcher of the disk after this.
     context.subscriptions.push({

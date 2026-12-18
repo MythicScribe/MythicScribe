@@ -114,11 +114,7 @@
       ],
       "tools": [
         {
-          "command": "MythicScribe.external.aurafx",
-          "group": "tools"
-        },
-        {
-          "command": "MythicScribe.external.minecraftsounds",
+          "command": "MythicScribe.openExternalTool",
           "group": "tools"
         }
       ]
@@ -171,18 +167,8 @@
         "title": "Put Selection Inside Inline Metaskill"
       },
       {
-        "command": "MythicScribe.external.aurafx",
-        "title": "AuraFX (by Sleepsweety)",
-        "shortTitle": "AuraFX"
-      },
-      {
-        "command": "MythicScribe.external.minecraftsounds",
-        "title": "MinecraftSounds (by Morose)",
-        "shortTitle": "MinecraftSounds"
-      },
-      {
-        "command": "MythicScribe.external.minecraftsounds.playback",
-        "title": "Play Sound on MinecraftSounds"
+        "command": "MythicScribe.openExternalTool",
+        "title": "Open External Tool"
       },
       {
         "command": "MythicScribe.createMetaskillDocumentation",
@@ -274,6 +260,15 @@
           ],
           "default": "Stellius",
           "description": "The site that the links to a plugin's wiki page open, in hovers and completions. A plugin whose wiki the site does not publish keeps its link."
+        },
+        "MythicScribe.toolHooks": {
+          "title": "Tool Hooks",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {},
+          "markdownDescription": "Turns each Tool hook of the External tools on (`true`) or off (`false`), by `<tool>.<hook>`, such as `\"Adventure WebUI.preview\": false` for the link that opens a text on Adventure WebUI from its hover. A Tool hook that is not named here is shown as its dataset says."
         },
         "MythicScribe.enableShortcuts": {
           "title": "Enable Shortcuts",
@@ -773,18 +768,6 @@
               "default": true,
               "description": "Show a little decoration to the right of `delay` mechanics inside of Metaskill files, with the accumulated delay since the start of the Metaskill"
             },
-            "soundPlayback": {
-              "title": "Sound Playback",
-              "type": "boolean",
-              "default": true,
-              "description": "Show prompts to play sounds on minecraftsounds.com for the sound mechanics in the metaskill"
-            },
-            "specificSoundPlayback": {
-              "title": "Specific Sound Playback",
-              "type": "boolean",
-              "default": false,
-              "description": "Show prompts to play sounds on minecraftsounds.com for the specific sound mechanic"
-            },
             "createMetaskillDocumentation": {
               "title": "Create Metaskill Documentation",
               "type": "boolean",
@@ -794,8 +777,6 @@
           },
           "default": {
             "delayTracking": true,
-            "soundPlayback": true,
-            "specificSoundPlayback": false,
             "createMetaskillDocumentation": true
           }
         }

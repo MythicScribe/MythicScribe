@@ -1,5 +1,6 @@
 import { EnumDatasetValue } from './datasets/types/Enum';
 import type { ObjectTypeId } from './datasets/objectTypes';
+import type { TextKind } from './datasets/types/generated';
 
 export enum SchemaElementTypes {
     BOOLEAN = 'boolean',
@@ -49,6 +50,10 @@ type BaseSchemaElement = {
     template?: true;
     /** Its values must not repeat a name. */
     unique?: true;
+    /** Its value is a Text: each element of a list is a row of it. */
+    text?: true;
+    /** Where a player reads its Text, if it is one of a known place. */
+    textKind?: TextKind;
 };
 
 type EntrySchemaElement = {

@@ -2,7 +2,7 @@ import { onChosenWikiSource } from './datasets/wikiSources';
 import { lineStarts, rowsOf } from './textPlaces';
 
 /** Names and values, each escaped on its own when it goes into a URL. */
-export type UrlParameters = Readonly<Record<string, string>>;
+type UrlParameters = Readonly<Record<string, string>>;
 
 /**
  * Where a URL is shown, which its tags tell the site it goes to: the feature it is in
@@ -11,7 +11,7 @@ export type UrlParameters = Readonly<Record<string, string>>;
  */
 export type ShownAt = {
     campaign: 'wiki' | 'tools' | 'notification';
-    content: 'hover' | 'completion' | 'command' | 'button';
+    content: 'hover' | 'completion' | 'command' | 'button' | 'mark';
 };
 
 /** Where Markdown with links is shown: what VS Code opens itself, on a click. */
@@ -102,9 +102,15 @@ export function outgoingUrl(
 const MARKDOWN_LINK =
     /(!?)(\[(?:\\[\s\S]|[^[\]\\]|\[(?:\\[\s\S]|[^[\]\\])*\])*\]\(\s*)(https?:\/\/(?:\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~])|[^\s()\\]|\((?:\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~])|[^\s()\\])*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gi;
 
+/** A punctuation character of ASCII: Markdown reads one after a `\` as written. */
+const PUNCTUATION = /[!-/:-@[-`{-~]/g;
+
+/** A punctuation character of ASCII after a `\`. */
+const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION.source})`, 'g');
+
 /** A URL as Markdown reads it from a link: each escaped punctuation character without its `\`. */
 function unescaped(written: string): string {
-    return written.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+    return written.replace(ESCAPED_PUNCTUATION, '$1');
 }
 
 /** A URL that Markdown reads as written: no `\`, and its parentheses one level deep and closed. */
@@ -113,6 +119,14 @@ const READ_AS_WRITTEN = /^(?:[^\s()\\]|\([^\s()\\]*\))*$/;
 /** A URL written as a link's target: as it is when Markdown reads it so, else each `\`, `(` and `)` escaped. */
 function asLinkTarget(url: string): string {
     return READ_AS_WRITTEN.test(url) ? url : url.replace(/[\\()]/g, '\\$&');
+}
+
+/**
+ * A Markdown link that shows the text as written, each punctuation character escaped, and opens
+ * the URL.
+ */
+export function markdownLink(text: string, url: string): string {
+    return `[${text.replace(PUNCTUATION, '\\$&')}](${asLinkTarget(url)})`;
 }
 
 /** Whether a stretch of Markdown holds a blank row, which ends a paragraph. */

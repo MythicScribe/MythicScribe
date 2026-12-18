@@ -8,12 +8,15 @@ import type { CompletionItem } from 'vscode-languageserver-types';
 
 import { isConditionAction } from '../../../src/core/datasets/conditionActions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
+import { getExternalTools } from '../../../src/core/datasets/externalTools';
+import { type ExternalTool, type ToolHook } from '../../../src/core/datasets/types/generated';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
+import { withSpecialCharactersTurnedBack } from '../../../src/core/datasets/specialCharacters';
 import { type SchemaOption } from '../../../src/core/datasets/types/Schema';
 import { getFileType, isNodeKind } from '../../../src/core/fileType';
 import { mechanicHoverText } from '../../../src/core/hoverText';
@@ -80,6 +83,15 @@ function pluginsWithPlaceholders(): string[] {
 /** The shipped Placeholders of a Plugin. */
 function builtInPlaceholders(plugin: string) {
     return shippedDatasets().placeholders[plugin];
+}
+
+/** The shipped Special characters, as `[tag, character]`: at least two, whose characters are no tag. */
+function shippedSpecialCharacters(): [string, string][] {
+    const found = Object.entries(shippedDatasets().specialCharacters).filter(
+        ([, character]) => !character.includes('<')
+    );
+    assert.ok(found.length >= 2, 'the shipped Datasets have two Special characters');
+    return found;
 }
 
 /** Whether each Minecraft version has every one of these values, as it has when none says otherwise. */
@@ -735,6 +747,240 @@ suite('Custom datasets in the Dataset shape', () => {
         const hover = mechanicHoverText(found);
         assert.ok(hover.includes('](https://later.example/Page?utm_'), hover);
         assert.ok(!hover.includes('earlier.example'), hover);
+    });
+
+    /** A Tool hook that a Custom dataset can read. */
+    const toolHook: ToolHook = {
+        name: 'preview',
+        form: 'hover',
+        title: 'Open in zzz',
+        shown: true,
+        match: { text: true },
+        query: { input: { value: true }, mode: { constant: 'lore' }, vol: { attribute: 'v' } },
+        anchor: {},
+    };
+
+    /** An External tool of a Custom dataset, with no Tool hook. */
+    function externalTool(name: string, description = `What ${name} does`): ExternalTool {
+        return { name, author: 'Zzz', url: 'https://tool.example/', description };
+    }
+
+    test("a Custom dataset's External tool is listed after the built-in ones, with no line in the log", async function () {
+        this.timeout(60000);
+        const tool = externalTool('zzztool');
+        await load(entryOf('tools.json', customDatasetFile({ externalTools: [tool] })));
+
+        assert.deepStrictEqual(getExternalTools(), [...shippedDatasets().externalTools, tool]);
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test("a Custom dataset's External tool of the name of a built-in one takes its place, whole, and a later Custom dataset's wins", async function () {
+        this.timeout(60000);
+        // A built-in tool with Tool hooks: the one that replaces it has none.
+        const builtIn = shippedDatasets().externalTools;
+        const replaced = builtIn.findIndex(({ hooks }) => hooks?.length);
+        assert.ok(replaced >= 0, 'a built-in External tool with Tool hooks');
+        const earlier = externalTool(builtIn[replaced].name, 'The earlier one');
+        const later = externalTool(builtIn[replaced].name, 'The later one');
+        await load(
+            entryOf('earliertool.json', customDatasetFile({ externalTools: [earlier] })),
+            entryOf('latertool.json', customDatasetFile({ externalTools: [later] }))
+        );
+
+        assert.deepStrictEqual(
+            getExternalTools(),
+            builtIn.map((tool, index) => (index === replaced ? later : tool))
+        );
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test("a Custom dataset's External tool keeps its Tool hooks, with their parameters by Text kind", async function () {
+        this.timeout(60000);
+        const tool = {
+            ...externalTool('zzzhooked'),
+            hooks: [
+                toolHook,
+                { ...toolHook, name: 'mark', form: 'mark', scope: 'node' } as const,
+                {
+                    ...toolHook,
+                    name: 'bykind',
+                    query: {
+                        mode: { byTextKind: { lore: 'zlore', zzzwhisper: 'z' }, otherwise: 'zz' },
+                        bare: { byTextKind: {} },
+                    },
+                },
+            ],
+        };
+        await load(entryOf('hooked.json', customDatasetFile({ externalTools: [tool] })));
+
+        assert.deepStrictEqual(getExternalTools().at(-1), tool);
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a Custom dataset with no externalTools leaves the built-in External tools', async function () {
+        this.timeout(60000);
+        await load(
+            entryOf(
+                'notools.json',
+                customDatasetFile({ objects: { mechanic: { Custom: [mechanic('zzznotools')] } } })
+            )
+        );
+
+        assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+    });
+
+    test('an externalTools with an External tool that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
+        this.timeout(60000);
+        const broken: unknown[] = [
+            { ...externalTool('zzznourl'), url: 'not a URL' },
+            { ...externalTool('zzzmailto'), url: 'mailto:zzz@example.com' },
+            { ...externalTool('zzznoauthor'), author: undefined },
+            { ...externalTool('zzznodescription'), description: 7 },
+            { ...externalTool(''), name: '' },
+            { ...externalTool('zzzbadhooks'), hooks: 'preview' },
+            ...[
+                { name: 'pre.view' },
+                { form: 'popup' },
+                { form: 'mark' },
+                { form: 'mark', scope: 'file' },
+                { scope: 'line' },
+                { title: undefined },
+                { shown: 'yes' },
+                { match: { enum: 7 } },
+                { match: { text: false } },
+                { query: { input: { value: false } } },
+                { anchor: { input: 'value' } },
+                { query: { mode: { byTextKind: 'lore' } } },
+                { query: { mode: { byTextKind: { lore: 1 } } } },
+                { query: { mode: { byTextKind: { lore: 'zlore' }, otherwise: 2 } } },
+                { query: { mode: { otherwise: 'zlore' } } },
+            ].map((broken) => ({
+                ...externalTool('zzzbadhook'),
+                hooks: [{ ...toolHook, ...broken }],
+            })),
+        ];
+        for (const tool of broken) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'badtools.json',
+                    customDatasetFile({
+                        objects: { mechanic: { Custom: [mechanic('zzzbesidebadtools')] } },
+                        externalTools: [externalTool('zzzgoodtool'), tool] as ExternalTool[],
+                    })
+                )
+            );
+
+            assert.ok(
+                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadtools')
+            );
+            assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['externalTools'],
+                JSON.stringify(tool)
+            );
+        }
+    });
+
+    test('a Tool hook parameter with the keys of two forms, or of none, is left out with its External tool, with an error that names externalTools', async function () {
+        this.timeout(60000);
+        const parameters: unknown[] = [
+            { attribute: 7, constant: 'zzz' },
+            { attribute: 'v', constant: 'zzz' },
+            { value: true, attribute: 'v' },
+            { constant: 'zzz', byTextKind: { lore: 'zlore' } },
+            { value: true, otherwise: 'zzz' },
+            { value: true, zzz: 'zzz' },
+            { byTextKind: { lore: 'zlore' }, zzz: 'zzz' },
+            {},
+        ];
+        for (const parameter of parameters) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'mixedtools.json',
+                    customDatasetFile({
+                        externalTools: [
+                            {
+                                ...externalTool('zzzmixedhook'),
+                                hooks: [{ ...toolHook, query: { input: parameter } }],
+                            } as ExternalTool,
+                        ],
+                    })
+                )
+            );
+
+            assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['externalTools'],
+                JSON.stringify(parameter)
+            );
+        }
+    });
+
+    test("a Custom dataset's Special character of a built-in tag wins, a later Custom dataset's over it, and a new tag is added", async function () {
+        this.timeout(60000);
+        const [[replaced], [kept, keptCharacter]] = shippedSpecialCharacters();
+        await load(
+            entryOf(
+                'earlierchars.json',
+                customDatasetFile({ specialCharacters: { [replaced]: '!', '<&zzz>': 'Z' } })
+            ),
+            entryOf(
+                'laterchars.json',
+                customDatasetFile({ specialCharacters: { [replaced]: '?' } })
+            )
+        );
+
+        assert.strictEqual(
+            withSpecialCharactersTurnedBack(`a${replaced}b<&zzz>c${kept}`),
+            `a?bZc${keptCharacter}`
+        );
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a specialCharacters that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
+        this.timeout(60000);
+        // Each with a good Special character of a built-in tag, which is left out with the rest.
+        const [[builtIn, character]] = shippedSpecialCharacters();
+        const broken: unknown[] = [
+            [builtIn, '!'],
+            { [builtIn]: '!', zzz: 'Z' },
+            { [builtIn]: '!', '<&z z>': 'Z' },
+            { [builtIn]: '!', '<<&zzz>': 'Z' },
+            { [builtIn]: '!', '<&zzz>': '' },
+            { [builtIn]: '!', '<&zzz>': 7 },
+        ];
+        for (const specialCharacters of broken) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'badchars.json',
+                    customDatasetFile({
+                        objects: { mechanic: { Custom: [mechanic('zzzbesidebadchars')] } },
+                        specialCharacters,
+                    } as Datasets)
+                )
+            );
+
+            assert.ok(
+                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadchars')
+            );
+            assert.strictEqual(withSpecialCharactersTurnedBack(`a${builtIn}b`), `a${character}b`);
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['specialCharacters'],
+                JSON.stringify(specialCharacters)
+            );
+        }
     });
 
     test('a Placeholder of a new Plugin completes, with its description and the type it returns', async function () {

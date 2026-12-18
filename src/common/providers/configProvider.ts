@@ -9,7 +9,7 @@ import {
     LogLevel,
 } from '../../core/packageData';
 import { CallbackProvider } from './callbackProvider';
-import type { MarkKind } from '../../core/mythicnodes/readNodes';
+import type { DecorationKind } from '../../core/mythicnodes/readNodes';
 import type { CoreSettings } from '../../core/settings';
 import { customDatasetsOfSettings } from '../datasets/customDatasetCommands';
 import { hasWorkspaceSettings } from '../utils/workspaceSettings';
@@ -119,10 +119,8 @@ const nodeGraphConfigCache = {
     wheelSensitivity: undefined as number | undefined,
 };
 
-const decorationOptions: Record<MarkKind, boolean | undefined> = {
+const decorationOptions: Record<DecorationKind, boolean | undefined> = {
     delayTracking: undefined as boolean | undefined,
-    soundPlayback: undefined as boolean | undefined,
-    specificSoundPlayback: undefined as boolean | undefined,
     createMetaskillDocumentation: undefined as boolean | undefined,
 };
 
@@ -316,6 +314,19 @@ function checkLevel(check: Check): CheckLevel {
     return CheckLevel.find((known) => known === level) ?? 'off';
 }
 
+/**
+ * Whether `MythicScribe.toolHooks` shows the Tool hook of the key, `<tool>.<hook>`: undefined when
+ * it names none, or gives it no `true` or `false`. Read each time, with no cache, so that a change
+ * reaches the next hover.
+ */
+function toolHookShown(key: string): boolean | undefined {
+    const toolHooks = vscode.workspace
+        .getConfiguration('MythicScribe')
+        .get<Record<string, unknown>>('toolHooks');
+    const shown = toolHooks && Object.hasOwn(toolHooks, key) ? toolHooks[key] : undefined;
+    return typeof shown === 'boolean' ? shown : undefined;
+}
+
 /** The settings that the core reads, from those of the extension: `activate` gives them to it. */
 export const extensionSettings: CoreSettings = {
     datasetSource: () => ConfigProvider.registry.generic.get('datasetSource'),
@@ -334,6 +345,7 @@ export const extensionSettings: CoreSettings = {
     attributeAliasUsedInCompletions: () =>
         ConfigProvider.registry.generic.get('attributeAliasUsedInCompletions'),
     wikiSource: () => ConfigProvider.registry.generic.get('wikiSource'),
+    toolHookShown,
     onDidChange(listener) {
         ConfigProvider.registry.fileRegex.registerCallback('configChange', listener);
         ConfigProvider.registry.generic.registerCallback('configChange', listener);

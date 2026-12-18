@@ -1,7 +1,8 @@
 import { globalCallbacks } from '@common/providers/callbackProvider';
 import * as vscode from 'vscode';
-import { openAuraFX } from '@common/externalTools/aurafx';
-import { openMinecraftSounds } from '@common/externalTools/minecraftsounds';
+import { openExternalTool } from '@common/externalTools/openExternalTool';
+import { openUrl } from '@common/utils/openUrl';
+import { OPEN_TOOL_HOOK } from '@core/toolHooks';
 import { scribeCodeLensProvider } from '@common/providers/codeLensProvider';
 import { createDocumentationFromSkillParameters } from '@common/mythicnodes/comment-parser/metaskillDocumentation';
 import { ConfigProvider, extensionSettings } from '@common/providers/configProvider';
@@ -99,14 +100,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Mythic
             vscode.commands.executeCommand('workbench.action.openSettings', 'MythicScribe');
         }),
 
-        vscode.commands.registerCommand('MythicScribe.external.aurafx', () => openAuraFX()),
-        vscode.commands.registerCommand('MythicScribe.external.minecraftsounds', () =>
-            openMinecraftSounds()
-        ),
-        vscode.commands.registerCommand(
-            'MythicScribe.external.minecraftsounds.playback',
-            openMinecraftSounds
-        ),
+        vscode.commands.registerCommand('MythicScribe.openExternalTool', openExternalTool),
+        vscode.commands.registerCommand(OPEN_TOOL_HOOK, openUrl),
         vscode.commands.registerCommand(
             'MythicScribe.createMetaskillDocumentation',
             createDocumentationFromSkillParameters

@@ -112,6 +112,8 @@ function convertOption(
         ...(option.triggers ? { triggers: option.triggers } : {}),
         ...(option.template ? { template: true } : {}),
         ...(option.unique ? { unique: true } : {}),
+        ...(option.text ? { text: true } : {}),
+        ...(option.textKind ? { textKind: option.textKind } : {}),
         ...(values.length > 0 ? { values } : {}),
     };
     return { ...base, ...typeOf(schema, option, sources, path) } as SchemaElement;

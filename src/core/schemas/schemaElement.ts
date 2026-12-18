@@ -6,6 +6,8 @@
  * - what can go here: the options of a new line (completion);
  * - which keys does a section repeat, whatever the Schema (the Check `duplicate-key`).
  */
+import { isScalar, isSeq, parseDocument } from 'yaml';
+
 import { isWholeFile } from '../datasets/schemaDatasets';
 import {
     getKeySchema,
@@ -16,7 +18,15 @@ import {
     SchemaElementTypes,
 } from '../objectInfos';
 import { getSettings } from '../settings';
-import { blankComments, isCommentRow, rowsOf } from '../textPlaces';
+import {
+    blankComments,
+    isCommentRow,
+    lineStarts,
+    rowsOf,
+    trimmedWord,
+    unquoted,
+    type Word,
+} from '../textPlaces';
 
 export interface SearchOptions {
     /**
@@ -343,6 +353,94 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions = 
         }
     });
     return keys;
+}
+
+/** A scalar of a text: what YAML reads, and where it is written. */
+interface WrittenScalar {
+    /** Without the quotes around it. */
+    value: string;
+    /** Where it starts and ends in the text, quotes included. */
+    start: number;
+    end: number;
+}
+
+/** The values written under a key: the scalar on its row, or each element of its list. */
+export interface OptionValues {
+    key: SchemaKey;
+    values: WrittenScalar[];
+}
+
+/**
+ * Each key of a text that has values, with them, in the order of the text: the scalar after the
+ * key, or each scalar element of its list, also of a flow list on the key's row (`[a, b]`). A
+ * block scalar (`|`, `>`) and a section give none.
+ */
+export function findOptionValues(
+    text: string,
+    schema: Schema,
+    options: SearchOptions = {}
+): OptionValues[] {
+    const rows = rowsOf(text);
+    const starts = lineStarts(text);
+    const byLine = new Map<number, OptionValues>();
+    walk(rows, rootFrame(schema, options, text), Infinity, (at, read, stack) => {
+        const frame = stack[stack.length - 1];
+        if (read.key) {
+            const written = writtenFrom(rows[at], read.key.end + 1, starts[at]);
+            const scalar = scalarOf(written);
+            byLine.set(at, {
+                key: toSchemaKey(at, read, frame),
+                values: flowListOf(written) ?? (scalar ? [scalar] : []),
+            });
+            return;
+        }
+        const list = stack[stack.length - 2];
+        const scalar = scalarOf(writtenFrom(rows[at], read.content, starts[at]));
+        if (frame.entry && list?.scope?.kind === 'list' && scalar) {
+            byLine.get(list.line)?.values.push(scalar);
+        }
+    });
+    return [...byLine.values()].filter(({ values }) => values.length > 0);
+}
+
+/** What a row writes from a column on, at `rowStart` in the text: no comment, no blanks around. */
+function writtenFrom(row: string, from: number, rowStart: number): Word {
+    return trimmedWord(blankComments(row).substring(from), rowStart + from);
+}
+
+/** The scalar that is written: none for a flow or block one. */
+function scalarOf({ text, start }: Word): WrittenScalar | undefined {
+    if (text === '' || /^[[{|>]/.test(text)) {
+        return undefined;
+    }
+    return { value: unquoted(text), start, end: start + text.length };
+}
+
+/**
+ * The scalar elements of the flow list (`[a, b]`) that is written whole, as YAML reads them; none
+ * if no such list is.
+ */
+function flowListOf({ text, start }: Word): WrittenScalar[] | undefined {
+    if (!text.startsWith('[')) {
+        return undefined;
+    }
+    const document = parseDocument(text);
+    if (document.errors.length > 0 || !isSeq(document.contents)) {
+        return undefined;
+    }
+    return document.contents.items.flatMap((item) => {
+        if (!isScalar(item) || !item.range) {
+            return [];
+        }
+        const [itemStart, itemEnd] = item.range;
+        return [
+            {
+                value: unquoted(text.substring(itemStart, itemEnd)),
+                start: start + itemStart,
+                end: start + itemEnd,
+            },
+        ];
+    });
 }
 
 /** A key that its section has already, on a line above. */

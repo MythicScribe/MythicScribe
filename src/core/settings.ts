@@ -60,6 +60,12 @@ export interface CoreSettings {
      */
     wikiSource(): string | undefined;
     /**
+     * Whether `MythicScribe.toolHooks` shows the Tool hook of the key `<tool>.<hook>`: undefined
+     * when it does not name it, and the Dataset's `shown` decides. Read at each hover and Mark,
+     * so that a change reaches the next one.
+     */
+    toolHookShown(key: string): boolean | undefined;
+    /**
      * Calls `listener` each time a setting that the core keeps something of may have changed: the
      * file types and the plugins. The levels of the Checks are read each time they are needed.
      */
@@ -68,8 +74,8 @@ export interface CoreSettings {
 
 /**
  * No setting set: the newest version, every plugin, the data's patterns, no Custom dataset, the
- * defaults of `fileParsingPolicy` in `package.json`, every Check off, and no Wiki source, so that
- * links stay as the data writes them.
+ * defaults of `fileParsingPolicy` in `package.json`, every Check off, no Wiki source, so that
+ * links stay as the data writes them, and each Tool hook as its Dataset says.
  */
 const noSettings: CoreSettings = {
     datasetSource: () => undefined,
@@ -86,6 +92,7 @@ const noSettings: CoreSettings = {
     checkLevel: () => 'off',
     attributeAliasUsedInCompletions: () => undefined,
     wikiSource: () => undefined,
+    toolHookShown: () => undefined,
     onDidChange: () => undefined,
 };
 

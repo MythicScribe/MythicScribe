@@ -343,7 +343,9 @@ suite('Reading Nodes', () => {
             );
         });
 
-        suite('Sounds, with no scan of the workspace before (B6)', () => {
+        // The site that played sounds has closed: a sound mechanic, with its sound files known
+        // to the Enums, offers to play nothing.
+        suite('A sound mechanic, with no scan of the workspace before (B6)', () => {
             setup(async () => {
                 await ScribeMechanicHandler.registry.mechanic.addMechanic({
                     plugin: 'MythicMobs',
@@ -359,8 +361,6 @@ suite('Reading Nodes', () => {
                 });
                 const sounds = new Map<string, object>([
                     ['entity.zombie.hurt', { sounds: ['zombie/hurt1'] }],
-                    // A custom Dataset can add a value without its sound files.
-                    ['custom.ding', { description }],
                 ]);
                 const getEnum = getScribeEnumHandler().getEnum.bind(getScribeEnumHandler());
                 sinon
@@ -373,29 +373,16 @@ suite('Reading Nodes', () => {
             });
             teardown(() => sinon.restore());
 
-            test('a sound mechanic offers to play its sound', () => {
+            test('a metaskill with a sound mechanic is marked by its delays and its documentation only', () => {
                 const text =
-                    'A:\n  Skills:\n  - delay 1\nB:\n  Skills:\n' +
-                    '  - skill{s=Bar}\n  - sound{s=entity.zombie.hurt;p=2}\n';
-                const lenses = readNodes(text, skill, uri).marks.filter(({ command }) => command);
+                    'A:\n  Skills:\n  - delay 1\n' +
+                    '  - sound{s=entity.zombie.hurt;p=2}\n  - damage{a=<skill.power>}\n';
+                const { marks } = readNodes(text, skill, uri);
 
                 assert.deepStrictEqual(
-                    lenses.map(({ kind, range, command }) => [
-                        `${kind} ${at(range)}`,
-                        command!.arguments![1],
-                    ]),
-                    [
-                        ['specificSoundPlayback 6:2', { s0: 'zombie/hurt1', p0: '2', v0: '1' }],
-                        ['soundPlayback 3:0', { s0: 'zombie/hurt1', p0: '2', v0: '1' }],
-                    ]
+                    marks.map(({ kind, range }) => `${kind} ${at(range)}`),
+                    ['delayTracking 2:2', 'createMetaskillDocumentation 0:0']
                 );
-            });
-
-            test('a sound with no sound files, as a custom Dataset can add, offers no playback', () => {
-                const text = 'A:\n  Skills:\n  - sound{s=custom.ding}\n';
-                const lenses = readNodes(text, skill, uri).marks.filter(({ command }) => command);
-
-                assert.deepStrictEqual(lenses, []);
             });
         });
     });

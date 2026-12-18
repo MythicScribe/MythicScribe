@@ -87,11 +87,19 @@ export function builtInDatasets(datasets: Datasets = {}): BuiltInDatasets {
         placeholders: objectsIn(datasets.placeholders),
         metaKeywords: listOf(datasets.metaKeywords),
         wikiSources: listOf(datasets.wikiSources),
+        externalTools: listOf(datasets.externalTools),
+        specialCharacters: textsIn(datasets.specialCharacters),
     };
 }
 
 function listOf<T>(dataset: T[] | undefined): T[] {
     return Array.isArray(dataset) ? dataset : [];
+}
+
+/** A section of texts by their keys, with only the values that are texts. */
+function textsIn(section: Record<string, string> | undefined): Record<string, string> {
+    const texts = isObject(section) ? section : {};
+    return Object.fromEntries(Object.entries(texts).filter(([, text]) => typeof text === 'string'));
 }
 
 /** A section of objects by their names, with an empty object in place of anything else. */

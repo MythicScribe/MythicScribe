@@ -107,6 +107,7 @@ export function defaultSettings(more: Partial<CoreSettings> = {}): CoreSettings 
             settings['MythicScribe.attributeAliasUsedInCompletions'].default as
                 attributeAliasUsedInCompletions | undefined,
         wikiSource: () => settings['MythicScribe.wikiSource'].default,
+        toolHookShown: () => undefined,
         onDidChange: () => undefined,
         ...more,
     };

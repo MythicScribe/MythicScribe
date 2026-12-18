@@ -12,6 +12,8 @@ import {
     customObjectTypes,
     customSchemas,
     customPlaceholders,
+    customExternalTools,
+    customSpecialCharacters,
     customWikiSources,
     readCustomDatasets,
 } from './customDatasets';
@@ -23,6 +25,8 @@ import { ScribeEnumHandlerImpl, setScribeEnumHandler } from './ScribeEnum';
 import { registryOf, ScribeMechanicHandler } from './ScribeMechanic';
 import { setPlaceholders } from './ScribePlaceholder';
 import { setSchemaDatasets, withCustomSchemas } from './schemaDatasets';
+import { setExternalTools } from './externalTools';
+import { setSpecialCharacters } from './specialCharacters';
 import { setWikiSources } from './wikiSources';
 
 /** The built-in Datasets of one Published datasets file. */
@@ -198,5 +202,7 @@ function putInUse({ builtIn, custom }: DatasetFiles): void {
         getLogger().error(error, 'Error while loading placeholders');
     }
     setWikiSources(datasets.wikiSources, customWikiSources(custom));
+    setExternalTools(datasets.externalTools, customExternalTools(custom));
+    setSpecialCharacters(datasets.specialCharacters, customSpecialCharacters(custom));
     setFileTypes({ ...datasets.fileTypes, ...customFileTypes(custom) });
 }

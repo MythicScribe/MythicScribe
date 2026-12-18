@@ -6,7 +6,6 @@
 import type { Command, Range } from 'vscode-languageserver-types';
 import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import { optionsAskedOf } from '@core/datasets/composedEnums';
-import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
@@ -14,6 +13,7 @@ import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
 import { type LineObject, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
+import { type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
     blankComments,
     indentPattern,
@@ -25,6 +25,7 @@ import {
     rowStart,
     startsComment,
     uncommentRows,
+    unquoted,
     Word,
 } from '@core/textPlaces';
 import { disabledPluginMessage, unknownNameMessage } from '@core/unknownNames';
@@ -35,19 +36,37 @@ import { MobMythicNode, MythicNode } from './MythicNode';
 /** What a file type needs for its Nodes to be read: its kind of Node, and its Links. */
 export type NodeFileType = LinkFileType & { kind: NodeKind };
 
-/** A kind of mark, named as in the setting that turns it on (`decorationOptions`). */
-export type MarkKind =
-    'delayTracking' | 'soundPlayback' | 'specificSoundPlayback' | 'createMetaskillDocumentation';
+/** A kind of mark that a setting of `decorationOptions` turns on, by its name there. */
+export type DecorationKind = 'delayTracking' | 'createMetaskillDocumentation';
 
 /** Something drawn on a range: a text after it, a CodeLens, or both. */
-export interface NodeMark {
-    kind: MarkKind;
+interface DrawnMark {
     range: Range;
     /** The text drawn after the range. */
     after?: string;
     /** The command of the CodeLens on the range. */
     command?: Command;
 }
+
+/** A mark that a setting of `decorationOptions` turns on. */
+interface DecorationMark extends DrawnMark {
+    kind: DecorationKind;
+}
+
+/**
+ * The Mark of a Tool hook of form `mark`: a CodeLens, and its tool's icon in the gutter. Its kind
+ * comes from the data, and `MythicScribe.toolHooks` turns it on.
+ */
+interface ToolHookNodeMark extends DrawnMark {
+    kind: 'toolHook';
+    command: Command;
+    toolHook: Pick<ToolHookMark, 'key' | 'shown' | 'icon'>;
+    /** Where the values that it opens its tool with are: an edit there makes it wrong. */
+    reads: Range;
+}
+
+/** A mark: of a kind of `decorationOptions`, or a Tool hook's. */
+export type NodeMark = DecorationMark | ToolHookNodeMark;
 
 export interface FileReading {
     nodes: MythicNode[];
@@ -135,7 +154,9 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
     readRepeatedKeys(text, fileType, range, reading);
     const links = findLinks(text, fileType, mechanicObjects);
     const askedOptions = optionsAskedOf(fileType.kind);
-    for (const { start, keyRow, key, end } of nodePlaces(text)) {
+    const places = nodePlaces(text);
+    readToolHookMarks(text, fileType, places, uri, range, reading);
+    for (const { start, keyRow, key, end } of places) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
@@ -164,6 +185,31 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
         reading.nodes.push(node);
     }
     return reading;
+}
+
+/** The Marks of the Tool hooks of form `mark`, shown or not: the settings choose when drawn. */
+function readToolHookMarks(
+    text: string,
+    fileType: NodeFileType,
+    places: readonly NodePlace[],
+    uri: string,
+    range: NodeReader['range'],
+    reading: FileReading
+): void {
+    const nodes = places.map(({ start, key, end }) => ({
+        start,
+        end,
+        name: { start: key.start, end: key.start + key.text.length },
+    }));
+    for (const mark of toolHookMarks(text, fileType, nodes, uri)) {
+        reading.marks.push({
+            kind: 'toolHook',
+            range: range(mark.start, mark.end),
+            command: mark.command,
+            toolHook: { key: mark.key, shown: mark.shown, icon: mark.icon },
+            reads: range(mark.reads.start, mark.reads.end),
+        });
+    }
 }
 
 /**
@@ -262,7 +308,7 @@ function readRepeatedKeys(
     }
 }
 
-/** What the body says besides its Links: sounds, delays, variables and the like. */
+/** What the body says besides its Links: delays, variables and the like. */
 function readBody(reader: NodeReader): void {
     const { node, body } = reader;
     if (node.type === 'metaskill') {
@@ -271,7 +317,6 @@ function readBody(reader: NodeReader): void {
     if (body.trim() === '') {
         return;
     }
-    readSounds(reader);
     for (const option of reader.askedOptions) {
         const value = firstEntry(body, option);
         if (value !== undefined) {
@@ -303,19 +348,6 @@ function firstEntry(body: string, key: string): string | undefined {
         .match(new RegExp(`^${indentPattern}${escaped}:\\s*(?<entry>.*)`, 'm'))
         ?.groups?.entry.trim();
     return entry === undefined ? undefined : unquoted(entry);
-}
-
-/**
- * A scalar without the quotes around it, if it has them. A `''` in single quotes is one `'`; the
- * escapes of double quotes are kept as written.
- */
-function unquoted(scalar: string): string {
-    const quote = scalar[0];
-    if ((quote !== '"' && quote !== "'") || scalar.length < 2 || !scalar.endsWith(quote)) {
-        return scalar;
-    }
-    const inner = scalar.slice(1, -1);
-    return quote === "'" ? inner.replace(/''/g, "'") : inner;
 }
 
 /**
@@ -373,96 +405,6 @@ export function lambdaMechanicsIn(text: string, fileType: NodeFileType, uri: str
         ({ start, keyRow, key }) =>
             lambdaMechanicFrom(uncommentRows(text.substring(start, keyRow)), key.text, uri) ?? []
     );
-}
-
-// --- Sounds ---
-
-type SoundMap = { sound: string; pitch: string; volume: string };
-
-/** The names of the sound mechanic and its attributes, as the mechanics are now. */
-function soundMechanicInfo() {
-    const mechanic = registryOf('mechanic')?.getMechanicByName('sound');
-    if (!mechanic) {
-        return undefined;
-    }
-    const attribute = (name: string) => mechanic.getAttributeByName(name);
-    const namesOf = (name: string) => (attribute(name)?.name ?? []).map((n) => n.toLowerCase());
-    return {
-        mechanic: mechanic.name.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
-        sound: namesOf('sound'),
-        pitch: namesOf('pitch'),
-        volume: namesOf('volume'),
-        defaults: {
-            pitch: attribute('pitch')?.default_value || '1',
-            volume: attribute('volume')?.default_value || '1',
-        },
-    };
-}
-
-/** Each sound mechanic offers to play its sound, and the Node to play them all. */
-function readSounds({ node, body, bodyStart, range, reading }: NodeReader): void {
-    const info = soundMechanicInfo();
-    if (!info) {
-        return;
-    }
-    const sounds: SoundMap[] = [];
-    const regex = new RegExp(`- (?<name>${info.mechanic.join('|')}){(?<args>.*)}`, 'gm');
-    for (const match of body.matchAll(regex)) {
-        const args = match
-            .groups!.args.split(';')
-            .map((arg) => arg.split('=').map((part) => part.trim()))
-            .filter(([attribute, value]) => attribute && value);
-        const valueOf = (names: string[]) =>
-            args.find(([attribute]) => names.includes(attribute.toLowerCase()))?.[1];
-        const sound = valueOf(info.sound)?.replace(/^minecraft:/gm, '');
-        const value = sound
-            ? getScribeEnumHandler().getEnum('sound')?.getDataset().get(sound.toLowerCase())
-            : undefined;
-        const firstSound = value?.sounds?.[0];
-        if (!firstSound) {
-            continue;
-        }
-        const pitch = Math.min(Math.max(Number.parseFloat(valueOf(info.pitch) ?? ''), 0.5), 2.0);
-        const volume = Math.min(Math.max(Number.parseFloat(valueOf(info.volume) ?? ''), 0), 1);
-        const soundMap = {
-            sound: firstSound,
-            pitch: pitch && !Number.isNaN(pitch) ? pitch.toString() : info.defaults.pitch,
-            volume: volume && !Number.isNaN(volume) ? volume.toString() : info.defaults.volume,
-        };
-        sounds.push(soundMap);
-        const start = bodyStart + match.index;
-        reading.marks.push({
-            kind: 'specificSoundPlayback',
-            range: range(start, start + match[0].length),
-            command: {
-                title: `▶ Play sound`,
-                command: 'MythicScribe.external.minecraftsounds.playback',
-                arguments: [
-                    undefined,
-                    { s0: soundMap.sound, p0: soundMap.pitch, v0: soundMap.volume },
-                ],
-            },
-        });
-    }
-    if (sounds.length === 0) {
-        return;
-    }
-    node.metadata.set('soundPlayback', sounds);
-    const soundList: Record<string, string> = {};
-    sounds.forEach((sound, index) => {
-        soundList[`s${index}`] = sound.sound;
-        soundList[`p${index}`] = sound.pitch;
-        soundList[`v${index}`] = sound.volume;
-    });
-    reading.marks.push({
-        kind: 'soundPlayback',
-        range: node.name.range,
-        command: {
-            title: `▶ Play all sounds`,
-            command: 'MythicScribe.external.minecraftsounds.playback',
-            arguments: [undefined, soundList],
-        },
-    });
 }
 
 // --- Metaskills ---

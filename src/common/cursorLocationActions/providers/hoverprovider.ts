@@ -6,8 +6,9 @@ import {
     optionHoverText,
 } from '@core/hoverText';
 import { linesOfKeys } from '@core/mechanicLine';
+import { toolHookHoverText, toolHookLinksAt } from '@core/toolHooks';
 import { mythicLanguages } from '@common/providers/mythicLanguages';
-import { fileTypeOf } from '@common/utils/vscodeValues';
+import { fileTypeOf, fromVsUri } from '@common/utils/vscodeValues';
 
 import { SchemaElement } from '../../../core/objectInfos';
 import { MythicAttribute, MythicMechanic } from '../../../core/datasets/ScribeMechanic';
@@ -39,7 +40,26 @@ export function hoverProvider() {
             if (locationAction) {
                 return locationAction;
             }
-            return CursorLocationAction.forNode(document, position, getHoverForNode);
+            const linkHover = CursorLocationAction.forNode(document, position, getHoverForNode);
+            const toolHooks = toolHookLinksAt(
+                document.getText(),
+                document.offsetAt(position),
+                type,
+                fromVsUri(document.uri)
+            );
+            if (!toolHooks) {
+                return linkHover;
+            }
+            // The links of the Tool hooks, after what a Link's hover says. None is trusted.
+            const links = new vscode.MarkdownString(toolHookHoverText(toolHooks.links));
+            if (linkHover instanceof vscode.Hover) {
+                return new vscode.Hover([...linkHover.contents, links], linkHover.range);
+            }
+            const range = new vscode.Range(
+                document.positionAt(toolHooks.start),
+                document.positionAt(toolHooks.end)
+            );
+            return new vscode.Hover(links, range);
         },
     });
 }
