@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { type ToolIconFile, toolIconFile } from '@core/datasets/externalTools';
+import { type ExternalToolIconFile, externalToolIconFile } from '@core/datasets/externalTools';
 import { logRejection } from '@core/log';
 
 /**
@@ -7,7 +7,7 @@ import { logRejection } from '@core/log';
  * points to: each icon is written once, from its `data:` URI, so that no image is fetched as the
  * user works.
  */
-export class ToolIcons {
+export class ExternalToolIcons {
     /** The file of each icon once written; undefined while it is written, or when it cannot be. */
     private files = new Map<string, vscode.Uri | undefined>();
 
@@ -26,14 +26,14 @@ export class ToolIcons {
             return this.files.get(icon);
         }
         this.files.set(icon, undefined);
-        const file = toolIconFile(icon);
+        const file = externalToolIconFile(icon);
         if (file) {
             logRejection(this.write(icon, file), "Couldn't write the icon of an External tool");
         }
         return undefined;
     }
 
-    private async write(icon: string, { name, bytes }: ToolIconFile): Promise<void> {
+    private async write(icon: string, { name, bytes }: ExternalToolIconFile): Promise<void> {
         const uri = vscode.Uri.joinPath(this.folder, name);
         await vscode.workspace.fs.createDirectory(this.folder);
         await vscode.workspace.fs.writeFile(uri, bytes);

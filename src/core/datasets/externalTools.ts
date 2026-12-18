@@ -22,7 +22,7 @@ export function getExternalTools(): readonly ExternalTool[] {
 }
 
 /** A file to write a tool's icon to: its name, which the icon gives, and its bytes. */
-export interface ToolIconFile {
+export interface ExternalToolIconFile {
     name: string;
     bytes: Uint8Array;
 }
@@ -34,7 +34,7 @@ const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
  * The file of a tool's icon, a `data:` URI of a PNG or an SVG, in base64 or escaped as a URL. Its
  * name is the same for the same icon. None for an icon that does not decode to a PNG or an SVG.
  */
-export function toolIconFile(icon: string): ToolIconFile | undefined {
+export function externalToolIconFile(icon: string): ExternalToolIconFile | undefined {
     const parts = /^data:image\/(png|svg\+xml)((?:;[^;,]*)*?)(;base64)?,(.*)$/is.exec(icon);
     if (!parts) {
         return undefined;

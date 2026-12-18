@@ -818,7 +818,7 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
     });
 
-    test('an externalTools with a tool that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
+    test('an externalTools with an External tool that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
         this.timeout(60000);
         const broken: unknown[] = [
             { ...externalTool('zzznourl'), url: 'not a URL' },

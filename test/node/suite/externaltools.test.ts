@@ -27,7 +27,7 @@ suite('Open External Tool', () => {
         description: `What ${name} does`,
     });
 
-    test('lists each tool loaded with its name, author and description, and opens the one picked, tagged as from the command', async () => {
+    test('lists each External tool loaded with its name, author and description, and opens the one picked, tagged as from the command', async () => {
         setExternalTools([tool('first'), tool('second')]);
         const pick = (sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub).callsFake(
             (items: readonly vscode.QuickPickItem[]) => Promise.resolve(items[1])
@@ -50,7 +50,7 @@ suite('Open External Tool', () => {
         assert.strictEqual(url.searchParams.get('utm_content'), 'command');
     });
 
-    test('opens nothing when no tool is picked', async () => {
+    test('opens nothing when no External tool is picked', async () => {
         setExternalTools([tool('first')]);
         sinon.stub(vscode.window, 'showQuickPick').resolves(undefined);
         const opened = sinon.stub(vscode.env, 'openExternal').resolves(true);
@@ -60,7 +60,7 @@ suite('Open External Tool', () => {
         sinon.assert.notCalled(opened);
     });
 
-    test('with no tool loaded, says so and shows no list', async () => {
+    test('with no External tool loaded, says so and shows no list', async () => {
         setExternalTools([]);
         const pick = sinon.stub(vscode.window, 'showQuickPick');
         const said = sinon.stub(getLogger(), 'info');

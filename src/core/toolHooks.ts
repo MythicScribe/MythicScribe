@@ -38,7 +38,7 @@ interface ToolHookValue {
 }
 
 /** A Tool hook, and the External tool that has it. */
-interface ToolHookOfTool {
+interface ToolHookOfExternalTool {
     tool: ExternalTool;
     toolHook: ToolHook;
 }
@@ -107,7 +107,7 @@ function matches(toolHook: ToolHook, value: ToolHookValue): boolean {
  * The Tool hooks of the External tools in use that have the form, match the value and are shown,
  * in the order of the tools and of their Tool hooks.
  */
-function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHookOfTool[] {
+function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHookOfExternalTool[] {
     return getExternalTools().flatMap((tool) =>
         (tool.hooks ?? [])
             .filter(
@@ -264,16 +264,16 @@ export function toolHookMarks(
     nodes: readonly NodeOfMarks[],
     uri?: string
 ): ToolHookMark[] {
-    const hooks = getExternalTools().flatMap((tool) =>
+    const toolHooks = getExternalTools().flatMap((tool) =>
         (tool.hooks ?? [])
             .filter((toolHook) => toolHook.form === 'mark')
             .map((toolHook) => ({ tool, toolHook }))
     );
-    if (hooks.length === 0) {
+    if (toolHooks.length === 0) {
         return [];
     }
     const values = toolHookValues(text, type, uri);
-    const marks = hooks.flatMap(({ tool, toolHook }) => {
+    const marks = toolHooks.flatMap(({ tool, toolHook }) => {
         const matched = values.filter((value) => matches(toolHook, value));
         if (toolHook.scope === 'line') {
             return lineMarks(text, tool, toolHook, matched);

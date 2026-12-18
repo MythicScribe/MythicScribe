@@ -190,7 +190,7 @@ suite('Tool hooks', () => {
             assert.strictEqual(linksAt('Sword:\n  Disp|lay: <green>Sword'), undefined);
         });
 
-        test('each matching Tool hook gives a link, in the order of the tools and their Tool hooks', () => {
+        test('each matching Tool hook gives a link, in the order of the External tools and their Tool hooks', () => {
             setExternalTools([
                 tool('Zzz First', preview, { ...preview, name: 'again', title: 'Again' }),
                 tool('Zzz Second', { ...preview, title: 'Second' }),

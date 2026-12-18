@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { ToolIcons } from '@common/externalTools/toolIcons';
+import { ExternalToolIcons } from '@common/externalTools/externalToolIcons';
 import { scribeCodeLensProvider } from '@common/providers/codeLensProvider';
 import { fromVsUri, toVsRange } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
@@ -15,7 +15,7 @@ class NodeDecorations {
     private types = new Map<DecorationKind, vscode.TextEditorDecorationType>();
     /** The decorations of the tools' icons, by the URI of the file of each. */
     private iconTypes = new Map<string, vscode.TextEditorDecorationType>();
-    private icons?: ToolIcons;
+    private icons?: ExternalToolIcons;
 
     registry: Record<DecorationKind, vscode.DecorationRenderOptions> = {
         delayTracking: {
@@ -31,7 +31,7 @@ class NodeDecorations {
     };
 
     public addContext(context: vscode.ExtensionContext) {
-        this.icons = new ToolIcons(
+        this.icons = new ExternalToolIcons(
             vscode.Uri.joinPath(context.globalStorageUri, 'toolIcons'),
             drawMarks
         );

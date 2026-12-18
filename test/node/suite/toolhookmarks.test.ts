@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 
-import { ToolIcons } from '../../../src/common/externalTools/toolIcons';
+import { ExternalToolIcons } from '../../../src/common/externalTools/externalToolIcons';
 import { loadNodeEvents } from '../../../src/common/mythicnodes/utils/NodeEvents';
 import { scribeCodeLensProvider } from '../../../src/common/providers/codeLensProvider';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
@@ -96,7 +96,7 @@ suite('Tool hook Marks in the editor', () => {
         await settings().update('toolHooks', undefined, global);
     });
 
-    test('a Tool hook of form mark has a CodeLens with its title, that opens its tool with the value', async () => {
+    test('a Tool hook of form mark has a CodeLens with its title, that opens its External tool with the value', async () => {
         await vscode.extensions.getExtension('Lxlp.mythicscribe')!.activate();
         setExternalTools([tool]);
         const document = await readMob();
@@ -116,7 +116,7 @@ suite('Tool hook Marks in the editor', () => {
         );
     });
 
-    test('a tool whose icon does not decode keeps the CodeLens of its Mark', async () => {
+    test('an External tool whose icon does not decode keeps the CodeLens of its Mark', async () => {
         setExternalTools([{ ...tool, icon: 'data:image/png;base64,!!!' }]);
 
         assert.deepStrictEqual(lensesOf(await readMob()), ['2 Preview in Zzz']);
@@ -156,7 +156,7 @@ suite('Tool hook Marks in the editor', () => {
     });
 });
 
-suite("The icons of the tools' Marks", () => {
+suite("The icons of the External tools' Marks", () => {
     let folder: string;
     setup(() => {
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-icons-'));
@@ -165,7 +165,7 @@ suite("The icons of the tools' Marks", () => {
 
     test('an icon is written once to the storage, and its file then given', async () => {
         let written = 0;
-        const icons = new ToolIcons(
+        const icons = new ExternalToolIcons(
             vscode.Uri.file(path.join(folder, 'toolIcons')),
             () => written++
         );
@@ -184,7 +184,7 @@ suite("The icons of the tools' Marks", () => {
 
     test('an icon that does not decode is not written, and has no file', async () => {
         let written = 0;
-        const icons = new ToolIcons(
+        const icons = new ExternalToolIcons(
             vscode.Uri.file(path.join(folder, 'toolIcons')),
             () => written++
         );
