@@ -12,6 +12,9 @@ import { setExternalTools } from '../../../src/core/datasets/externalTools';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { type ExternalTool, type ToolHook } from '../../../src/core/datasets/types/generated';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { readNodes } from '../../../src/core/mythicnodes/readNodes';
+import { outgoingUrl } from '../../../src/core/outgoingUrls';
 import { setSettings } from '../../../src/core/settings';
 import { toolHookHoverText, toolHookLinksAt } from '../../../src/core/toolHooks';
 
@@ -325,6 +328,144 @@ suite('Tool hooks', () => {
                 ]),
                 '[Open in \\[Zzz\\]](https://zzz.example/?a=(b))\n\n[Play \\*it\\*](https://zzz.example/)'
             );
+        });
+    });
+
+    suite('Marks', () => {
+        /** A Tool hook that plays a sound, in a Mark on each row, with its volume. */
+        const playOnRows: ToolHook = { ...play, form: 'mark', scope: 'line', title: 'Play here' };
+
+        /** The Marks of Tool hooks in an item file: their row, title and the URL they open. */
+        function marksOf(text: string, type = itemType) {
+            return readNodes(text, type, 'untitled:marks.yml')
+                .marks.filter((mark) => mark.kind === 'toolHook')
+                .map(({ range, command }) => ({
+                    row: range.start.line,
+                    title: command?.title,
+                    url: outgoingUrl(...(command?.arguments as Parameters<typeof outgoingUrl>)),
+                }));
+        }
+
+        /** The tags that `outgoingUrl` adds to the URL of a Tool hook in a Mark. */
+        const MARK_TAGS =
+            'utm_source=mythicscribe&utm_medium=referral&utm_campaign=tools&utm_content=mark';
+
+        test('a Tool hook of scope line marks each row with a value it matches, with its title', () => {
+            setExternalTools([tool('Zzz Sounds', playOnRows)]);
+            const text =
+                'Sword:\n  Sound: a.b\n  Skills:\n  - zzzm{s=c.d;v=2} @self\n  - zzzm{m=Hi}\n';
+
+            assert.deepStrictEqual(marksOf(text), [
+                { row: 1, title: 'Play here', url: `https://zzz.example/?sound=a.b&${MARK_TAGS}` },
+                {
+                    row: 3,
+                    title: 'Play here',
+                    url: `https://zzz.example/?sound=c.d&vol=2&${MARK_TAGS}`,
+                },
+            ]);
+        });
+
+        test('a row with two values it matches has one Mark, of the first', () => {
+            setExternalTools([tool('Zzz Sounds', playOnRows)]);
+
+            assert.deepStrictEqual(
+                marksOf('Sword:\n  Skills:\n  - zzzm{s=a.b} @self ~onUse ?zzzm{s=c.d}\n'),
+                [
+                    {
+                        row: 2,
+                        title: 'Play here',
+                        url: `https://zzz.example/?sound=a.b&vol=1&${MARK_TAGS}`,
+                    },
+                ]
+            );
+        });
+
+        test('a Tool hook of scope node marks the name of each Node with a match, numbering the matches from 0', () => {
+            setExternalTools([
+                tool('Zzz Sounds', {
+                    ...play,
+                    form: 'mark',
+                    scope: 'node',
+                    title: 'Play them all',
+                    query: {
+                        's{i}': { value: true },
+                        'v{i}': { attribute: 'volume' },
+                        mode: { constant: 'all' },
+                    },
+                }),
+            ]);
+            const text = [
+                'Sword:',
+                '  Sound: a.b',
+                '  Skills:',
+                '  - zzzm{s=c.d;v=2}',
+                'Shield:',
+                '  Type: STONE',
+                'Bow:',
+                '  Sounds:',
+                '  - e.f',
+                '',
+            ].join('\n');
+
+            assert.deepStrictEqual(marksOf(text), [
+                {
+                    row: 0,
+                    title: 'Play them all',
+                    url: `https://zzz.example/?s0=a.b&mode=all&s1=c.d&v1=2&${MARK_TAGS}`,
+                },
+                {
+                    row: 6,
+                    title: 'Play them all',
+                    url: `https://zzz.example/?s0=e.f&mode=all&${MARK_TAGS}`,
+                },
+            ]);
+        });
+
+        test('MythicScribe.toolHooks turns a Mark off, and on again, with no new reading', () => {
+            const toolHooks: Record<string, boolean> = {};
+            setSettings(defaultSettings({ toolHookShown: (key) => toolHooks[key] }));
+            setExternalTools([
+                tool('Zzz Sounds', playOnRows, { ...playOnRows, name: 'hidden', shown: false }),
+            ]);
+            const store = new NodeStore();
+            const uri = 'untitled:shown.yml';
+            store.replaceDocument(uri, itemType, 'Sword:\n  Sound: a.b\n');
+            const shown = () =>
+                store
+                    .shownMarksOf(uri)
+                    .map((mark) => mark.kind === 'toolHook' && mark.toolHook.key);
+
+            assert.deepStrictEqual(shown(), ['Zzz Sounds.play']);
+
+            toolHooks['Zzz Sounds.play'] = false;
+            toolHooks['Zzz Sounds.hidden'] = true;
+            assert.deepStrictEqual(shown(), ['Zzz Sounds.hidden']);
+
+            delete toolHooks['Zzz Sounds.play'];
+            assert.deepStrictEqual(shown(), ['Zzz Sounds.play', 'Zzz Sounds.hidden']);
+        });
+
+        test('typing on a row whose value a Mark opens drops the Mark until the next reading', () => {
+            setExternalTools([
+                tool('Zzz Sounds', playOnRows, { ...playOnRows, name: 'all', scope: 'node' }),
+            ]);
+            const store = new NodeStore();
+            const uri = 'untitled:typed.yml';
+            store.replaceDocument(uri, itemType, 'Sword:\n  Sound: a.b\n  Display: Hi\n');
+            const marks = () =>
+                store.marksOf(uri).map((mark) => mark.kind === 'toolHook' && mark.toolHook.key);
+            const typedOn = (line: number) => [
+                {
+                    range: { start: { line, character: 9 }, end: { line, character: 9 } },
+                    text: 'x',
+                },
+            ];
+
+            store.edited(uri, typedOn(2));
+            assert.deepStrictEqual(marks(), ['Zzz Sounds.all', 'Zzz Sounds.play']);
+
+            store.edited(uri, typedOn(1));
+            assert.deepStrictEqual(marks(), []);
         });
     });
 

@@ -13,6 +13,7 @@ import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
 import { type LineObject, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
+import { type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
     blankComments,
     indentPattern,
@@ -35,18 +36,37 @@ import { MobMythicNode, MythicNode } from './MythicNode';
 /** What a file type needs for its Nodes to be read: its kind of Node, and its Links. */
 export type NodeFileType = LinkFileType & { kind: NodeKind };
 
-/** A kind of mark, named as in the setting that turns it on (`decorationOptions`). */
-export type MarkKind = 'delayTracking' | 'createMetaskillDocumentation';
+/** A kind of mark that a setting of `decorationOptions` turns on, by its name there. */
+export type DecorationKind = 'delayTracking' | 'createMetaskillDocumentation';
 
 /** Something drawn on a range: a text after it, a CodeLens, or both. */
-export interface NodeMark {
-    kind: MarkKind;
+interface DrawnMark {
     range: Range;
     /** The text drawn after the range. */
     after?: string;
     /** The command of the CodeLens on the range. */
     command?: Command;
 }
+
+/** A mark that a setting of `decorationOptions` turns on. */
+interface DecorationMark extends DrawnMark {
+    kind: DecorationKind;
+}
+
+/**
+ * The Mark of a Tool hook of form `mark`: a CodeLens, and its tool's icon in the gutter. Its kind
+ * comes from the data, and `MythicScribe.toolHooks` turns it on.
+ */
+interface ToolHookNodeMark extends DrawnMark {
+    kind: 'toolHook';
+    command: Command;
+    toolHook: Pick<ToolHookMark, 'key' | 'shown' | 'icon'>;
+    /** Where the values that it opens its tool with are: an edit there makes it wrong. */
+    reads: Range;
+}
+
+/** A mark: of a kind of `decorationOptions`, or a Tool hook's. */
+export type NodeMark = DecorationMark | ToolHookNodeMark;
 
 export interface FileReading {
     nodes: MythicNode[];
@@ -134,7 +154,9 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
     readRepeatedKeys(text, fileType, range, reading);
     const links = findLinks(text, fileType, mechanicObjects);
     const askedOptions = optionsAskedOf(fileType.kind);
-    for (const { start, keyRow, key, end } of nodePlaces(text)) {
+    const places = nodePlaces(text);
+    readToolHookMarks(text, fileType, places, uri, range, reading);
+    for (const { start, keyRow, key, end } of places) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
@@ -163,6 +185,31 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
         reading.nodes.push(node);
     }
     return reading;
+}
+
+/** The Marks of the Tool hooks of form `mark`, shown or not: the settings choose when drawn. */
+function readToolHookMarks(
+    text: string,
+    fileType: NodeFileType,
+    places: readonly NodePlace[],
+    uri: string,
+    range: NodeReader['range'],
+    reading: FileReading
+): void {
+    const nodes = places.map(({ start, key, end }) => ({
+        start,
+        end,
+        name: { start: key.start, end: key.start + key.text.length },
+    }));
+    for (const mark of toolHookMarks(text, fileType, nodes, uri)) {
+        reading.marks.push({
+            kind: 'toolHook',
+            range: range(mark.start, mark.end),
+            command: mark.command,
+            toolHook: { key: mark.key, shown: mark.shown, icon: mark.icon },
+            reads: range(mark.reads.start, mark.reads.end),
+        });
+    }
 }
 
 /**

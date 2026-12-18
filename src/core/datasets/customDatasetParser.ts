@@ -457,14 +457,19 @@ export function readExternalToolDataset(data: unknown): ExternalTool[] {
 }
 
 /**
- * Throws when a Tool hook lacks what its links read of it: a name with no dot, a form, a title,
- * whether it is shown, what it matches (an Enum by its name, or `text: true`), and parameters that
- * are each `value: true`, an `attribute` by its name or a `constant` text.
+ * Throws when a Tool hook lacks what its links and Marks read of it: a name with no dot, a form,
+ * a scope for a `mark` alone (`line` or `node`), a title, whether it is shown, what it matches (an
+ * Enum by its name, or `text: true`), and parameters that are each `value: true`, an `attribute`
+ * by its name or a `constant` text.
  */
 function checkToolHook(toolHook: object, about: string): void {
+    const mark = 'form' in toolHook && toolHook.form === 'mark';
     checkFields(toolHook, about, {
         name: [(name) => isText(name) && /^[^.]+$/.test(name), 'text with no dot', true],
         form: [(form) => form === 'hover' || form === 'mark', 'hover or mark', true],
+        scope: mark
+            ? [(scope) => scope === 'line' || scope === 'node', 'line or node', true]
+            : [() => false, 'absent, as only a mark has one'],
         title: [isText, 'text', true],
         shown: [isTrueOrFalse, 'true or false', true],
         match: [isMatch, 'an Enum or text: true', true],

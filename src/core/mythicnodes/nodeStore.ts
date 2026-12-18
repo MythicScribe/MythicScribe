@@ -15,9 +15,11 @@ import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { isLink, isNamed, kindsInWords } from '@core/links';
 import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
 import { lookedUpName, type NodeKind } from '@core/fileType';
+import { isToolHookShown } from '@core/toolHooks';
 
 import { MythicNode, NodeLink, NodeLookup } from './MythicNode';
 import {
+    type DecorationKind,
     type FileReading,
     lambdaMechanicOf,
     lambdaMechanicsIn,
@@ -216,8 +218,11 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
         private readonly options: {
             /** Where the Findings go. */
             findings?: FindingsReport;
-            /** Whether the settings turn a kind of mark on. All are on by default. */
-            showMark?: (kind: NodeMark['kind']) => boolean;
+            /**
+             * Whether `decorationOptions` turns a kind of mark on. All are on by default. A Tool
+             * hook's Mark is shown as `MythicScribe.toolHooks` says, through the core's settings.
+             */
+            showMark?: (kind: DecorationKind) => boolean;
             /**
              * Whether two `file:` URIs whose paths differ only in case name one document, as on
              * the disks of Windows and macOS.
@@ -472,13 +477,18 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     /** The marks of a document that the settings turn on. */
     shownMarksOf(uri: string): NodeMark[] {
         const { showMark } = this.options;
-        return this.marksOf(uri).filter(({ kind }) => !showMark || showMark(kind));
+        return this.marksOf(uri).filter((mark) =>
+            mark.kind === 'toolHook'
+                ? isToolHookShown(mark.toolHook.key, mark.toolHook.shown)
+                : !showMark || showMark(mark.kind)
+        );
     }
 
     /**
      * Drops the marks of a document that an edit made wrong, until it is read again, and says
      * whether it dropped any. A change that adds or takes away a line break moves the rows below
-     * it: every mark from its row down goes. One within a row drops the delay of that row.
+     * it: every mark from its row down goes. One within a row drops the delay of that row, and
+     * each Tool hook's Mark that opens its tool with a value of that row.
      */
     edited(uri: string, changes: readonly TextChange[]): boolean {
         const document = this.documents.get(this.keyOf(uri));
@@ -496,10 +506,13 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
             }
         }
         const count = document.marks.length;
+        const typedIn = ({ start, end }: Range) =>
+            [...typedRows].some((row) => start.line <= row && row <= end.line);
         document.marks = document.marks.filter(
-            ({ kind, range }) =>
-                !(firstMovedRow !== undefined && range.end.line >= firstMovedRow) &&
-                !(kind === 'delayTracking' && typedRows.has(range.start.line))
+            (mark) =>
+                !(firstMovedRow !== undefined && mark.range.end.line >= firstMovedRow) &&
+                !(mark.kind === 'delayTracking' && typedRows.has(mark.range.start.line)) &&
+                !(mark.kind === 'toolHook' && typedIn(mark.reads))
         );
         return document.marks.length < count;
     }

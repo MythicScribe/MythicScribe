@@ -2,6 +2,8 @@
  * The Tool hooks of the External tools (ADR 0006): which values of a config file each one
  * matches, by what they are, whether it is shown, and which URL it opens with a value.
  */
+import type { Command } from 'vscode-languageserver-types';
+
 import { getExternalTools } from './datasets/externalTools';
 import type { ExternalTool, ToolHook, ToolParameters } from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
@@ -9,6 +11,7 @@ import { attributesOfMechanicLines, linesOfKeys, type ObjectAttributes } from '.
 import { type AddedParameters, asLinkTarget, outgoingUrl } from './outgoingUrls';
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
+import { rowStart } from './textPlaces';
 
 /** Where something starts and ends in a text. */
 interface TextPlace {
@@ -80,12 +83,17 @@ function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolH
     return values.sort((a, b) => a.places[0].start - b.places[0].start);
 }
 
+/** The key of a Tool hook in `MythicScribe.toolHooks`: `<tool>.<hook>`. */
+function toolHookKey(tool: ExternalTool, toolHook: ToolHook): string {
+    return `${tool.name}.${toolHook.name}`;
+}
+
 /**
- * Whether the Tool hook is shown: as `MythicScribe.toolHooks` says, by its key `<tool>.<hook>`, or
+ * Whether the Tool hook of the key `<tool>.<hook>` is shown: as `MythicScribe.toolHooks` says, or
  * else as its Dataset's `shown` says.
  */
-function isToolHookShown(tool: ExternalTool, toolHook: ToolHook): boolean {
-    return getSettings().toolHookShown(`${tool.name}.${toolHook.name}`) ?? toolHook.shown;
+export function isToolHookShown(key: string, shownByData: boolean): boolean {
+    return getSettings().toolHookShown(key) ?? shownByData;
 }
 
 /** Whether a Tool hook matches a value: by its Enum, in any case, or as a Text. */
@@ -105,7 +113,7 @@ function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHo
                 (toolHook) =>
                     toolHook.form === form &&
                     matches(toolHook, value) &&
-                    isToolHookShown(tool, toolHook)
+                    isToolHookShown(toolHookKey(tool, toolHook), toolHook.shown)
             )
             .map((toolHook) => ({ tool, toolHook }))
     );
@@ -216,4 +224,150 @@ export function toolHookHoverText(links: readonly ToolHookLink[]): string {
                 `[${title.replace(/[!-/:-@[-`{-~]/g, '\\$&')}](${asLinkTarget(url)})`
         )
         .join('\n\n');
+}
+
+/** The command that a Tool hook's Mark runs: it opens a URL as `openUrl` does, with its arguments. */
+export const OPEN_TOOL_HOOK = 'MythicScribe.openToolHook';
+
+/** A Node, for the Marks of scope `node`: where its name is, and where it starts and ends. */
+interface NodeOfMarks extends TextPlace {
+    name: TextPlace;
+}
+
+/**
+ * A Mark of a Tool hook of form `mark`, on the place it is drawn: a CodeLens with the Tool hook's
+ * title that opens its tool, and the tool's icon in the gutter.
+ */
+export interface ToolHookMark extends TextPlace {
+    /** The Tool hook's key in `MythicScribe.toolHooks`, `<tool>.<hook>`. */
+    key: string;
+    /** Whether its Dataset shows it, while the user does not turn it on or off. */
+    shown: boolean;
+    /** The tool's icon, a `data:` URI, if it has one. */
+    icon?: string;
+    /** The CodeLens's: its title, and the command that opens the tool with the values. */
+    command: Command;
+    /** Where the values that it opens the tool with are: an edit there makes it wrong. */
+    reads: TextPlace;
+}
+
+/**
+ * The Marks of the Tool hooks of form `mark` in the text, shown or not, in the order of the text:
+ * of scope `line`, one on each row with a value that the Tool hook matches, the first of the row;
+ * of scope `node`, one on the name of each Node with a value that it matches, that opens the
+ * tool with every such value of the Node.
+ */
+export function toolHookMarks(
+    text: string,
+    type: ValuesFileType,
+    nodes: readonly NodeOfMarks[],
+    uri?: string
+): ToolHookMark[] {
+    const hooks = getExternalTools().flatMap((tool) =>
+        (tool.hooks ?? [])
+            .filter((toolHook) => toolHook.form === 'mark')
+            .map((toolHook) => ({ tool, toolHook }))
+    );
+    if (hooks.length === 0) {
+        return [];
+    }
+    const values = toolHookValues(text, type, uri);
+    const marks = hooks.flatMap(({ tool, toolHook }) => {
+        const matched = values.filter((value) => matches(toolHook, value));
+        if (toolHook.scope === 'line') {
+            return lineMarks(text, tool, toolHook, matched);
+        }
+        return toolHook.scope === 'node' ? nodeMarks(tool, toolHook, matched, nodes) : [];
+    });
+    return marks.sort((a, b) => a.start - b.start);
+}
+
+/** The Marks of a Tool hook of scope `line`: one on the first value it matches on each row. */
+function lineMarks(
+    text: string,
+    tool: ExternalTool,
+    toolHook: ToolHook,
+    matched: readonly ToolHookValue[]
+): ToolHookMark[] {
+    const rows = new Set<number>();
+    const marks: ToolHookMark[] = [];
+    for (const value of matched) {
+        const [first] = value.places;
+        const row = rowStart(text, first.start);
+        if (rows.has(row)) {
+            continue;
+        }
+        rows.add(row);
+        const last = value.places[value.places.length - 1];
+        marks.push(
+            markOf(tool, toolHook, first, toolHookParameters(toolHook, value), {
+                start: first.start,
+                end: last.end,
+            })
+        );
+    }
+    return marks;
+}
+
+/** The Marks of a Tool hook of scope `node`: one on the name of each Node with a value it matches. */
+function nodeMarks(
+    tool: ExternalTool,
+    toolHook: ToolHook,
+    matched: readonly ToolHookValue[],
+    nodes: readonly NodeOfMarks[]
+): ToolHookMark[] {
+    return nodes.flatMap((node) => {
+        const inNode = matched.filter(
+            ({ places }) => node.start <= places[0].start && places[0].start <= node.end
+        );
+        if (inNode.length === 0) {
+            return [];
+        }
+        return [
+            markOf(tool, toolHook, node.name, numberedParameters(toolHook, inNode), {
+                start: inNode[0].places[0].start,
+                end: Math.max(...inNode.flatMap(({ places }) => places.map(({ end }) => end))),
+            }),
+        ];
+    });
+}
+
+/**
+ * The parameters of a Tool hook's URL with several values, in their order: `{i}` in a
+ * parameter's name is the number of the value, from 0. A name with no `{i}` takes the first.
+ */
+function numberedParameters(toolHook: ToolHook, values: readonly ToolHookValue[]): AddedParameters {
+    const numbered = { query: {} as Record<string, string>, anchor: {} as Record<string, string> };
+    values.forEach((value, index) => {
+        const parameters = toolHookParameters(toolHook, value);
+        for (const part of ['query', 'anchor'] as const) {
+            for (const [name, written] of Object.entries(parameters[part] ?? {})) {
+                numbered[part][name.replaceAll('{i}', String(index))] ??= written;
+            }
+        }
+    });
+    return numbered;
+}
+
+/** The Mark of a Tool hook at a place, that opens its tool with the parameters. */
+function markOf(
+    tool: ExternalTool,
+    toolHook: ToolHook,
+    place: TextPlace,
+    parameters: AddedParameters,
+    reads: TextPlace
+): ToolHookMark {
+    return {
+        start: place.start,
+        end: place.end,
+        key: toolHookKey(tool, toolHook),
+        shown: toolHook.shown,
+        icon: tool.icon,
+        command: {
+            title: toolHook.title,
+            command: OPEN_TOOL_HOOK,
+            arguments: [tool.url, { campaign: 'tools', content: toolHook.form }, parameters],
+        },
+        reads,
+    };
 }

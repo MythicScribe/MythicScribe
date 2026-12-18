@@ -786,7 +786,10 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test("a Custom dataset's External tool keeps its Tool hooks", async function () {
         this.timeout(60000);
-        const tool = { ...externalTool('zzzhooked'), hooks: [toolHook] };
+        const tool = {
+            ...externalTool('zzzhooked'),
+            hooks: [toolHook, { ...toolHook, name: 'mark', form: 'mark', scope: 'node' } as const],
+        };
         await load(entryOf('hooked.json', customDatasetFile({ externalTools: [tool] })));
 
         assert.deepStrictEqual(getExternalTools().at(-1), tool);
@@ -817,6 +820,9 @@ suite('Custom datasets in the Dataset shape', () => {
             ...[
                 { name: 'pre.view' },
                 { form: 'popup' },
+                { form: 'mark' },
+                { form: 'mark', scope: 'file' },
+                { scope: 'line' },
                 { title: undefined },
                 { shown: 'yes' },
                 { match: { enum: 7 } },

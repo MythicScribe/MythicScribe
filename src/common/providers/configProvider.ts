@@ -9,7 +9,7 @@ import {
     LogLevel,
 } from '../../core/packageData';
 import { CallbackProvider } from './callbackProvider';
-import type { MarkKind } from '../../core/mythicnodes/readNodes';
+import type { DecorationKind } from '../../core/mythicnodes/readNodes';
 import type { CoreSettings } from '../../core/settings';
 import { customDatasetsOfSettings } from '../datasets/customDatasetCommands';
 import { hasWorkspaceSettings } from '../utils/workspaceSettings';
@@ -119,7 +119,7 @@ const nodeGraphConfigCache = {
     wheelSensitivity: undefined as number | undefined,
 };
 
-const decorationOptions: Record<MarkKind, boolean | undefined> = {
+const decorationOptions: Record<DecorationKind, boolean | undefined> = {
     delayTracking: undefined as boolean | undefined,
     createMetaskillDocumentation: undefined as boolean | undefined,
 };
