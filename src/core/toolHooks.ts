@@ -3,6 +3,7 @@
  * matches, by what they are, whether it is shown, and which URL it opens with a value.
  */
 import { getExternalTools } from './datasets/externalTools';
+import { withSpecialCharactersTurnedBack } from './datasets/specialCharacters';
 import type { ExternalTool, ToolHook, ToolParameters } from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
 import { attributesOfMechanicLines, linesOfKeys, type ObjectAttributes } from './mechanicLine';
@@ -136,7 +137,7 @@ function parametersOf(
     for (const [name, parameter] of Object.entries(parameters ?? {})) {
         let written: string | undefined;
         if ('value' in parameter) {
-            written = value.value;
+            written = withSpecialCharactersTurnedBack(value.value);
         } else if ('attribute' in parameter) {
             written = attributeOf(value, parameter.attribute);
         } else {

@@ -16,6 +16,7 @@ import {
     readMetaKeywordDataset,
     readPlaceholderDataset,
     readExternalToolDataset,
+    readSpecialCharacterDataset,
     readWikiSourceDataset,
 } from './customDatasetParser';
 import {
@@ -34,7 +35,12 @@ import { DATASET_SHAPE, type Datasets, isObject, sectionsOfFile } from './publis
 import { type NamedSchema } from './schemaDatasets';
 import { type FileType } from '../fileTypes';
 import { type Enum } from './types/Enum';
-import { type ExternalTool, type ObjectType, type WikiSource } from './types/generated';
+import {
+    type ExternalTool,
+    type ObjectType,
+    type SpecialCharacterDataset,
+    type WikiSource,
+} from './types/generated';
 import { type Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
@@ -68,6 +74,7 @@ export type DatasetOfCustom = DatasetOrigin &
         | { kind: 'placeholders'; plugin: string; placeholders: PlaceholderDataset }
         | { kind: 'wiki sources'; wikiSources: WikiSource[] }
         | { kind: 'external tools'; externalTools: ExternalTool[] }
+        | { kind: 'special characters'; specialCharacters: SpecialCharacterDataset }
     );
 type DatasetOfKind<Kind extends DatasetOfCustom['kind']> = Extract<DatasetOfCustom, { kind: Kind }>;
 
@@ -291,6 +298,12 @@ function datasetsOfFile(
                     content.push({ kind: 'external tools', ...origin, externalTools });
                 });
                 break;
+            case 'specialCharacters':
+                readAt(section, () => {
+                    const specialCharacters = readSpecialCharacterDataset(data);
+                    content.push({ kind: 'special characters', ...origin, specialCharacters });
+                });
+                break;
             case 'plugins':
             case 'minecraftVersions':
                 logLeftOut(origin, 'only the built-in Datasets have this list');
@@ -429,6 +442,11 @@ export function customWikiSources(files: DatasetOfCustom[]): WikiSource[] {
 /** The External tools of the Custom datasets, in their order: they merge after the built-in ones. */
 export function customExternalTools(files: DatasetOfCustom[]): ExternalTool[] {
     return ofKind(files, 'external tools').flatMap(({ externalTools }) => externalTools);
+}
+
+/** The Special characters of the Custom datasets, in their order: they merge after the built-in ones. */
+export function customSpecialCharacters(files: DatasetOfCustom[]): SpecialCharacterDataset[] {
+    return ofKind(files, 'special characters').map(({ specialCharacters }) => specialCharacters);
 }
 
 /** Those of a kind, in their order. */

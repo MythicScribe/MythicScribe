@@ -4,12 +4,15 @@ import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { nodeFileType } from '../nodeFileType';
 import { shippedDatasets, useShippedObjectTypes } from '../shippedDatasets';
+import { publishedText } from '../testDatasets';
 import {
     readMechanicDataset,
     readSchemaDataset,
 } from '../../../src/core/datasets/customDatasetParser';
 import { setExternalTools } from '../../../src/core/datasets/externalTools';
+import { parsePublishedDatasets } from '../../../src/core/datasets/publishedDatasets';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
+import { setSpecialCharacters } from '../../../src/core/datasets/specialCharacters';
 import { type ExternalTool, type ToolHook } from '../../../src/core/datasets/types/generated';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { setSettings } from '../../../src/core/settings';
@@ -315,6 +318,93 @@ suite('Tool hooks', () => {
             assert.deepStrictEqual(urlsAt('Sword:\n  Display: <b>A & |B'), [
                 `https://zzz.example/app?theme=dark&mode=lore&${HOVER_TAGS}#?input=%3Cb%3EA%20%26%20B&lang=en`,
             ]);
+        });
+
+        suite('Special characters', () => {
+            setup(() => setSpecialCharacters(shippedDatasets().specialCharacters));
+            teardown(() => setSpecialCharacters(shippedDatasets().specialCharacters));
+
+            test('a value is sent with its Special character turned back into its character', () => {
+                setExternalTools([tool('Zzz Preview', preview)]);
+
+                assert.deepStrictEqual(urlsAt('Sword:\n  Display: Hello<&co> wo|rld'), [
+                    `https://zzz.example/?mode=lore&input=Hello%3A%20world&${HOVER_TAGS}`,
+                ]);
+            });
+
+            /** The `input` that the link at the `|` of an item file sends. */
+            function inputAt(textWithCursor: string): string | null {
+                const [url] = urlsAt(textWithCursor);
+                return new URL(url).searchParams.get('input');
+            }
+
+            test('each Special character of the data is turned back into its character', () => {
+                setExternalTools([tool('Zzz Preview', preview)]);
+                const specialCharacters = Object.entries(shippedDatasets().specialCharacters);
+                assert.ok(
+                    specialCharacters.length > 0,
+                    'the shipped Datasets have Special characters'
+                );
+
+                for (const [tag, character] of specialCharacters) {
+                    assert.strictEqual(
+                        inputAt(`Sword:\n  Display: Zz|z${tag}zzz`),
+                        `Zzz${character}zzz`,
+                        tag
+                    );
+                }
+            });
+
+            test('two Special characters in one value are both turned back, in one pass: what a tag gives is not read again', () => {
+                setExternalTools([tool('Zzz Preview', preview)]);
+
+                assert.strictEqual(
+                    inputAt('Sword:\n  Display: It<&sq>s a <^dot2> o|r <&lt>&co>'),
+                    "It's a <^dot> or <&co>"
+                );
+            });
+
+            test('a value with no Special character is sent as written, a tag that none has too', () => {
+                setExternalTools([tool('Zzz Preview', preview)]);
+
+                assert.strictEqual(
+                    inputAt('Sword:\n  Display: <green>Sw|ord <&zzz>'),
+                    '<green>Sword <&zzz>'
+                );
+            });
+
+            test('with no Special characters in the Datasets, a value is sent as written', () => {
+                setSpecialCharacters(
+                    parsePublishedDatasets(publishedText({})).datasets.specialCharacters
+                );
+                setExternalTools([tool('Zzz Preview', preview)]);
+
+                assert.strictEqual(
+                    inputAt('Sword:\n  Display: Hello<&co> wo|rld'),
+                    'Hello<&co> world'
+                );
+            });
+
+            test('an attribute or a constant parameter is sent as it is', () => {
+                setExternalTools([
+                    tool('Zzz Preview', {
+                        ...preview,
+                        query: {
+                            input: { value: true },
+                            sound: { attribute: 'sound' },
+                            mode: { constant: 'a<&co>b' },
+                        },
+                    }),
+                ]);
+
+                const [url] = urlsAt('Sword:\n  Skills:\n  - zzzm{m=x<&co>|y;s=a<&co>b}');
+                const query = new URL(url).searchParams;
+
+                assert.deepStrictEqual(
+                    [query.get('input'), query.get('sound'), query.get('mode')],
+                    ['x:y', 'a<&co>b', 'a<&co>b']
+                );
+            });
         });
 
         test('the hover writes each link on its own row, its title escaped', () => {

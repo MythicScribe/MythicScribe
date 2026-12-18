@@ -16,6 +16,7 @@ import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
 import { getSchema } from '../../../src/core/datasets/schemaDatasets';
+import { withSpecialCharactersTurnedBack } from '../../../src/core/datasets/specialCharacters';
 import { type SchemaOption } from '../../../src/core/datasets/types/Schema';
 import { getFileType, isNodeKind } from '../../../src/core/fileType';
 import { mechanicHoverText } from '../../../src/core/hoverText';
@@ -850,6 +851,57 @@ suite('Custom datasets in the Dataset shape', () => {
                 ),
                 ['externalTools'],
                 JSON.stringify(tool)
+            );
+        }
+    });
+
+    test("a Custom dataset's Special character of a built-in tag wins, a later Custom dataset's over it, and a new tag is added", async function () {
+        this.timeout(60000);
+        await load(
+            entryOf(
+                'earlierchars.json',
+                customDatasetFile({ specialCharacters: { '<&co>': '!', '<&zzz>': 'Z' } })
+            ),
+            entryOf('laterchars.json', customDatasetFile({ specialCharacters: { '<&co>': '?' } }))
+        );
+
+        assert.strictEqual(withSpecialCharactersTurnedBack('a<&co>b<&zzz>c<&sq>'), "a?bZc'");
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a specialCharacters that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
+        this.timeout(60000);
+        // Each with a good Special character of a built-in tag, which is left out with the rest.
+        const broken: unknown[] = [
+            ['<&co>', '!'],
+            { '<&co>': '!', zzz: 'Z' },
+            { '<&co>': '!', '<&z z>': 'Z' },
+            { '<&co>': '!', '<<&zzz>': 'Z' },
+            { '<&co>': '!', '<&zzz>': '' },
+            { '<&co>': '!', '<&zzz>': 7 },
+        ];
+        for (const specialCharacters of broken) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'badchars.json',
+                    customDatasetFile({
+                        objects: { mechanic: { Custom: [mechanic('zzzbesidebadchars')] } },
+                        specialCharacters,
+                    } as Datasets)
+                )
+            );
+
+            assert.ok(
+                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadchars')
+            );
+            assert.strictEqual(withSpecialCharactersTurnedBack('a<&co>b'), 'a:b');
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['specialCharacters'],
+                JSON.stringify(specialCharacters)
             );
         }
     });
