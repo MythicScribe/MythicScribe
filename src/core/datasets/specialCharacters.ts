@@ -16,7 +16,8 @@ export function isSpecialCharacterTag(text: string): boolean {
 
 /**
  * Puts the Special characters in use: the built-in ones, then those of the Custom datasets, in
- * their order (ADR 0004). A Special character of the tag of one before it wins.
+ * their order (ADR 0004). A later dataset's Special character takes the place of an earlier
+ * one's of the same tag.
  */
 export function setSpecialCharacters(
     builtIn: SpecialCharacterDataset,
