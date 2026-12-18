@@ -794,11 +794,22 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
-    test("a Custom dataset's External tool keeps its Tool hooks", async function () {
+    test("a Custom dataset's External tool keeps its Tool hooks, with their parameters by Text kind", async function () {
         this.timeout(60000);
         const tool = {
             ...externalTool('zzzhooked'),
-            hooks: [toolHook, { ...toolHook, name: 'mark', form: 'mark', scope: 'node' } as const],
+            hooks: [
+                toolHook,
+                { ...toolHook, name: 'mark', form: 'mark', scope: 'node' } as const,
+                {
+                    ...toolHook,
+                    name: 'bykind',
+                    query: {
+                        mode: { byTextKind: { lore: 'zlore', zzzwhisper: 'z' }, otherwise: 'zz' },
+                        bare: { byTextKind: {} },
+                    },
+                },
+            ],
         };
         await load(entryOf('hooked.json', customDatasetFile({ externalTools: [tool] })));
 
@@ -839,6 +850,10 @@ suite('Custom datasets in the Dataset shape', () => {
                 { match: { text: false } },
                 { query: { input: { value: false } } },
                 { anchor: { input: 'value' } },
+                { query: { mode: { byTextKind: 'lore' } } },
+                { query: { mode: { byTextKind: { lore: 1 } } } },
+                { query: { mode: { byTextKind: { lore: 'zlore' }, otherwise: 2 } } },
+                { query: { mode: { otherwise: 'zlore' } } },
             ].map((broken) => ({
                 ...externalTool('zzzbadhook'),
                 hooks: [{ ...toolHook, ...broken }],

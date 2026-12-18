@@ -544,6 +544,8 @@ export class MythicAttribute {
     readonly lines?: ObjectTypeId;
     /** Whether its value is a Text. */
     readonly text: boolean;
+    /** Where a player reads its Text, if it is one of a known place. */
+    readonly textKind?: Attribute['textKind'];
 
     constructor(attribute: Attribute, mechanic: MythicMechanic) {
         this.mechanic = mechanic;
@@ -555,6 +557,7 @@ export class MythicAttribute {
         this.link = attribute.link ? attribute.link : mechanic.link;
         this.inheritable = attribute.inheritable ?? true;
         this.text = attribute.text === true;
+        this.textKind = attribute.textKind;
 
         if (attribute.lines) {
             const of = `The attribute ${attribute.name[0]} of ${mechanic.class}`;

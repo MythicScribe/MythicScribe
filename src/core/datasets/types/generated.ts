@@ -24,6 +24,11 @@ export type TypeWord =
     | 'map'
     | 'tuple';
 /**
+ * Where a player reads a Text: a chat line, the action bar above the hotbar, a title or a subtitle, a boss bar, a name or a text in the world (a mob's name, a hologram, a cast bar, a text display), the rows of an item's lore, or an item's name.
+ */
+export type TextKind =
+    'chat' | 'actionBar' | 'title' | 'bossBar' | 'entityName' | 'lore' | 'itemName';
+/**
  * The Mechanics of one Object type that one Plugin has.
  */
 export type MechanicDataset = Mechanic[];
@@ -227,6 +232,14 @@ export interface Attribute {
      * `&` colour codes and placeholders. Without it, it is not one.
      */
     text?: boolean;
+    /**
+     * A Text's one kind, from the code. When its value reaches calls of several kinds,
+     * as `speak`'s `message` can reach the chat and a speech bubble, it is that of the
+     * first call in the list of the Text reader, which lists the chat first: a tool shows
+     * one way to draw a value, and a player reads such a Text in the chat too. Without
+     * it, the code shows no place, or the value is no Text.
+     */
+    textKind?: TextKind;
 }
 /**
  * Every number from one to another, written with that many decimals.
@@ -321,6 +334,10 @@ export interface SchemaElement {
      * Without it, it is not one.
      */
     text?: boolean;
+    /**
+     * A Text's one kind (`texts.py`). Without it, no single place is known.
+     */
+    textKind?: TextKind;
 }
 /**
  * Every type of config file, by its key.
@@ -701,7 +718,7 @@ export interface TextMatch {
  * Each parameter of the tool's URL, by its name, with its value. In a `node` scope, `{i}` in a name is the number of the match, from 0.
  */
 export interface ToolParameters {
-    [k: string]: MatchedValue | AttributeValue | ConstantValue;
+    [k: string]: MatchedValue | AttributeValue | ConstantValue | TextKindValue;
 }
 /**
  * The value that the Tool hook matched; a `list`, such as a lore, with its elements
@@ -722,6 +739,23 @@ export interface AttributeValue {
  */
 export interface ConstantValue {
     constant: string;
+}
+/**
+ * A text picked by the `textKind` of the matched value, such as the mode of a
+ * preview that draws a lore unlike a chat line.
+ */
+export interface TextKindValue {
+    /**
+     * The text for each kind it names.
+     */
+    byTextKind: {
+        [k: string]: string;
+    };
+    /**
+     * The text when the value has no kind, or one that `byTextKind` does not name.
+     * Without it, the parameter is left out of the URL then.
+     */
+    otherwise?: string;
 }
 /**
  * Each Special character, by its tag, such as `<&co>`, with the text that MythicMobs reads in its place, such as `:`. MythicMobs replaces them in one pass from the left, and does not read again what one gives: `<^dot2>` gives `<^dot>`.

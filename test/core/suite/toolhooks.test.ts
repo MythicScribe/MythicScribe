@@ -23,17 +23,23 @@ import { toolHookHoverText, toolHookLinksAt } from '../../../src/core/toolHooks'
 
 const description = '';
 
-/** Items, whose `Display` and `Lore` are Texts, `Sound` and `Sounds` sounds, `Type` a material. */
+/**
+ * Items, whose `Display` and `Lore` are Texts, the `Lore` of the kind `lore`, `Sound` and `Sounds`
+ * sounds, `Type` a material.
+ */
 const itemType = nodeFileType('item', {
     Display: { type: 'string', text: true, description },
-    Lore: { type: 'list', text: true, description },
+    Lore: { type: 'list', text: true, textKind: 'lore', description },
     Sound: { type: 'enum', enum: 'sound', description },
     Sounds: { type: 'list', of: 'sound', description },
     Type: { type: 'enum', enum: 'material', description },
     Skills: { type: 'list', lines: 'mechanic', description },
 });
 
-/** A Mechanic of these tests: `message` is a Text, `sound` a sound, `volume` a number. */
+/**
+ * A Mechanic of these tests: `message` is a Text of the kind `chat`, `sound` a sound, `volume` a
+ * number.
+ */
 const zzzMessage: Mechanic = {
     plugin: 'MythicMobs',
     class: 'ZzzMessage',
@@ -45,6 +51,7 @@ const zzzMessage: Mechanic = {
             name: ['message', 'm', 'msg'],
             type: 'string',
             text: true,
+            textKind: 'chat',
             description,
             default_value: '',
         },
@@ -68,6 +75,18 @@ const preview: ToolHook = {
     shown: true,
     match: { text: true },
     query: { mode: { constant: 'lore' }, input: { value: true } },
+};
+
+/**
+ * A Tool hook that previews a Text, in a hover, with a `mode` picked by its Text kind: `zchat` for
+ * a `chat`, `zlore` for a `lore`, else `zother`.
+ */
+const previewByKind: ToolHook = {
+    ...preview,
+    query: {
+        mode: { byTextKind: { chat: 'zchat', lore: 'zlore' }, otherwise: 'zother' },
+        input: { value: true },
+    },
 };
 
 /** A Tool hook that plays a sound, in a hover, with its volume. */
@@ -276,6 +295,79 @@ suite('Tool hooks', () => {
         });
     });
 
+    test("a Custom dataset's attribute and Option give their Text kind, one the extension does not know kept as written", () => {
+        setExternalTools([
+            tool('Zzz Preview', {
+                ...previewByKind,
+                query: {
+                    mode: { byTextKind: { chat: 'zchat', zzzwhisper: 'zwhisper' } },
+                    input: { value: true },
+                },
+            }),
+        ]);
+        const [custom] = readMechanicDataset(
+            [
+                {
+                    class: 'ZzzKinds',
+                    name: ['zzzkinds'],
+                    description,
+                    link: '',
+                    attributes: [
+                        {
+                            name: ['line'],
+                            text: true,
+                            textKind: 'chat',
+                            description,
+                            default_value: '',
+                        },
+                    ],
+                },
+            ],
+            'ZzzPlugin'
+        );
+        ScribeMechanicHandler.registry.mechanic.addMechanic(custom);
+        const customType = nodeFileType(
+            'item',
+            readSchemaDataset({
+                Whisper: { type: 'string', text: true, textKind: 'zzzwhisper', description },
+                Skills: { type: 'list', lines: 'mechanic', description },
+            })
+        );
+
+        assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzkinds{line=H|i}', customType), [
+            `https://zzz.example/?mode=zchat&input=Hi&${HOVER_TAGS}`,
+        ]);
+        assert.deepStrictEqual(urlsAt('Sword:\n  Whisper: H|i', customType), [
+            `https://zzz.example/?mode=zwhisper&input=Hi&${HOVER_TAGS}`,
+        ]);
+    });
+
+    test("a Custom dataset's attribute or Option whose Text kind is not text cannot be read", () => {
+        const mechanic = (textKind: unknown) => [
+            {
+                class: 'ZzzBadKind',
+                name: ['zzzbadkind'],
+                description,
+                link: '',
+                attributes: [
+                    { name: ['line'], text: true, textKind, description, default_value: '' },
+                ],
+            },
+        ];
+        assert.throws(
+            () => readMechanicDataset(mechanic(['chat']), 'ZzzPlugin'),
+            /no textKind that is/
+        );
+        assert.doesNotThrow(() => readMechanicDataset(mechanic('zzzwhisper'), 'ZzzPlugin'));
+        assert.throws(
+            () =>
+                readSchemaDataset({
+                    Title: { type: 'string', text: true, textKind: 7, description },
+                }),
+            /no textKind that is/
+        );
+    });
+
     test("a Custom dataset's attribute or Option whose text is not true or false cannot be read", () => {
         const mechanic = (text: unknown) => [
             {
@@ -317,6 +409,60 @@ suite('Tool hooks', () => {
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Sound: a|.b'), [
                 `https://zzz.example/?sound=a.b&${HOVER_TAGS}`,
+            ]);
+        });
+
+        test("a parameter by Text kind is the text of the value's kind: a message's on a Mechanic line, a Lore's", () => {
+            setExternalTools([tool('Zzz Preview', previewByKind)]);
+
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{m=H|i}'), [
+                `https://zzz.example/?mode=zchat&input=Hi&${HOVER_TAGS}`,
+            ]);
+            assert.deepStrictEqual(urlsAt('Sword:\n  Lore:\n  - H|i'), [
+                `https://zzz.example/?mode=zlore&input=Hi&${HOVER_TAGS}`,
+            ]);
+        });
+
+        test('a Text of no kind, or of a kind that the map does not name, gets its otherwise', () => {
+            setExternalTools([tool('Zzz Preview', previewByKind)]);
+            const titleType = nodeFileType('item', {
+                Title: { type: 'string', text: true, textKind: 'title', description },
+            });
+
+            assert.deepStrictEqual(urlsAt('Sword:\n  Display: H|i'), [
+                `https://zzz.example/?mode=zother&input=Hi&${HOVER_TAGS}`,
+            ]);
+            assert.deepStrictEqual(urlsAt('Sword:\n  Title: H|i', titleType), [
+                `https://zzz.example/?mode=zother&input=Hi&${HOVER_TAGS}`,
+            ]);
+        });
+
+        test('a value matched by its Enum has no kind: it gets the otherwise', () => {
+            setExternalTools([
+                tool('Zzz Sounds', { ...play, query: { ...play.query, ...previewByKind.query } }),
+            ]);
+
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{s=a|.b;v=2}'), [
+                `https://zzz.example/?sound=a.b&vol=2&mode=zother&input=a.b&${HOVER_TAGS}`,
+            ]);
+        });
+
+        test('a parameter by Text kind with no otherwise is left out for a value of no kind the map names', () => {
+            setExternalTools([
+                tool('Zzz Preview', {
+                    ...preview,
+                    query: { mode: { byTextKind: { lore: 'zlore' } }, input: { value: true } },
+                }),
+            ]);
+
+            assert.deepStrictEqual(urlsAt('Sword:\n  Display: H|i'), [
+                `https://zzz.example/?input=Hi&${HOVER_TAGS}`,
+            ]);
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{m=H|i}'), [
+                `https://zzz.example/?input=Hi&${HOVER_TAGS}`,
+            ]);
+            assert.deepStrictEqual(urlsAt('Sword:\n  Lore:\n  - H|i'), [
+                `https://zzz.example/?mode=zlore&input=Hi&${HOVER_TAGS}`,
             ]);
         });
 
@@ -530,6 +676,29 @@ suite('Tool hooks', () => {
                     url: `https://zzz.example/?s0=e.f&mode=all&${MARK_TAGS}`,
                 },
             ]);
+        });
+
+        test('in a Mark of scope node, each match gives the parameter by Text kind of its own kind', () => {
+            setExternalTools([
+                tool('Zzz Preview', {
+                    ...preview,
+                    form: 'mark',
+                    scope: 'node',
+                    query: {
+                        'mode{i}': previewByKind.query!.mode,
+                        'input{i}': { value: true },
+                    },
+                }),
+            ]);
+            const text = 'Sword:\n  Lore:\n  - A\n  Display: B\n  Skills:\n  - zzzm{m=C}\n';
+
+            assert.deepStrictEqual(
+                marksOf(text).map(({ url }) => url),
+                [
+                    'https://zzz.example/?mode0=zlore&input0=A&mode1=zother&input1=B' +
+                        `&mode2=zchat&input2=C&${MARK_TAGS}`,
+                ]
+            );
         });
 
         test('MythicScribe.toolHooks turns a Mark off, and on again, with no new reading', () => {

@@ -109,6 +109,7 @@ function readAttribute(attribute: unknown, of: string): Attribute {
         lines: [isText, 'text'],
         values: [isListOfValues, 'a list of values'],
         text: [isTrueOrFalse, 'true or false'],
+        textKind: [isText, 'text'],
     });
     return attribute as unknown as Attribute;
 }
@@ -261,6 +262,7 @@ function checkOption(option: unknown, about: string): void {
         keys: [isObject, 'a set of options'],
         parts: [Array.isArray, 'a list of options'],
         text: [isTrueOrFalse, 'true or false'],
+        textKind: [isText, 'text'],
     });
     if (option.keys !== undefined) {
         checkOptions(readOptions(option.keys), about);
@@ -487,7 +489,7 @@ export function readSpecialCharacterDataset(data: unknown): SpecialCharacterData
  * Throws when a Tool hook lacks what its links and Marks read of it: a name with no dot, a form,
  * a scope for a `mark` alone (`line` or `node`), a title, whether it is shown, what it matches (an
  * Enum by its name, or `text: true`), and parameters that are each `value: true`, an `attribute`
- * by its name or a `constant` text.
+ * by its name, a `constant` text or a text by Text kind.
  */
 function checkToolHook(toolHook: object, about: string): void {
     const mark = 'form' in toolHook && toolHook.form === 'mark';
@@ -510,7 +512,10 @@ function isMatch(match: unknown): boolean {
     return isObject(match) && (isText(match.enum) || match.text === true);
 }
 
-/** The parameters of a Tool hook's URL: each `{ value: true }`, `{ attribute }` or `{ constant }`. */
+/**
+ * The parameters of a Tool hook's URL: each `{ value: true }`, `{ attribute }`, `{ constant }` or
+ * `{ byTextKind, otherwise }` (see `isTextKindValue`).
+ */
 function isToolParameters(parameters: unknown): boolean {
     return (
         isObject(parameters) &&
@@ -519,8 +524,20 @@ function isToolParameters(parameters: unknown): boolean {
                 isObject(parameter) &&
                 (parameter.value === true ||
                     isText(parameter.attribute) ||
-                    isText(parameter.constant))
+                    isText(parameter.constant) ||
+                    isTextKindValue(parameter))
         )
+    );
+}
+
+/**
+ * A parameter by Text kind: a text for each kind that its `byTextKind` names, any name, as a kind
+ * that the extension does not know is kept as written, and an `otherwise` of text if it has one.
+ */
+function isTextKindValue(parameter: Record<string, unknown>): boolean {
+    return (
+        isObjectOfText(parameter.byTextKind) &&
+        (parameter.otherwise === undefined || isText(parameter.otherwise))
     );
 }
 

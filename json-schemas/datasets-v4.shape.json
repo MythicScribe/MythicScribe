@@ -141,6 +141,14 @@
                 "text": {
                     "description": "Its value is a Text: words that a player reads, which can have MiniMessage tags,\n`&` colour codes and placeholders. Without it, it is not one.",
                     "type": "boolean"
+                },
+                "textKind": {
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/TextKind"
+                        }
+                    ],
+                    "description": "A Text's one kind, from the code. When its value reaches calls of several kinds,\nas `speak`'s `message` can reach the chat and a speech bubble, it is that of the\nfirst call in the list of the Text reader, which lists the chat first: a tool shows\none way to draw a value, and a player reads such a Text in the chat too. Without\nit, the code shows no place, or the value is no Text."
                 }
             },
             "required": [
@@ -1097,6 +1105,14 @@
                 "text": {
                     "description": "Its value is a Text: words that a player reads, which can have MiniMessage tags,\n`&` colour codes and placeholders; each element of a `list` is a line of it.\nWithout it, it is not one.",
                     "type": "boolean"
+                },
+                "textKind": {
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/TextKind"
+                        }
+                    ],
+                    "description": "A Text's one kind (`texts.py`). Without it, no single place is known."
                 }
             },
             "required": [
@@ -1117,6 +1133,45 @@
             },
             "type": "object",
             "title": "SpecialCharacterDataset"
+        },
+        "TextKind": {
+            "description": "Where a player reads a Text: a chat line, the action bar above the hotbar, a title or a subtitle, a boss bar, a name or a text in the world (a mob's name, a hologram, a cast bar, a text display), the rows of an item's lore, or an item's name.",
+            "enum": [
+                "chat",
+                "actionBar",
+                "title",
+                "bossBar",
+                "entityName",
+                "lore",
+                "itemName"
+            ],
+            "type": "string",
+            "title": "TextKind"
+        },
+        "TextKindValue": {
+            "additionalProperties": false,
+            "description": "A text picked by the `textKind` of the matched value, such as the mode of a\npreview that draws a lore unlike a chat line.",
+            "properties": {
+                "byTextKind": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "description": "The text for each kind it names.",
+                    "propertyNames": {
+                        "$ref": "#/$defs/TextKind"
+                    },
+                    "type": "object"
+                },
+                "otherwise": {
+                    "description": "The text when the value has no kind, or one that `byTextKind` does not name.\nWithout it, the parameter is left out of the URL then.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "byTextKind"
+            ],
+            "title": "TextKindValue",
+            "type": "object"
         },
         "TextMatch": {
             "additionalProperties": false,
@@ -1216,6 +1271,9 @@
                     },
                     {
                         "$ref": "#/$defs/ConstantValue"
+                    },
+                    {
+                        "$ref": "#/$defs/TextKindValue"
                     }
                 ]
             },

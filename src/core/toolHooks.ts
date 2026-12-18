@@ -6,7 +6,12 @@ import type { Command } from 'vscode-languageserver-types';
 
 import { getExternalTools } from './datasets/externalTools';
 import { withSpecialCharactersTurnedBack } from './datasets/specialCharacters';
-import type { ExternalTool, ToolHook, ToolParameters } from './datasets/types/generated';
+import type {
+    ExternalTool,
+    TextKindValue,
+    ToolHook,
+    ToolParameters,
+} from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
 import {
     attributesOfMechanicLines,
@@ -38,6 +43,11 @@ interface ToolHookValue {
     enum?: string;
     /** Whether its attribute or Option is a Text. */
     text: boolean;
+    /**
+     * The Text kind of its attribute or Option, as the Dataset writes it: none for a Text of no
+     * known place, or a value that is no Text.
+     */
+    textKind?: string;
     /** The object of the Mechanic line whose attribute it is: none for an Option's. */
     object?: ObjectAttributes;
 }
@@ -70,6 +80,7 @@ function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolH
                 places: written.map(({ start, end }) => ({ start, end })),
                 enum: enumName?.toLowerCase(),
                 text: element?.text === true,
+                textKind: element?.textKind,
             });
         }
     }
@@ -81,6 +92,7 @@ function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolH
                     places: [{ start, end }],
                     enum: attribute.enumName,
                     text: attribute.text,
+                    textKind: attribute.textKind,
                     object,
                 });
             }
@@ -141,14 +153,27 @@ function parametersOf(
         } else if ('attribute' in parameter) {
             // Another attribute of the value's object: none for a value of an Option.
             written = value.object && attributeValueOf(value.object, parameter.attribute);
-        } else {
+        } else if ('constant' in parameter) {
             written = parameter.constant;
+        } else {
+            written = textOfKind(parameter, value.textKind);
         }
         if (written !== undefined) {
             found[name] = written;
         }
     }
     return found;
+}
+
+/**
+ * The text that a parameter by Text kind gives a value of the kind: the map's for the kind, else
+ * its `otherwise`, if it has one. A kind that the map does not name, known or not, is as none.
+ */
+function textOfKind(parameter: TextKindValue, textKind: string | undefined): string | undefined {
+    const { byTextKind, otherwise } = parameter;
+    return textKind !== undefined && Object.hasOwn(byTextKind, textKind)
+        ? byTextKind[textKind]
+        : otherwise;
 }
 
 /** Where a URL of the Tool hook is shown: in the campaign `tools`, with its form as content. */
