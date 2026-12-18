@@ -149,6 +149,24 @@ suite('Tool hooks', () => {
             assert.strictEqual(text.substring(found!.start, found!.end), 'Second');
         });
 
+        test('a list Option of Texts written in brackets is sent as its elements joined with line breaks, from any element', () => {
+            setExternalTools([tool('Zzz Preview', preview)]);
+            const lore = "Sword:\n  Lore: ['<red>First, then', Second]\n";
+            const url = `https://zzz.example/?mode=lore&input=%3Cred%3EFirst%2C%20then%0ASecond&${HOVER_TAGS}`;
+
+            assert.deepStrictEqual(urlsAt(lore.replace('First', 'Fi|rst')), [url]);
+            assert.deepStrictEqual(urlsAt(lore.replace('Second', 'Sec|ond')), [url]);
+        });
+
+        test('the hover covers the element in brackets that the cursor is on, quotes included', () => {
+            setExternalTools([tool('Zzz Preview', preview)]);
+            const { text, offset } = splitCursor("Sword:\n  Lore: [First, 'Sec|ond']\n");
+
+            const found = toolHookLinksAt(text, offset, itemType);
+
+            assert.strictEqual(text.substring(found!.start, found!.end), "'Second'");
+        });
+
         test('an Option of the Enum of a Tool hook matches it, whatever the case of its name', () => {
             setExternalTools([tool('Zzz Sounds', play)]);
 

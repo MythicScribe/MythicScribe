@@ -6,6 +6,8 @@
  * - what can go here: the options of a new line (completion);
  * - which keys does a section repeat, whatever the Schema (the Check `duplicate-key`).
  */
+import { isScalar, isSeq, parseDocument } from 'yaml';
+
 import { isWholeFile } from '../datasets/schemaDatasets';
 import {
     getKeySchema,
@@ -362,8 +364,8 @@ export interface OptionValues {
 
 /**
  * Each key of a text that has values, with them, in the order of the text: the scalar after the
- * key, or each scalar element of its list. A flow list (`[a, b]`), a block scalar (`|`, `>`) and a
- * section give none.
+ * key, or each scalar element of its list, also of a flow list on the key's row (`[a, b]`). A
+ * block scalar (`|`, `>`) and a section give none.
  */
 export function findOptionValues(
     text: string,
@@ -376,8 +378,12 @@ export function findOptionValues(
     walk(rows, rootFrame(schema, options, text), Infinity, (at, read, stack) => {
         const frame = stack[stack.length - 1];
         if (read.key) {
-            const scalar = scalarOf(rows[at], read.key.end + 1, starts[at]);
-            byLine.set(at, { key: toSchemaKey(at, read, frame), values: scalar ? [scalar] : [] });
+            const flowList = flowListOf(rows[at], read.key.end + 1, starts[at]);
+            const scalar = flowList ? undefined : scalarOf(rows[at], read.key.end + 1, starts[at]);
+            byLine.set(at, {
+                key: toSchemaKey(at, read, frame),
+                values: flowList ?? (scalar ? [scalar] : []),
+            });
             return;
         }
         const list = stack[stack.length - 2];
@@ -398,6 +404,36 @@ function scalarOf(row: string, from: number, rowStart: number): WrittenScalar | 
     }
     const start = rowStart + from + rest.length - rest.trimStart().length;
     return { value: unquoted(written), start, end: start + written.length };
+}
+
+/**
+ * The scalar elements of a flow list (`[a, b]`) that a row holds whole from a column on, at
+ * `rowStart` in the text, as YAML reads them; none if the row holds no such list there.
+ */
+function flowListOf(row: string, from: number, rowStart: number): WrittenScalar[] | undefined {
+    const rest = blankComments(row).substring(from);
+    const written = rest.trim();
+    if (!written.startsWith('[')) {
+        return undefined;
+    }
+    const document = parseDocument(written);
+    if (document.errors.length > 0 || !isSeq(document.contents)) {
+        return undefined;
+    }
+    const start = rowStart + from + rest.length - rest.trimStart().length;
+    return document.contents.items.flatMap((item) => {
+        if (!isScalar(item) || !item.range) {
+            return [];
+        }
+        const [itemStart, itemEnd] = item.range;
+        return [
+            {
+                value: unquoted(written.substring(itemStart, itemEnd)),
+                start: start + itemStart,
+                end: start + itemEnd,
+            },
+        ];
+    });
 }
 
 /** A key that its section has already, on a line above. */
