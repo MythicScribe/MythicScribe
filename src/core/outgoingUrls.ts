@@ -102,17 +102,31 @@ export function outgoingUrl(
 const MARKDOWN_LINK =
     /(!?)(\[(?:\\[\s\S]|[^[\]\\]|\[(?:\\[\s\S]|[^[\]\\])*\])*\]\(\s*)(https?:\/\/(?:\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~])|[^\s()\\]|\((?:\\[!-/:-@[-`{-~]|\\(?![!-/:-@[-`{-~])|[^\s()\\])*\))+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/gi;
 
+/** A punctuation character of ASCII: Markdown reads one after a `\` as written. */
+const PUNCTUATION = /[!-/:-@[-`{-~]/g;
+
+/** A punctuation character of ASCII after a `\`. */
+const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION.source})`, 'g');
+
 /** A URL as Markdown reads it from a link: each escaped punctuation character without its `\`. */
 function unescaped(written: string): string {
-    return written.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+    return written.replace(ESCAPED_PUNCTUATION, '$1');
 }
 
 /** A URL that Markdown reads as written: no `\`, and its parentheses one level deep and closed. */
 const READ_AS_WRITTEN = /^(?:[^\s()\\]|\([^\s()\\]*\))*$/;
 
 /** A URL written as a link's target: as it is when Markdown reads it so, else each `\`, `(` and `)` escaped. */
-export function asLinkTarget(url: string): string {
+function asLinkTarget(url: string): string {
     return READ_AS_WRITTEN.test(url) ? url : url.replace(/[\\()]/g, '\\$&');
+}
+
+/**
+ * A Markdown link that shows the text as written, each punctuation character escaped, and opens
+ * the URL.
+ */
+export function markdownLink(text: string, url: string): string {
+    return `[${text.replace(PUNCTUATION, '\\$&')}](${asLinkTarget(url)})`;
 }
 
 /** Whether a stretch of Markdown holds a blank row, which ends a paragraph. */

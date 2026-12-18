@@ -535,7 +535,7 @@ function isListOfObjects(value: unknown): boolean {
 
 /** A base of a wiki, as the shape of the Datasets writes it: an http(s) URL ending in `/`. */
 function isWikiBase(base: string): boolean {
-    return /^https?:\/\/\S+\/$/.test(base) && URL.canParse(base);
+    return isWebUrl(base) && base.endsWith('/');
 }
 
 function isText(value: unknown): value is string {

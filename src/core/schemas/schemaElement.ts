@@ -18,7 +18,15 @@ import {
     SchemaElementTypes,
 } from '../objectInfos';
 import { getSettings } from '../settings';
-import { blankComments, isCommentRow, lineStarts, rowsOf, unquoted } from '../textPlaces';
+import {
+    blankComments,
+    isCommentRow,
+    lineStarts,
+    rowsOf,
+    trimmedWord,
+    unquoted,
+    type Word,
+} from '../textPlaces';
 
 export interface SearchOptions {
     /**
@@ -378,16 +386,16 @@ export function findOptionValues(
     walk(rows, rootFrame(schema, options, text), Infinity, (at, read, stack) => {
         const frame = stack[stack.length - 1];
         if (read.key) {
-            const flowList = flowListOf(rows[at], read.key.end + 1, starts[at]);
-            const scalar = flowList ? undefined : scalarOf(rows[at], read.key.end + 1, starts[at]);
+            const written = writtenFrom(rows[at], read.key.end + 1, starts[at]);
+            const scalar = scalarOf(written);
             byLine.set(at, {
                 key: toSchemaKey(at, read, frame),
-                values: flowList ?? (scalar ? [scalar] : []),
+                values: flowListOf(written) ?? (scalar ? [scalar] : []),
             });
             return;
         }
         const list = stack[stack.length - 2];
-        const scalar = scalarOf(rows[at], read.content, starts[at]);
+        const scalar = scalarOf(writtenFrom(rows[at], read.content, starts[at]));
         if (frame.entry && list?.scope?.kind === 'list' && scalar) {
             byLine.get(list.line)?.values.push(scalar);
         }
@@ -395,32 +403,31 @@ export function findOptionValues(
     return [...byLine.values()].filter(({ values }) => values.length > 0);
 }
 
-/** The scalar of a row from a column on, at `rowStart` in the text: none for a flow or block one. */
-function scalarOf(row: string, from: number, rowStart: number): WrittenScalar | undefined {
-    const rest = blankComments(row).substring(from);
-    const written = rest.trim();
-    if (written === '' || /^[[{|>]/.test(written)) {
+/** What a row writes from a column on, at `rowStart` in the text: no comment, no blanks around. */
+function writtenFrom(row: string, from: number, rowStart: number): Word {
+    return trimmedWord(blankComments(row).substring(from), rowStart + from);
+}
+
+/** The scalar that is written: none for a flow or block one. */
+function scalarOf({ text, start }: Word): WrittenScalar | undefined {
+    if (text === '' || /^[[{|>]/.test(text)) {
         return undefined;
     }
-    const start = rowStart + from + rest.length - rest.trimStart().length;
-    return { value: unquoted(written), start, end: start + written.length };
+    return { value: unquoted(text), start, end: start + text.length };
 }
 
 /**
- * The scalar elements of a flow list (`[a, b]`) that a row holds whole from a column on, at
- * `rowStart` in the text, as YAML reads them; none if the row holds no such list there.
+ * The scalar elements of the flow list (`[a, b]`) that is written whole, as YAML reads them; none
+ * if no such list is.
  */
-function flowListOf(row: string, from: number, rowStart: number): WrittenScalar[] | undefined {
-    const rest = blankComments(row).substring(from);
-    const written = rest.trim();
-    if (!written.startsWith('[')) {
+function flowListOf({ text, start }: Word): WrittenScalar[] | undefined {
+    if (!text.startsWith('[')) {
         return undefined;
     }
-    const document = parseDocument(written);
+    const document = parseDocument(text);
     if (document.errors.length > 0 || !isSeq(document.contents)) {
         return undefined;
     }
-    const start = rowStart + from + rest.length - rest.trimStart().length;
     return document.contents.items.flatMap((item) => {
         if (!isScalar(item) || !item.range) {
             return [];
@@ -428,7 +435,7 @@ function flowListOf(row: string, from: number, rowStart: number): WrittenScalar[
         const [itemStart, itemEnd] = item.range;
         return [
             {
-                value: unquoted(written.substring(itemStart, itemEnd)),
+                value: unquoted(text.substring(itemStart, itemEnd)),
                 start: start + itemStart,
                 end: start + itemEnd,
             },

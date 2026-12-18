@@ -8,8 +8,13 @@ import { getExternalTools } from './datasets/externalTools';
 import { withSpecialCharactersTurnedBack } from './datasets/specialCharacters';
 import type { ExternalTool, ToolHook, ToolParameters } from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
-import { attributesOfMechanicLines, linesOfKeys, type ObjectAttributes } from './mechanicLine';
-import { type AddedParameters, asLinkTarget, outgoingUrl } from './outgoingUrls';
+import {
+    attributesOfMechanicLines,
+    attributeValueOf,
+    linesOfKeys,
+    type ObjectAttributes,
+} from './mechanicLine';
+import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from './outgoingUrls';
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
 import { rowStart } from './textPlaces';
@@ -104,36 +109,23 @@ function matches(toolHook: ToolHook, value: ToolHookValue): boolean {
 }
 
 /**
- * The Tool hooks of the External tools in use that have the form, match the value and are shown,
- * in the order of the tools and of their Tool hooks.
+ * The Tool hooks of the form of the External tools in use, in the order of the External tools and
+ * of their Tool hooks.
  */
-function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHookOfExternalTool[] {
+function toolHooksOfForm(form: ToolHook['form']): ToolHookOfExternalTool[] {
     return getExternalTools().flatMap((tool) =>
         (tool.hooks ?? [])
-            .filter(
-                (toolHook) =>
-                    toolHook.form === form &&
-                    matches(toolHook, value) &&
-                    isToolHookShown(toolHookKey(tool, toolHook), toolHook.shown)
-            )
+            .filter((toolHook) => toolHook.form === form)
             .map((toolHook) => ({ tool, toolHook }))
     );
 }
 
-/**
- * The value of another attribute of the value's object, by any of its names: as written, or else
- * its default value in the Datasets. None for a value of an Option.
- */
-function attributeOf(value: ToolHookValue, name: string): string | undefined {
-    const object = value.object;
-    if (!object) {
-        return undefined;
-    }
-    const known = object.object.mechanic?.getAttributeByName(name);
-    const written = object.attributes.find((attribute) =>
-        known ? attribute.attribute === known : attribute.name.toLowerCase() === name.toLowerCase()
+/** The Tool hooks of the form that match the value and are shown, in their order. */
+function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHookOfExternalTool[] {
+    return toolHooksOfForm(form).filter(
+        ({ tool, toolHook }) =>
+            matches(toolHook, value) && isToolHookShown(toolHookKey(tool, toolHook), toolHook.shown)
     );
-    return written?.value ?? known?.default_value ?? undefined;
 }
 
 /** The parameters, by name, with their values: one with no value is left out. */
@@ -147,7 +139,8 @@ function parametersOf(
         if ('value' in parameter) {
             written = withSpecialCharactersTurnedBack(value.value);
         } else if ('attribute' in parameter) {
-            written = attributeOf(value, parameter.attribute);
+            // Another attribute of the value's object: none for a value of an Option.
+            written = value.object && attributeValueOf(value.object, parameter.attribute);
         } else {
             written = parameter.constant;
         }
@@ -156,6 +149,11 @@ function parametersOf(
         }
     }
     return found;
+}
+
+/** Where a URL of the Tool hook is shown: in the campaign `tools`, with its form as content. */
+function shownAtOf(toolHook: ToolHook): ShownAt {
+    return { campaign: 'tools', content: toolHook.form };
 }
 
 /** The parameters of the Tool hook's URL with the value, in its query and its anchor. */
@@ -171,11 +169,7 @@ function toolHookParameters(toolHook: ToolHook, value: ToolHookValue): AddedPara
  * hook, tagged by `outgoingUrl` in the campaign `tools`, with the Tool hook's form as content.
  */
 function toolHookUrl(tool: ExternalTool, toolHook: ToolHook, value: ToolHookValue): string {
-    return outgoingUrl(
-        tool.url,
-        { campaign: 'tools', content: toolHook.form },
-        toolHookParameters(toolHook, value)
-    );
+    return outgoingUrl(tool.url, shownAtOf(toolHook), toolHookParameters(toolHook, value));
 }
 
 /** A link of a Tool hook: what it says, and the URL it opens. */
@@ -214,17 +208,9 @@ export function toolHookLinksAt(
     return undefined;
 }
 
-/**
- * The Markdown of a hover with these links, one on each row. The titles are the data's, shown as
- * written: each punctuation character that Markdown reads is escaped.
- */
+/** The Markdown of a hover with these links, one on each row, their titles shown as written. */
 export function toolHookHoverText(links: readonly ToolHookLink[]): string {
-    return links
-        .map(
-            ({ title, url }) =>
-                `[${title.replace(/[!-/:-@[-`{-~]/g, '\\$&')}](${asLinkTarget(url)})`
-        )
-        .join('\n\n');
+    return links.map(({ title, url }) => markdownLink(title, url)).join('\n\n');
 }
 
 /** The command that a Tool hook's Mark runs: it opens a URL as `openUrl` does, with its arguments. */
@@ -264,11 +250,7 @@ export function toolHookMarks(
     nodes: readonly NodeOfMarks[],
     uri?: string
 ): ToolHookMark[] {
-    const toolHooks = getExternalTools().flatMap((tool) =>
-        (tool.hooks ?? [])
-            .filter((toolHook) => toolHook.form === 'mark')
-            .map((toolHook) => ({ tool, toolHook }))
-    );
+    const toolHooks = toolHooksOfForm('mark');
     if (toolHooks.length === 0) {
         return [];
     }
@@ -367,7 +349,7 @@ function markOf(
         command: {
             title: toolHook.title,
             command: OPEN_TOOL_HOOK,
-            arguments: [tool.url, { campaign: 'tools', content: toolHook.form }, parameters],
+            arguments: [tool.url, shownAtOf(toolHook), parameters],
         },
         reads,
     };

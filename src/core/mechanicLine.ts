@@ -20,6 +20,7 @@ import {
     rowEnd,
     rowStart,
     startsComment,
+    trimmedWord,
     unquoted,
     type Word,
 } from '@core/textPlaces';
@@ -77,6 +78,22 @@ interface WrittenAttribute {
 export interface ObjectAttributes {
     object: LineObject;
     attributes: WrittenAttribute[];
+}
+
+/**
+ * The value of an attribute of the object, by any of its names: as written, or else its default
+ * value in the Datasets. An object that no Dataset knows has the attributes written by the name,
+ * whatever the capital letters.
+ */
+export function attributeValueOf(
+    { object, attributes }: ObjectAttributes,
+    name: string
+): string | undefined {
+    const known = object.mechanic?.getAttributeByName(name);
+    const written = attributes.find((attribute) =>
+        known ? attribute.attribute === known : attribute.name.toLowerCase() === name.toLowerCase()
+    );
+    return written?.value ?? known?.default_value ?? undefined;
 }
 
 /** What is at a place of a mechanic line. */
@@ -285,18 +302,7 @@ export function readMechanicLines(
  */
 export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineObject[] {
     const objects: LineObject[] = [];
-    const keys = allKeys(text);
-    keys.forEach((key, index) => {
-        const lines = linesOf(key.name);
-        if (!lines) {
-            return;
-        }
-        const reader = new Reader(text, rowEnd(text, key.at), lines, {
-            object: (object) => objects.push(object),
-        });
-        reader.readTo(keys[index + 1]?.at ?? text.length);
-        reader.finish();
-    });
+    readListsOfLines(text, linesOf, { object: (object) => objects.push(object) });
     return objects;
 }
 
@@ -308,18 +314,22 @@ export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineO
  */
 export function attributesOfMechanicLines(text: string, linesOf: LinesOfKey): ObjectAttributes[] {
     const found: ObjectAttributes[] = [];
+    readListsOfLines(text, linesOf, { braces: (object) => found.push(object) });
+    return found;
+}
+
+/** Reads each list under a key that holds Mechanic lines, once, telling the listeners. */
+function readListsOfLines(text: string, linesOf: LinesOfKey, listeners: Listeners): void {
     const keys = allKeys(text);
     keys.forEach((key, index) => {
         const lines = linesOf(key.name);
         if (!lines) {
             return;
         }
-        const reader = new Reader(text, rowEnd(text, key.at), lines, {
-            braces: (object) => found.push(object),
-        });
+        const reader = new Reader(text, rowEnd(text, key.at), lines, listeners);
         reader.readTo(keys[index + 1]?.at ?? text.length);
+        reader.finish();
     });
-    return found;
 }
 
 /** Each key of the text, in order. */
@@ -662,9 +672,10 @@ class Reader {
         if (!attribute?.name || valueStart === undefined) {
             return;
         }
-        const raw = this.text.substring(valueStart, this.at);
-        const written = raw.trim();
-        const start = valueStart + raw.length - raw.trimStart().length;
+        const { text: written, start } = trimmedWord(
+            this.text.substring(valueStart, this.at),
+            valueStart
+        );
         // MythicMobs reads a value in double quotes without them.
         const value = written.startsWith('"') ? unquoted(written) : written;
         args.written.push({

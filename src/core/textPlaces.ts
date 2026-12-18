@@ -1,7 +1,8 @@
 /**
  * Places in the plain text of a file: where its rows start and end, where its comments are, where
  * its Nodes start, which symbol the cursor is after, what follows the dash of an entry, and what a
- * scalar is without its quotes. Other modules ask here instead of writing these rules again.
+ * scalar is without its quotes or the blanks around it. Other modules ask here instead of writing
+ * these rules again.
  * The links module and the reader of Nodes count every place from the start of the file.
  */
 import { Position, Range } from 'vscode-languageserver-types';
@@ -313,6 +314,11 @@ export function unquoted(scalar: string): string {
     }
     const inner = scalar.slice(1, -1);
     return quote === "'" ? inner.replace(/''/g, "'") : inner;
+}
+
+/** What a stretch of a text that starts at `at` says without the blanks around it, and where. */
+export function trimmedWord(stretch: string, at: number): Word {
+    return { text: stretch.trim(), start: at + stretch.length - stretch.trimStart().length };
 }
 
 /** Whether a row starts an entry of a list: a `-`, then a blank or nothing. */
