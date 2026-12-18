@@ -42,9 +42,11 @@ const URL_OF_HI =
 async function hoverAt(textWithCursor: string) {
     const { text, offset } = splitCursor(textWithCursor);
     const document = await newFile(text);
+    // By row and column, not by offset: the document may end its rows with `\r\n`.
+    const before = text.substring(0, offset).split('\n');
     const hover = await hoverProviderOf(hoverProvider).provideHover(
         document,
-        document.positionAt(offset),
+        new vscode.Position(before.length - 1, before[before.length - 1].length),
         new vscode.CancellationTokenSource().token
     );
     return { hover, document };

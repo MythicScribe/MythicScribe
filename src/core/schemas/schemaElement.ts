@@ -346,7 +346,7 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions = 
 }
 
 /** A scalar of a text: what YAML reads, and where it is written. */
-export interface WrittenScalar {
+interface WrittenScalar {
     /** Without the quotes around it. */
     value: string;
     /** Where it starts and ends in the text, quotes included. */

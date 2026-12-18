@@ -62,7 +62,7 @@ interface LineAttribute {
 }
 
 /** An attribute written in the braces of an object, with its value. */
-export interface WrittenAttribute {
+interface WrittenAttribute {
     name: string;
     /** What the dataset says about it, if it knows the object and the name. */
     attribute?: MythicAttribute;

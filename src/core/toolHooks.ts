@@ -20,7 +20,7 @@ interface TextPlace {
  * A value of a config file that a Tool hook can match: of an attribute on a Mechanic line, or of
  * an Option, whose Enum or Text marker says what it is.
  */
-export interface ToolHookValue {
+interface ToolHookValue {
     /** As MythicMobs reads it: the elements of a list, such as a `Lore`, one on each row. */
     value: string;
     /** Where it is written: the value, or each element of its list. */
@@ -34,7 +34,7 @@ export interface ToolHookValue {
 }
 
 /** A Tool hook, and the External tool that has it. */
-export interface ToolHookOfTool {
+interface ToolHookOfTool {
     tool: ExternalTool;
     toolHook: ToolHook;
 }
@@ -47,7 +47,7 @@ type ValuesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
  * attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
  * Option is one value, of all its elements.
  */
-export function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolHookValue[] {
+function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolHookValue[] {
     const values: ToolHookValue[] = [];
     if (type.schema) {
         for (const { key, values: written } of findOptionValues(text, type.schema, { uri })) {
@@ -84,7 +84,7 @@ export function toolHookValues(text: string, type: ValuesFileType, uri?: string)
  * Whether the Tool hook is shown: as `MythicScribe.toolHooks` says, by its key `<tool>.<hook>`, or
  * else as its Dataset's `shown` says.
  */
-export function isToolHookShown(tool: ExternalTool, toolHook: ToolHook): boolean {
+function isToolHookShown(tool: ExternalTool, toolHook: ToolHook): boolean {
     return getSettings().toolHookShown(`${tool.name}.${toolHook.name}`) ?? toolHook.shown;
 }
 
@@ -98,7 +98,7 @@ function matches(toolHook: ToolHook, value: ToolHookValue): boolean {
  * The Tool hooks of the External tools in use that have the form, match the value and are shown,
  * in the order of the tools and of their Tool hooks.
  */
-export function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHookOfTool[] {
+function matchingToolHooks(value: ToolHookValue, form: ToolHook['form']): ToolHookOfTool[] {
     return getExternalTools().flatMap((tool) =>
         (tool.hooks ?? [])
             .filter(
@@ -150,7 +150,7 @@ function parametersOf(
 }
 
 /** The parameters of the Tool hook's URL with the value, in its query and its anchor. */
-export function toolHookParameters(toolHook: ToolHook, value: ToolHookValue): AddedParameters {
+function toolHookParameters(toolHook: ToolHook, value: ToolHookValue): AddedParameters {
     return {
         query: parametersOf(toolHook.query, value),
         anchor: parametersOf(toolHook.anchor, value),
@@ -161,7 +161,7 @@ export function toolHookParameters(toolHook: ToolHook, value: ToolHookValue): Ad
  * The URL that the Tool hook opens with the value: the tool's, with the parameters of the Tool
  * hook, tagged by `outgoingUrl` in the campaign `tools`, with the Tool hook's form as content.
  */
-export function toolHookUrl(tool: ExternalTool, toolHook: ToolHook, value: ToolHookValue): string {
+function toolHookUrl(tool: ExternalTool, toolHook: ToolHook, value: ToolHookValue): string {
     return outgoingUrl(
         tool.url,
         { campaign: 'tools', content: toolHook.form },
