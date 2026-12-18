@@ -487,7 +487,9 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
     /**
      * Drops the marks of a document that an edit made wrong, until it is read again, and says
      * whether it dropped any. A change that adds or takes away a line break moves the rows below
-     * it: every mark from its row down goes. One within a row drops the delay of that row, and
+     * it: every mark from its row down goes, and each Tool hook's Mark above it that opens its
+     * tool with values from its row down, as one of scope `node` on the Node's name, or one of
+     * scope `line` on the first row of a list. One within a row drops the delay of that row, and
      * each Tool hook's Mark that opens its tool with a value of that row.
      */
     edited(uri: string, changes: readonly TextChange[]): boolean {
@@ -506,13 +508,15 @@ export class NodeStore implements NodeLookup, LambdaMechanicLookup {
             }
         }
         const count = document.marks.length;
+        const movedIn = ({ end }: Range) =>
+            firstMovedRow !== undefined && end.line >= firstMovedRow;
         const typedIn = ({ start, end }: Range) =>
             [...typedRows].some((row) => start.line <= row && row <= end.line);
         document.marks = document.marks.filter(
             (mark) =>
-                !(firstMovedRow !== undefined && mark.range.end.line >= firstMovedRow) &&
+                !movedIn(mark.range) &&
                 !(mark.kind === 'delayTracking' && typedRows.has(mark.range.start.line)) &&
-                !(mark.kind === 'toolHook' && typedIn(mark.reads))
+                !(mark.kind === 'toolHook' && (movedIn(mark.reads) || typedIn(mark.reads)))
         );
         return document.marks.length < count;
     }

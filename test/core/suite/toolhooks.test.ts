@@ -747,6 +747,31 @@ suite('Tool hooks', () => {
             store.edited(uri, typedOn(1));
             assert.deepStrictEqual(marks(), []);
         });
+
+        test("a line break among the values of a Mark of scope node, below the Node's name, drops the Mark; one below its values keeps it", () => {
+            setExternalTools([tool('Zzz Sounds', { ...playOnRows, scope: 'node' })]);
+            const store = new NodeStore();
+            const uri = 'untitled:broken.yml';
+            store.replaceDocument(
+                uri,
+                itemType,
+                'Sword:\n  Sound: a.b\n  Skills:\n  - zzzm{s=c.d}\n  Display: Hi\n'
+            );
+            const marks = () =>
+                store.marksOf(uri).filter((mark) => mark.kind === 'toolHook').length;
+            const lineBreakAt = (line: number) => [
+                {
+                    range: { start: { line, character: 2 }, end: { line, character: 2 } },
+                    text: '\n',
+                },
+            ];
+
+            store.edited(uri, lineBreakAt(4));
+            assert.strictEqual(marks(), 1);
+
+            store.edited(uri, lineBreakAt(2));
+            assert.strictEqual(marks(), 0);
+        });
     });
 
     suite('the setting MythicScribe.toolHooks', () => {
