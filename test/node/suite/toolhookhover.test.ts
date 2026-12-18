@@ -89,7 +89,7 @@ suite('Tool hooks in a hover', () => {
     });
 
     test('a Text value has a hover with the link of the Tool hook, over the value', async () => {
-        const { hover, document } = await hoverAt('Zed:\n  Skills:\n  - zzzsay{m=H|i} @self');
+        const { hover, document } = await hoverAt('Zed:\n  Skills:\n  - zzzsay{m=H|i}');
 
         const [markdown, ...more] = markdownOf(hover);
         assert.deepStrictEqual(more, []);
@@ -99,13 +99,13 @@ suite('Tool hooks in a hover', () => {
     });
 
     test('a value that no Tool hook matches has no hover', async () => {
-        const { hover } = await hoverAt('Zed:\n  Skills:\n  - zzzsay{m=Hi;times=|2} @self');
+        const { hover } = await hoverAt('Zed:\n  Skills:\n  - zzzsay{m=Hi;times=|2}');
 
         assert.strictEqual(hover, undefined);
     });
 
     test("the hover of a Text attribute's name is the attribute's, with no link", async () => {
-        const { hover } = await hoverAt('Zed:\n  Skills:\n  - zzzsay{|m=Hi} @self');
+        const { hover } = await hoverAt('Zed:\n  Skills:\n  - zzzsay{|m=Hi}');
 
         const text = markdownOf(hover)
             .map(({ value }) => value)

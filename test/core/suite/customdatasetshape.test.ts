@@ -85,6 +85,15 @@ function builtInPlaceholders(plugin: string) {
     return shippedDatasets().placeholders[plugin];
 }
 
+/** The shipped Special characters, as `[tag, character]`: at least two, whose characters are no tag. */
+function shippedSpecialCharacters(): [string, string][] {
+    const found = Object.entries(shippedDatasets().specialCharacters).filter(
+        ([, character]) => !character.includes('<')
+    );
+    assert.ok(found.length >= 2, 'the shipped Datasets have two Special characters');
+    return found;
+}
+
 /** Whether each Minecraft version has every one of these values, as it has when none says otherwise. */
 function isOfEachVersion(values: NonNullable<Enum['values']>): boolean {
     const listed = Object.values(values);
@@ -863,28 +872,36 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test("a Custom dataset's Special character of a built-in tag wins, a later Custom dataset's over it, and a new tag is added", async function () {
         this.timeout(60000);
+        const [[replaced], [kept, keptCharacter]] = shippedSpecialCharacters();
         await load(
             entryOf(
                 'earlierchars.json',
-                customDatasetFile({ specialCharacters: { '<&co>': '!', '<&zzz>': 'Z' } })
+                customDatasetFile({ specialCharacters: { [replaced]: '!', '<&zzz>': 'Z' } })
             ),
-            entryOf('laterchars.json', customDatasetFile({ specialCharacters: { '<&co>': '?' } }))
+            entryOf(
+                'laterchars.json',
+                customDatasetFile({ specialCharacters: { [replaced]: '?' } })
+            )
         );
 
-        assert.strictEqual(withSpecialCharactersTurnedBack('a<&co>b<&zzz>c<&sq>'), "a?bZc'");
+        assert.strictEqual(
+            withSpecialCharactersTurnedBack(`a${replaced}b<&zzz>c${kept}`),
+            `a?bZc${keptCharacter}`
+        );
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
     test('a specialCharacters that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
         this.timeout(60000);
         // Each with a good Special character of a built-in tag, which is left out with the rest.
+        const [[builtIn, character]] = shippedSpecialCharacters();
         const broken: unknown[] = [
-            ['<&co>', '!'],
-            { '<&co>': '!', zzz: 'Z' },
-            { '<&co>': '!', '<&z z>': 'Z' },
-            { '<&co>': '!', '<<&zzz>': 'Z' },
-            { '<&co>': '!', '<&zzz>': '' },
-            { '<&co>': '!', '<&zzz>': 7 },
+            [builtIn, '!'],
+            { [builtIn]: '!', zzz: 'Z' },
+            { [builtIn]: '!', '<&z z>': 'Z' },
+            { [builtIn]: '!', '<<&zzz>': 'Z' },
+            { [builtIn]: '!', '<&zzz>': '' },
+            { [builtIn]: '!', '<&zzz>': 7 },
         ];
         for (const specialCharacters of broken) {
             errors.length = 0;
@@ -901,7 +918,7 @@ suite('Custom datasets in the Dataset shape', () => {
             assert.ok(
                 ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadchars')
             );
-            assert.strictEqual(withSpecialCharactersTurnedBack('a<&co>b'), 'a:b');
+            assert.strictEqual(withSpecialCharactersTurnedBack(`a${builtIn}b`), `a${character}b`);
             assert.deepStrictEqual(
                 errors.map(
                     (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]

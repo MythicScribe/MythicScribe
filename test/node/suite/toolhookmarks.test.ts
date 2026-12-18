@@ -56,7 +56,7 @@ const global = vscode.ConfigurationTarget.Global;
 
 /** A mob file with a Text on row 2, read by the store of this copy of the extension. */
 async function readMob(): Promise<vscode.TextDocument> {
-    const document = await newFile('Zed:\n  Skills:\n  - zzzsay{m=Hi} @self\n');
+    const document = await newFile('Zed:\n  Skills:\n  - zzzsay{m=Hi}\n');
     nodeStore.replaceDocument(
         fromVsUri(document.uri),
         fileTypeOf(document) as NodeFileType,

@@ -206,7 +206,7 @@ suite('Tool hooks', () => {
             setExternalTools([tool('Zzz Preview', preview)]);
 
             assert.deepStrictEqual(
-                urlsAt('Sword:\n  Skills:\n  - zzzm{msg="<green>Hi| there";v=2} @self'),
+                urlsAt('Sword:\n  Skills:\n  - zzzm{msg="<green>Hi| there";v=2}'),
                 [`https://zzz.example/?mode=lore&input=%3Cgreen%3EHi%20there&${HOVER_TAGS}`]
             );
             assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzmessage{message=H|i}'), [
@@ -217,10 +217,9 @@ suite('Tool hooks', () => {
         test("a Text attribute of a mechanic in an inline skill's list matches", () => {
             setExternalTools([tool('Zzz Preview', preview)]);
 
-            assert.deepStrictEqual(
-                urlsAt('Sword:\n  Skills:\n  - skill{s=[ - zzzm{m=H|i} ]} @self'),
-                [`https://zzz.example/?mode=lore&input=Hi&${HOVER_TAGS}`]
-            );
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - skill{s=[ - zzzm{m=H|i} ]}'), [
+                `https://zzz.example/?mode=lore&input=Hi&${HOVER_TAGS}`,
+            ]);
         });
 
         test("a value of a Custom dataset's attribute matches", () => {
@@ -282,7 +281,7 @@ suite('Tool hooks', () => {
             setExternalTools([tool('Zzz Sounds', play)]);
 
             assert.deepStrictEqual(
-                urlsAt('Sword:\n  Skills:\n  - zzzm{s=entity.zombie.am|bient;v=0.5} @self'),
+                urlsAt('Sword:\n  Skills:\n  - zzzm{s=entity.zombie.am|bient;v=0.5}'),
                 [`https://zzz.example/?sound=entity.zombie.ambient&vol=0.5&${HOVER_TAGS}`]
             );
         });
@@ -324,13 +323,20 @@ suite('Tool hooks', () => {
         });
 
         suite('Special characters', () => {
-            setup(() => setSpecialCharacters(shippedDatasets().specialCharacters));
+            /** The Special characters of these tests: `<^zdot2>` gives another tag. */
+            const zzzCharacters = {
+                '<&zco>': ':',
+                '<&zsq>': "'",
+                '<&zlt>': '<',
+                '<^zdot2>': '<^zdot>',
+            };
+            setup(() => setSpecialCharacters(zzzCharacters));
             teardown(() => setSpecialCharacters(shippedDatasets().specialCharacters));
 
             test('a value is sent with its Special character turned back into its character', () => {
                 setExternalTools([tool('Zzz Preview', preview)]);
 
-                assert.deepStrictEqual(urlsAt('Sword:\n  Display: Hello<&co> wo|rld'), [
+                assert.deepStrictEqual(urlsAt('Sword:\n  Display: Hello<&zco> wo|rld'), [
                     `https://zzz.example/?mode=lore&input=Hello%3A%20world&${HOVER_TAGS}`,
                 ]);
             });
@@ -342,6 +348,7 @@ suite('Tool hooks', () => {
             }
 
             test('each Special character of the data is turned back into its character', () => {
+                setSpecialCharacters(shippedDatasets().specialCharacters);
                 setExternalTools([tool('Zzz Preview', preview)]);
                 const specialCharacters = Object.entries(shippedDatasets().specialCharacters);
                 assert.ok(
@@ -362,8 +369,8 @@ suite('Tool hooks', () => {
                 setExternalTools([tool('Zzz Preview', preview)]);
 
                 assert.strictEqual(
-                    inputAt('Sword:\n  Display: It<&sq>s a <^dot2> o|r <&lt>&co>'),
-                    "It's a <^dot> or <&co>"
+                    inputAt('Sword:\n  Display: It<&zsq>s a <^zdot2> o|r <&zlt>&zco>'),
+                    "It's a <^zdot> or <&zco>"
                 );
             });
 
@@ -383,8 +390,8 @@ suite('Tool hooks', () => {
                 setExternalTools([tool('Zzz Preview', preview)]);
 
                 assert.strictEqual(
-                    inputAt('Sword:\n  Display: Hello<&co> wo|rld'),
-                    'Hello<&co> world'
+                    inputAt('Sword:\n  Display: Hello<&zco> wo|rld'),
+                    'Hello<&zco> world'
                 );
             });
 
@@ -395,17 +402,17 @@ suite('Tool hooks', () => {
                         query: {
                             input: { value: true },
                             sound: { attribute: 'sound' },
-                            mode: { constant: 'a<&co>b' },
+                            mode: { constant: 'a<&zco>b' },
                         },
                     }),
                 ]);
 
-                const [url] = urlsAt('Sword:\n  Skills:\n  - zzzm{m=x<&co>|y;s=a<&co>b}');
+                const [url] = urlsAt('Sword:\n  Skills:\n  - zzzm{m=x<&zco>|y;s=a<&zco>b}');
                 const query = new URL(url).searchParams;
 
                 assert.deepStrictEqual(
                     [query.get('input'), query.get('sound'), query.get('mode')],
-                    ['x:y', 'a<&co>b', 'a<&co>b']
+                    ['x:y', 'a<&zco>b', 'a<&zco>b']
                 );
             });
         });
@@ -442,8 +449,7 @@ suite('Tool hooks', () => {
 
         test('a Tool hook of scope line marks each row with a value it matches, with its title', () => {
             setExternalTools([tool('Zzz Sounds', playOnRows)]);
-            const text =
-                'Sword:\n  Sound: a.b\n  Skills:\n  - zzzm{s=c.d;v=2} @self\n  - zzzm{m=Hi}\n';
+            const text = 'Sword:\n  Sound: a.b\n  Skills:\n  - zzzm{s=c.d;v=2}\n  - zzzm{m=Hi}\n';
 
             assert.deepStrictEqual(marksOf(text), [
                 { row: 1, title: 'Play here', url: `https://zzz.example/?sound=a.b&${MARK_TAGS}` },
@@ -458,16 +464,13 @@ suite('Tool hooks', () => {
         test('a row with two values it matches has one Mark, of the first', () => {
             setExternalTools([tool('Zzz Sounds', playOnRows)]);
 
-            assert.deepStrictEqual(
-                marksOf('Sword:\n  Skills:\n  - zzzm{s=a.b} @self ~onUse ?zzzm{s=c.d}\n'),
-                [
-                    {
-                        row: 2,
-                        title: 'Play here',
-                        url: `https://zzz.example/?sound=a.b&vol=1&${MARK_TAGS}`,
-                    },
-                ]
-            );
+            assert.deepStrictEqual(marksOf('Sword:\n  Skills:\n  - zzzm{s=a.b;s=c.d}\n'), [
+                {
+                    row: 2,
+                    title: 'Play here',
+                    url: `https://zzz.example/?sound=a.b&vol=1&${MARK_TAGS}`,
+                },
+            ]);
         });
 
         test('a Tool hook of scope node marks the name of each Node with a match, numbering the matches from 0', () => {
