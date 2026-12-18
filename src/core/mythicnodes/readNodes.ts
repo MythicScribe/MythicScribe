@@ -6,7 +6,6 @@
 import type { Command, Range } from 'vscode-languageserver-types';
 import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import { optionsAskedOf } from '@core/datasets/composedEnums';
-import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
@@ -36,8 +35,7 @@ import { MobMythicNode, MythicNode } from './MythicNode';
 export type NodeFileType = LinkFileType & { kind: NodeKind };
 
 /** A kind of mark, named as in the setting that turns it on (`decorationOptions`). */
-export type MarkKind =
-    'delayTracking' | 'soundPlayback' | 'specificSoundPlayback' | 'createMetaskillDocumentation';
+export type MarkKind = 'delayTracking' | 'createMetaskillDocumentation';
 
 /** Something drawn on a range: a text after it, a CodeLens, or both. */
 export interface NodeMark {
@@ -262,7 +260,7 @@ function readRepeatedKeys(
     }
 }
 
-/** What the body says besides its Links: sounds, delays, variables and the like. */
+/** What the body says besides its Links: delays, variables and the like. */
 function readBody(reader: NodeReader): void {
     const { node, body } = reader;
     if (node.type === 'metaskill') {
@@ -271,7 +269,6 @@ function readBody(reader: NodeReader): void {
     if (body.trim() === '') {
         return;
     }
-    readSounds(reader);
     for (const option of reader.askedOptions) {
         const value = firstEntry(body, option);
         if (value !== undefined) {
@@ -373,96 +370,6 @@ export function lambdaMechanicsIn(text: string, fileType: NodeFileType, uri: str
         ({ start, keyRow, key }) =>
             lambdaMechanicFrom(uncommentRows(text.substring(start, keyRow)), key.text, uri) ?? []
     );
-}
-
-// --- Sounds ---
-
-type SoundMap = { sound: string; pitch: string; volume: string };
-
-/** The names of the sound mechanic and its attributes, as the mechanics are now. */
-function soundMechanicInfo() {
-    const mechanic = registryOf('mechanic')?.getMechanicByName('sound');
-    if (!mechanic) {
-        return undefined;
-    }
-    const attribute = (name: string) => mechanic.getAttributeByName(name);
-    const namesOf = (name: string) => (attribute(name)?.name ?? []).map((n) => n.toLowerCase());
-    return {
-        mechanic: mechanic.name.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
-        sound: namesOf('sound'),
-        pitch: namesOf('pitch'),
-        volume: namesOf('volume'),
-        defaults: {
-            pitch: attribute('pitch')?.default_value || '1',
-            volume: attribute('volume')?.default_value || '1',
-        },
-    };
-}
-
-/** Each sound mechanic offers to play its sound, and the Node to play them all. */
-function readSounds({ node, body, bodyStart, range, reading }: NodeReader): void {
-    const info = soundMechanicInfo();
-    if (!info) {
-        return;
-    }
-    const sounds: SoundMap[] = [];
-    const regex = new RegExp(`- (?<name>${info.mechanic.join('|')}){(?<args>.*)}`, 'gm');
-    for (const match of body.matchAll(regex)) {
-        const args = match
-            .groups!.args.split(';')
-            .map((arg) => arg.split('=').map((part) => part.trim()))
-            .filter(([attribute, value]) => attribute && value);
-        const valueOf = (names: string[]) =>
-            args.find(([attribute]) => names.includes(attribute.toLowerCase()))?.[1];
-        const sound = valueOf(info.sound)?.replace(/^minecraft:/gm, '');
-        const value = sound
-            ? getScribeEnumHandler().getEnum('sound')?.getDataset().get(sound.toLowerCase())
-            : undefined;
-        const firstSound = value?.sounds?.[0];
-        if (!firstSound) {
-            continue;
-        }
-        const pitch = Math.min(Math.max(Number.parseFloat(valueOf(info.pitch) ?? ''), 0.5), 2.0);
-        const volume = Math.min(Math.max(Number.parseFloat(valueOf(info.volume) ?? ''), 0), 1);
-        const soundMap = {
-            sound: firstSound,
-            pitch: pitch && !Number.isNaN(pitch) ? pitch.toString() : info.defaults.pitch,
-            volume: volume && !Number.isNaN(volume) ? volume.toString() : info.defaults.volume,
-        };
-        sounds.push(soundMap);
-        const start = bodyStart + match.index;
-        reading.marks.push({
-            kind: 'specificSoundPlayback',
-            range: range(start, start + match[0].length),
-            command: {
-                title: `▶ Play sound`,
-                command: 'MythicScribe.external.minecraftsounds.playback',
-                arguments: [
-                    undefined,
-                    { s0: soundMap.sound, p0: soundMap.pitch, v0: soundMap.volume },
-                ],
-            },
-        });
-    }
-    if (sounds.length === 0) {
-        return;
-    }
-    node.metadata.set('soundPlayback', sounds);
-    const soundList: Record<string, string> = {};
-    sounds.forEach((sound, index) => {
-        soundList[`s${index}`] = sound.sound;
-        soundList[`p${index}`] = sound.pitch;
-        soundList[`v${index}`] = sound.volume;
-    });
-    reading.marks.push({
-        kind: 'soundPlayback',
-        range: node.name.range,
-        command: {
-            title: `▶ Play all sounds`,
-            command: 'MythicScribe.external.minecraftsounds.playback',
-            arguments: [undefined, soundList],
-        },
-    });
 }
 
 // --- Metaskills ---

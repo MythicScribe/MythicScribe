@@ -16,14 +16,6 @@ class NodeDecorations {
                 margin: '0 0 0 1em',
             },
         },
-        soundPlayback: {
-            gutterIconPath: undefined,
-            gutterIconSize: 'contain',
-        },
-        specificSoundPlayback: {
-            gutterIconPath: undefined,
-            gutterIconSize: 'contain',
-        },
         createMetaskillDocumentation: {
             gutterIconPath: undefined,
             gutterIconSize: 'contain',
@@ -31,14 +23,6 @@ class NodeDecorations {
     };
 
     public addContext(context: vscode.ExtensionContext) {
-        const soundImage = vscode.Uri.joinPath(
-            context.extensionUri,
-            'assets',
-            'utils',
-            'minecraftsounds.png'
-        );
-        this.registry.soundPlayback.gutterIconPath = soundImage;
-        this.registry.specificSoundPlayback.gutterIconPath = soundImage;
         context.subscriptions.push({ dispose: () => this.types.forEach((type) => type.dispose()) });
     }
 

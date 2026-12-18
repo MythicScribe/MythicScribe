@@ -45,7 +45,7 @@ suite('An outgoing URL', () => {
         const query = { search: 'bell' };
         const anchor = { s0: 'minecraft:block.bell.use' };
         const parameters = { query, anchor };
-        outgoingUrl('https://minecraftsounds.com', shownAt, parameters);
+        outgoingUrl('https://example.com', shownAt, parameters);
         assert.deepStrictEqual(shownAt, { campaign: 'tools', content: 'command' });
         assert.deepStrictEqual(query, { search: 'bell' });
         assert.deepStrictEqual(anchor, { s0: 'minecraft:block.bell.use' });

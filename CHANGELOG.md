@@ -6,7 +6,6 @@
 - It is now possible to create specially-made comments on top of Metaskills in order for them to be treated like fully fledged mechanics, with attributes completions and the likes
   - The comment will need to have inside a `@mechanic` string
   - Only the text that is *after* the `@mechanic` string will be parsed to make the mechanic 
-- `decorationOptions.specificSoundPlayback` configuration to better handle what kind of sound playback decorations should pop up. This configuration defaults to false, hiding all sound playback decoration *except* for the ones on top of Metaskills to play all sounds inside of it. If you want to hide *those* too, the `decorationOptions.soundPlayback` configuration can be set to false to hide those specifically
 - Completion support for variable placeholders' meta keywords
 - `MythicScribe.checks` configuration: a level (`off`, `information`, `warning` or `error`) for each kind of problem that MythicScribe shows in the Problems panel, its Checks: `duplicate-template`, `duplicate-entry` and `missing-node`. All are `off` by default. A change shows at once, without a reload. See "Checks" in the README
 - The `duplicate-key` Check, `off` by default: a key written twice in the same section, at any depth, such as `Options` twice in one mob or `AbleToHunt` twice in its `Options`, and two nodes of one name in a file. See "Checks" in the README
@@ -58,7 +57,6 @@ ExampleMetaskill:
 - Placeholders follow `MythicScribe.enabledPlugins`: turning a plugin off, such as MythicCrucible, hides its placeholders in completions, as it hides its mechanics. Before, every built-in placeholder was offered whatever the setting
 - File types follow `MythicScribe.enabledPlugins`: with a plugin turned off, such as MythicRPG, a file of one of its file types, such as an archetype, has no file type, so no schema and no Nodes; it is still a MythicMobs file, and no other file type takes it. Turning the plugin back on gives the file its file type and Nodes again. A file type of a Custom Dataset follows its `plugin` the same way. Before, every file type was used whatever the setting
 - An entry of the Problems panel has the severity of its Check's level, and the name of the Check as its code. Before, every one was a warning
-- `decorationOptions.soundPlayback` now only handles the sound playback decoration on top of metaskills, and not those on top of sound mechanics
 - With the `GitHub` dataset source, the datasets come as one file, downloaded in the background at startup and when you run "Load datasets": only when it changed, and never with `Local`. Newer datasets are used from the next start, or at once with "Reload now", file types and Minecraft versions included. A download that fails or is broken never replaces the datasets you have, and an extension update with newer built-in datasets uses those. The datasets that earlier versions downloaded, file by file, are deleted
 - When GitHub is too busy, has a server error or cannot be reached, the `GitHub` dataset source asks once more through jsDelivr (`cdn.jsdelivr.net`), whose copy can be up to 12 hours older: it is used only when it is newer than the datasets you have
 - The datasets have a new format, and come with the extension as one file. A datasets file that cannot be read never replaces the datasets in use. The `data` folder stays for earlier versions
@@ -111,7 +109,8 @@ ExampleMetaskill:
 - Deprecated `MythicScribe.enableFileSpecificSuggestions` configuration.
 - `MythicScribe.diagnosticsPolicy` configuration, replaced by `MythicScribe.checks`. Where `diagnosticsPolicy.enabled` was `true`, in the user or the workspace settings, `duplicate-template`, `duplicate-entry` and `missing-node` are set to `warning` there, and where it was `false`, to `off`, so that a workspace that turned them off does not take the user's level; unless `checks` already gives them a level there
 - `MythicScribe.allowExternalTools` configuration, which did nothing
-- The commands `MythicScribe.external.aurafx` and `MythicScribe.external.minecraftsounds`: a keybinding to them stops working. "Open External Tool" takes their place
+- The command `MythicScribe.external.aurafx`: a keybinding to it stops working. "Open External Tool" takes its place, and lists AuraFX
+- The prompts to play sounds on minecraftsounds.com, the command that opens it and the `decorationOptions.soundPlayback` configuration: the site has closed. A keybinding to `MythicScribe.external.minecraftsounds` stops working
 
 ### Fixed
 - "Create Bundle Dataset" with no entry checked, or in a scope with no entries of its own, saved an empty Bundle and could add it to the setting. It now stops, as "Remove Custom Dataset" does

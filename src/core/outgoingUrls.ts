@@ -2,7 +2,7 @@ import { onChosenWikiSource } from './datasets/wikiSources';
 import { lineStarts, rowsOf } from './textPlaces';
 
 /** Names and values, each escaped on its own when it goes into a URL. */
-export type UrlParameters = Readonly<Record<string, string>>;
+type UrlParameters = Readonly<Record<string, string>>;
 
 /**
  * Where a URL is shown, which its tags tell the site it goes to: the feature it is in

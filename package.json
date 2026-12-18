@@ -116,10 +116,6 @@
         {
           "command": "MythicScribe.openExternalTool",
           "group": "tools"
-        },
-        {
-          "command": "MythicScribe.external.minecraftsounds",
-          "group": "tools"
         }
       ]
     },
@@ -173,15 +169,6 @@
       {
         "command": "MythicScribe.openExternalTool",
         "title": "Open External Tool"
-      },
-      {
-        "command": "MythicScribe.external.minecraftsounds",
-        "title": "MinecraftSounds (by Morose)",
-        "shortTitle": "MinecraftSounds"
-      },
-      {
-        "command": "MythicScribe.external.minecraftsounds.playback",
-        "title": "Play Sound on MinecraftSounds"
       },
       {
         "command": "MythicScribe.createMetaskillDocumentation",
@@ -772,18 +759,6 @@
               "default": true,
               "description": "Show a little decoration to the right of `delay` mechanics inside of Metaskill files, with the accumulated delay since the start of the Metaskill"
             },
-            "soundPlayback": {
-              "title": "Sound Playback",
-              "type": "boolean",
-              "default": true,
-              "description": "Show prompts to play sounds on minecraftsounds.com for the sound mechanics in the metaskill"
-            },
-            "specificSoundPlayback": {
-              "title": "Specific Sound Playback",
-              "type": "boolean",
-              "default": false,
-              "description": "Show prompts to play sounds on minecraftsounds.com for the specific sound mechanic"
-            },
             "createMetaskillDocumentation": {
               "title": "Create Metaskill Documentation",
               "type": "boolean",
@@ -793,8 +768,6 @@
           },
           "default": {
             "delayTracking": true,
-            "soundPlayback": true,
-            "specificSoundPlayback": false,
             "createMetaskillDocumentation": true
           }
         }
