@@ -88,6 +88,18 @@ _Avoid_: EDCS, cloned storage, GitHub data
 A site that publishes the plugins' wiki pages, such as Stellius or MythicCraft's own wiki on GitLab. The user picks one, and every link the extension shows to a page of a plugin's wiki goes there, unless that site does not publish that plugin's wiki.
 _Avoid_: wiki link (a **Link** is a place in a config file), wiki host, mirror
 
+**External tool**:
+A site made by someone else that helps write config files, such as one that shows how a text with MiniMessage tags looks. The extension offers to open it, and it can have **Tool hooks**. The **Datasets** say which there are; a **Custom dataset** can add one.
+_Avoid_: tool, integration, plugin (a Plugin is MythicMobs or a sister plugin)
+
+**Tool hook**:
+A place where an **External tool** offers to open itself with a value of a config file, such as a text, as a **Mark** or as a link in a hover. It matches values by what they are, not by where they are written. The user can turn each one off.
+_Avoid_: hook, integration
+
+**Special character**:
+A tag such as `<&co>` that a text writes in place of a character that would break its line, such as `:`. The plugin reads it as that character.
+_Avoid_: embedded placeholder (MythicChecker's embedded data is the wiki's data tags), escape, placeholder (a placeholder is filled in as the game runs)
+
 **Built-in name**:
 A name that a plugin or Minecraft already knows, so no **Node** has to define it. A Built-in name is a **Link** only while a file defines the **Node**.
 _Avoid_: vanilla name, hardcoded name

@@ -25,6 +25,8 @@ function withDatasets(datasets: BuiltInDatasets, added: Datasets): BuiltInDatase
         placeholders: { ...datasets.placeholders, ...added.placeholders },
         metaKeywords: added.metaKeywords ?? datasets.metaKeywords,
         wikiSources: added.wikiSources ?? datasets.wikiSources,
+        externalTools: added.externalTools ?? datasets.externalTools,
+        specialCharacters: { ...datasets.specialCharacters, ...added.specialCharacters },
     };
 }
 

@@ -36,6 +36,10 @@ export type ComposedEnumPart = NodesPart | EnumPart | ObjectsPart | OptionsPart 
  */
 export type MetaKeywordDataset = MetaKeyword[];
 /**
+ * The External tools, in the order MythicScribe lists them.
+ */
+export type ExternalToolDataset = ExternalTool[];
+/**
  * The sites that publish the Plugins' wikis.
  */
 export type WikiSourceDataset = WikiSource[];
@@ -109,6 +113,15 @@ export interface Datasets {
      * The Meta keywords.
      */
     metaKeywords?: MetaKeywordDataset;
+    /**
+     * The External tools: the sites made by others that help write config files, with
+     * their Tool hooks.
+     */
+    externalTools?: ExternalToolDataset;
+    /**
+     * The Special characters, by their tags.
+     */
+    specialCharacters?: SpecialCharacterDataset;
     /**
      * The Wiki sources: the sites that publish the Plugins' wikis, each Plugin of
      * them one of `plugins`.
@@ -209,6 +222,11 @@ export interface Attribute {
     link?: string;
     default_value: string | null;
     inheritable?: boolean;
+    /**
+     * Its value is a Text: words that a player reads, which can have MiniMessage tags,
+     * `&` colour codes and placeholders. Without it, it is not one.
+     */
+    text?: boolean;
 }
 /**
  * Every number from one to another, written with that many decimals.
@@ -297,6 +315,12 @@ export interface SchemaElement {
      * Its values must not repeat a name.
      */
     unique?: boolean;
+    /**
+     * Its value is a Text: words that a player reads, which can have MiniMessage tags,
+     * `&` colour codes and placeholders; each element of a `list` is a line of it.
+     * Without it, it is not one.
+     */
+    text?: boolean;
 }
 /**
  * Every type of config file, by its key.
@@ -589,6 +613,125 @@ export interface MetaKeyword {
      * What it returns: the text of the `Return Value` column.
      */
     returnValue: string;
+}
+/**
+ * A site made by others that helps write config files, which MythicScribe offers to
+ * open.
+ */
+export interface ExternalTool {
+    /**
+     * Unique among the tools: a Custom dataset's tool of the same name replaces it.
+     */
+    name: string;
+    author: string;
+    /**
+     * Where the site is, and what its Tool hooks add their parameters to.
+     */
+    url: string;
+    /**
+     * What it does, in a few words.
+     */
+    description: string;
+    /**
+     * A small PNG or SVG as a `data:` URI, drawn beside its Marks: never a URL, so that
+     * no image is fetched as the user works.
+     */
+    icon?: string;
+    /**
+     * Its Tool hooks. Without them, it is only opened from the list.
+     */
+    hooks?: ToolHook[];
+}
+/**
+ * A place where an External tool offers to open itself with a value of a config
+ * file: every value that its `match` matches.
+ */
+export interface ToolHook {
+    /**
+     * Unique in its tool, and without a dot: the user turns it off as
+     * `<tool>.<hook>`.
+     */
+    name: string;
+    /**
+     * A link in a hover on the value, or a Mark.
+     */
+    form: 'hover' | 'mark';
+    /**
+     * A `mark`'s, which only it has: one Mark on each line with a value that it
+     * matches, or one on the Node's name for every match in the Node.
+     */
+    scope?: 'line' | 'node';
+    /**
+     * What the link or the Mark says.
+     */
+    title: string;
+    /**
+     * Whether it is shown while the user does not turn it on or off.
+     */
+    shown: boolean;
+    /**
+     * The values it is offered with, by what they are.
+     */
+    match: EnumMatch | TextMatch;
+    /**
+     * The parameters put in the query of the tool's URL.
+     */
+    query?: ToolParameters;
+    /**
+     * The parameters put in the anchor of the tool's URL.
+     */
+    anchor?: ToolParameters;
+}
+/**
+ * Every Attribute and option whose values are of an Enum.
+ */
+export interface EnumMatch {
+    /**
+     * The Enum, by its name, such as `sound`.
+     */
+    enum: string;
+}
+/**
+ * Every Attribute and option that is a Text (their `text`).
+ */
+export interface TextMatch {
+    text: true;
+}
+/**
+ * Each parameter of the tool's URL, by its name, with its value. In a `node` scope, `{i}` in a name is the number of the match, from 0.
+ */
+export interface ToolParameters {
+    [k: string]: MatchedValue | AttributeValue | ConstantValue;
+}
+/**
+ * The value that the Tool hook matched; a `list`, such as a lore, with its elements
+ * joined by line breaks.
+ */
+export interface MatchedValue {
+    value: true;
+}
+/**
+ * Another Attribute of the same line, by any of its names, or its default value
+ * when the line does not write it. Nothing, when the matched value is an option.
+ */
+export interface AttributeValue {
+    attribute: string;
+}
+/**
+ * A fixed text.
+ */
+export interface ConstantValue {
+    constant: string;
+}
+/**
+ * Each Special character, by its tag, such as `<&co>`, with the text that MythicMobs reads in its place, such as `:`. MythicMobs replaces them in one pass from the left, and does not read again what one gives: `<^dot2>` gives `<^dot>`.
+ */
+export interface SpecialCharacterDataset {
+    /**
+     * This interface was referenced by `SpecialCharacterDataset`'s JSON-Schema definition
+     * via the `patternProperty` "^<[^<>\s]+>$".
+     */
+    [k: string]: string;
 }
 /**
  * A site that publishes the Plugins' wikis, which MythicScribe can send the links
