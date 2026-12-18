@@ -13,11 +13,17 @@ import {
     type EnumValues,
 } from './types/Enum';
 import { type Attribute } from './types/Attribute';
-import { type ExternalTool, type ObjectType, type WikiSource } from './types/generated';
+import {
+    type ExternalTool,
+    type ObjectType,
+    type SpecialCharacterDataset,
+    type WikiSource,
+} from './types/generated';
 import { Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type Placeholder, type PlaceholderDataset } from './types/Placeholder';
 import { isObject, mapValues } from './publishedDatasets';
+import { isSpecialCharacterTag } from './specialCharacters';
 
 const VERSION = 2;
 
@@ -454,6 +460,27 @@ export function readExternalToolDataset(data: unknown): ExternalTool[] {
         }
     }
     return data as ExternalTool[];
+}
+
+/**
+ * The Special characters of a Custom dataset: an object of texts, not empty, by their tags (see
+ * `isSpecialCharacterTag`). It throws for one that is not so.
+ */
+export function readSpecialCharacterDataset(data: unknown): SpecialCharacterDataset {
+    if (!isObject(data)) {
+        throw new Error('It is not an object of Special characters by their tags');
+    }
+    for (const [tag, character] of Object.entries(data)) {
+        if (!isSpecialCharacterTag(tag)) {
+            throw new Error(
+                `${JSON.stringify(tag)} is no tag of a Special character, such as <&co>`
+            );
+        }
+        if (!isText(character) || character === '') {
+            throw new Error(`The Special character ${tag} has no text that it stands for`);
+        }
+    }
+    return data as SpecialCharacterDataset;
 }
 
 /**

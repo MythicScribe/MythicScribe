@@ -56,6 +56,7 @@ ExampleMetaskill:
 - An External tool of a Dataset can show a prompt on the rows, or on the name of a Node, whose values it can open, with its own icon. The setting `MythicScribe.toolHooks` turns such prompts off too
 
 ### Changed
+- A text opened on an External tool has MythicMobs' special characters, such as `<&co>`, turned back into the characters they stand for: Adventure WebUI shows `:`, and not `<&co>`. A Custom Dataset can add special characters in `specialCharacters`, or replace a built-in one by its tag
 - Placeholders follow `MythicScribe.enabledPlugins`: turning a plugin off, such as MythicCrucible, hides its placeholders in completions, as it hides its mechanics. Before, every built-in placeholder was offered whatever the setting
 - File types follow `MythicScribe.enabledPlugins`: with a plugin turned off, such as MythicRPG, a file of one of its file types, such as an archetype, has no file type, so no schema and no Nodes; it is still a MythicMobs file, and no other file type takes it. Turning the plugin back on gives the file its file type and Nodes again. A file type of a Custom Dataset follows its `plugin` the same way. Before, every file type was used whatever the setting
 - An entry of the Problems panel has the severity of its Check's level, and the name of the Check as its code. Before, every one was a warning
