@@ -52,6 +52,7 @@ ExampleMetaskill:
 - `Add Custom Dataset` can add a Custom Dataset from the Dataset catalog: "From the Dataset catalog" downloads the catalog of `MythicScribe/Dataset-Catalog` on GitHub, only then, and lists its entries with their plugins, license and description. The entry you pick is added to `MythicScribe.customDatasets` with the source `Link`. Each entry is reviewed when it is added to the catalog, and its data can change afterwards. When GitHub fails, the catalog is read from jsDelivr, which can be up to 12 hours behind
 - `Add Custom Dataset` can start a new Custom Dataset: "New Custom Dataset" writes a `.mythicdatasets.json` file with one example mechanic, its empty fields written out, adds it and opens it
 - "Open External Tool", the one entry of the MythicScribe menu's Tools: it lists the External tools of the datasets, sites made by others that help write config files, each with its author and what it does, and opens the one you pick. Adventure WebUI is among them, beside AuraFX. A Custom Dataset can add one in `externalTools`, or replace a built-in one by its name. See "Custom Datasets" in the README
+- Hovering over a text, such as a `Display`, a `Lore` or a message, offers to open it on Adventure WebUI, to see how it looks. The setting `MythicScribe.toolHooks` turns such links off
 
 ### Changed
 - Placeholders follow `MythicScribe.enabledPlugins`: turning a plugin off, such as MythicCrucible, hides its placeholders in completions, as it hides its mechanics. Before, every built-in placeholder was offered whatever the setting

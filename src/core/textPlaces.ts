@@ -1,7 +1,7 @@
 /**
  * Places in the plain text of a file: where its rows start and end, where its comments are, where
- * its Nodes start, which symbol the cursor is after, and what follows the dash of an entry. Other
- * modules ask here instead of writing these rules again.
+ * its Nodes start, which symbol the cursor is after, what follows the dash of an entry, and what a
+ * scalar is without its quotes. Other modules ask here instead of writing these rules again.
  * The links module and the reader of Nodes count every place from the start of the file.
  */
 import { Position, Range } from 'vscode-languageserver-types';
@@ -300,6 +300,19 @@ export function lineComments(text: string): LineComment[] {
         }
     });
     return found;
+}
+
+/**
+ * A scalar without the quotes around it, if it has them. A `''` in single quotes is one `'`; the
+ * escapes of double quotes are kept as written.
+ */
+export function unquoted(scalar: string): string {
+    const quote = scalar[0];
+    if ((quote !== '"' && quote !== "'") || scalar.length < 2 || !scalar.endsWith(quote)) {
+        return scalar;
+    }
+    const inner = scalar.slice(1, -1);
+    return quote === "'" ? inner.replace(/''/g, "'") : inner;
 }
 
 /** Whether a row starts an entry of a list: a `-`, then a blank or nothing. */

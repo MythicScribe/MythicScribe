@@ -9,7 +9,7 @@ import type { CompletionItem } from 'vscode-languageserver-types';
 import { isConditionAction } from '../../../src/core/datasets/conditionActions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getExternalTools } from '../../../src/core/datasets/externalTools';
-import { type ExternalTool } from '../../../src/core/datasets/types/generated';
+import { type ExternalTool, type ToolHook } from '../../../src/core/datasets/types/generated';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
@@ -739,6 +739,17 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.ok(!hover.includes('earlier.example'), hover);
     });
 
+    /** A Tool hook that a Custom dataset can read. */
+    const toolHook: ToolHook = {
+        name: 'preview',
+        form: 'hover',
+        title: 'Open in zzz',
+        shown: true,
+        match: { text: true },
+        query: { input: { value: true }, mode: { constant: 'lore' }, vol: { attribute: 'v' } },
+        anchor: {},
+    };
+
     /** An External tool of a Custom dataset, with no Tool hook. */
     function externalTool(name: string, description = `What ${name} does`): ExternalTool {
         return { name, author: 'Zzz', url: 'https://tool.example/', description };
@@ -773,6 +784,15 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
+    test("a Custom dataset's External tool keeps its Tool hooks", async function () {
+        this.timeout(60000);
+        const tool = { ...externalTool('zzzhooked'), hooks: [toolHook] };
+        await load(entryOf('hooked.json', customDatasetFile({ externalTools: [tool] })));
+
+        assert.deepStrictEqual(getExternalTools().at(-1), tool);
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
     test('a Custom dataset with no externalTools leaves the built-in External tools', async function () {
         this.timeout(60000);
         await load(
@@ -794,6 +814,19 @@ suite('Custom datasets in the Dataset shape', () => {
             { ...externalTool('zzznodescription'), description: 7 },
             { ...externalTool(''), name: '' },
             { ...externalTool('zzzbadhooks'), hooks: 'preview' },
+            ...[
+                { name: 'pre.view' },
+                { form: 'popup' },
+                { title: undefined },
+                { shown: 'yes' },
+                { match: { enum: 7 } },
+                { match: { text: false } },
+                { query: { input: { value: false } } },
+                { anchor: { input: 'value' } },
+            ].map((broken) => ({
+                ...externalTool('zzzbadhook'),
+                hooks: [{ ...toolHook, ...broken }],
+            })),
         ];
         for (const tool of broken) {
             errors.length = 0;

@@ -102,6 +102,7 @@ function readAttribute(attribute: unknown, of: string): Attribute {
         of: [isText, 'text'],
         lines: [isText, 'text'],
         values: [isListOfValues, 'a list of values'],
+        text: [isTrueOrFalse, 'true or false'],
     });
     return attribute as unknown as Attribute;
 }
@@ -253,6 +254,7 @@ function checkOption(option: unknown, about: string): void {
         extends: [isText, 'text'],
         keys: [isObject, 'a set of options'],
         parts: [Array.isArray, 'a list of options'],
+        text: [isTrueOrFalse, 'true or false'],
     });
     if (option.keys !== undefined) {
         checkOptions(readOptions(option.keys), about);
@@ -428,8 +430,8 @@ export function readWikiSourceDataset(data: unknown): WikiSource[] {
 
 /**
  * The External tools of a Custom dataset: each with a name, an author, the http or https URL of
- * its site and a description, an icon of text if it has one, and its Tool hooks in a list of
- * objects. It throws for one that is not so.
+ * its site and a description, an icon of text if it has one, and its Tool hooks in a list (see
+ * `checkToolHook`). It throws for one that is not so.
  */
 export function readExternalToolDataset(data: unknown): ExternalTool[] {
     if (!Array.isArray(data)) {
@@ -447,8 +449,47 @@ export function readExternalToolDataset(data: unknown): ExternalTool[] {
             icon: [isText, 'text'],
             hooks: [isListOfObjects, 'a list of Tool hooks'],
         });
+        for (const toolHook of (tool.hooks as object[] | undefined) ?? []) {
+            checkToolHook(toolHook, `A Tool hook of ${about.replace(/^The /, 'the ')}`);
+        }
     }
     return data as ExternalTool[];
+}
+
+/**
+ * Throws when a Tool hook lacks what its links read of it: a name with no dot, a form, a title,
+ * whether it is shown, what it matches (an Enum by its name, or `text: true`), and parameters that
+ * are each `value: true`, an `attribute` by its name or a `constant` text.
+ */
+function checkToolHook(toolHook: object, about: string): void {
+    checkFields(toolHook, about, {
+        name: [(name) => isText(name) && /^[^.]+$/.test(name), 'text with no dot', true],
+        form: [(form) => form === 'hover' || form === 'mark', 'hover or mark', true],
+        title: [isText, 'text', true],
+        shown: [isTrueOrFalse, 'true or false', true],
+        match: [isMatch, 'an Enum or text: true', true],
+        query: [isToolParameters, 'a set of parameters'],
+        anchor: [isToolParameters, 'a set of parameters'],
+    });
+}
+
+/** What a Tool hook matches: `{ enum: name }` or `{ text: true }`. */
+function isMatch(match: unknown): boolean {
+    return isObject(match) && (isText(match.enum) || match.text === true);
+}
+
+/** The parameters of a Tool hook's URL: each `{ value: true }`, `{ attribute }` or `{ constant }`. */
+function isToolParameters(parameters: unknown): boolean {
+    return (
+        isObject(parameters) &&
+        Object.values(parameters).every(
+            (parameter) =>
+                isObject(parameter) &&
+                (parameter.value === true ||
+                    isText(parameter.attribute) ||
+                    isText(parameter.constant))
+        )
+    );
 }
 
 /** An http or https URL, with no space in it. */

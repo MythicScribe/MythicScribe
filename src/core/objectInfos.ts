@@ -49,6 +49,8 @@ type BaseSchemaElement = {
     template?: true;
     /** Its values must not repeat a name. */
     unique?: true;
+    /** Its value is a Text: each element of a list is a row of it. */
+    text?: true;
 };
 
 type EntrySchemaElement = {

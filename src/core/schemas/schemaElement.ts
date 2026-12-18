@@ -16,7 +16,7 @@ import {
     SchemaElementTypes,
 } from '../objectInfos';
 import { getSettings } from '../settings';
-import { blankComments, isCommentRow, rowsOf } from '../textPlaces';
+import { blankComments, isCommentRow, lineStarts, rowsOf, unquoted } from '../textPlaces';
 
 export interface SearchOptions {
     /**
@@ -343,6 +343,61 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions = 
         }
     });
     return keys;
+}
+
+/** A scalar of a text: what YAML reads, and where it is written. */
+export interface WrittenScalar {
+    /** Without the quotes around it. */
+    value: string;
+    /** Where it starts and ends in the text, quotes included. */
+    start: number;
+    end: number;
+}
+
+/** The values written under a key: the scalar on its row, or each element of its list. */
+export interface OptionValues {
+    key: SchemaKey;
+    values: WrittenScalar[];
+}
+
+/**
+ * Each key of a text that has values, with them, in the order of the text: the scalar after the
+ * key, or each scalar element of its list. A flow list (`[a, b]`), a block scalar (`|`, `>`) and a
+ * section give none.
+ */
+export function findOptionValues(
+    text: string,
+    schema: Schema,
+    options: SearchOptions = {}
+): OptionValues[] {
+    const rows = rowsOf(text);
+    const starts = lineStarts(text);
+    const byLine = new Map<number, OptionValues>();
+    walk(rows, rootFrame(schema, options, text), Infinity, (at, read, stack) => {
+        const frame = stack[stack.length - 1];
+        if (read.key) {
+            const scalar = scalarOf(rows[at], read.key.end + 1, starts[at]);
+            byLine.set(at, { key: toSchemaKey(at, read, frame), values: scalar ? [scalar] : [] });
+            return;
+        }
+        const list = stack[stack.length - 2];
+        const scalar = scalarOf(rows[at], read.content, starts[at]);
+        if (frame.entry && list?.scope?.kind === 'list' && scalar) {
+            byLine.get(list.line)?.values.push(scalar);
+        }
+    });
+    return [...byLine.values()].filter(({ values }) => values.length > 0);
+}
+
+/** The scalar of a row from a column on, at `rowStart` in the text: none for a flow or block one. */
+function scalarOf(row: string, from: number, rowStart: number): WrittenScalar | undefined {
+    const rest = blankComments(row).substring(from);
+    const written = rest.trim();
+    if (written === '' || /^[[{|>]/.test(written)) {
+        return undefined;
+    }
+    const start = rowStart + from + rest.length - rest.trimStart().length;
+    return { value: unquoted(written), start, end: start + written.length };
 }
 
 /** A key that its section has already, on a line above. */

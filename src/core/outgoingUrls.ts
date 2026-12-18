@@ -11,7 +11,7 @@ type UrlParameters = Readonly<Record<string, string>>;
  */
 export type ShownAt = {
     campaign: 'wiki' | 'tools' | 'notification';
-    content: 'hover' | 'completion' | 'command' | 'button';
+    content: 'hover' | 'completion' | 'command' | 'button' | 'mark';
 };
 
 /** Where Markdown with links is shown: what VS Code opens itself, on a click. */
@@ -111,7 +111,7 @@ function unescaped(written: string): string {
 const READ_AS_WRITTEN = /^(?:[^\s()\\]|\([^\s()\\]*\))*$/;
 
 /** A URL written as a link's target: as it is when Markdown reads it so, else each `\`, `(` and `)` escaped. */
-function asLinkTarget(url: string): string {
+export function asLinkTarget(url: string): string {
     return READ_AS_WRITTEN.test(url) ? url : url.replace(/[\\()]/g, '\\$&');
 }
 

@@ -261,6 +261,15 @@
           "default": "Stellius",
           "description": "The site that the links to a plugin's wiki page open, in hovers and completions. A plugin whose wiki the site does not publish keeps its link."
         },
+        "MythicScribe.toolHooks": {
+          "title": "Tool Hooks",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {},
+          "markdownDescription": "Turns each Tool hook of the External tools on (`true`) or off (`false`), by `<tool>.<hook>`, such as `\"Adventure WebUI.preview\": false` for the link that opens a text on Adventure WebUI from its hover. A Tool hook that is not named here is shown as its dataset says."
+        },
         "MythicScribe.enableShortcuts": {
           "title": "Enable Shortcuts",
           "type": "boolean",
