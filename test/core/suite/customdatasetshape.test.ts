@@ -8,6 +8,8 @@ import type { CompletionItem } from 'vscode-languageserver-types';
 
 import { isConditionAction } from '../../../src/core/datasets/conditionActions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
+import { getExternalTools } from '../../../src/core/datasets/externalTools';
+import { type ExternalTool } from '../../../src/core/datasets/types/generated';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
@@ -735,6 +737,88 @@ suite('Custom datasets in the Dataset shape', () => {
         const hover = mechanicHoverText(found);
         assert.ok(hover.includes('](https://later.example/Page?utm_'), hover);
         assert.ok(!hover.includes('earlier.example'), hover);
+    });
+
+    /** An External tool of a Custom dataset, with no Tool hook. */
+    function externalTool(name: string, description = `What ${name} does`): ExternalTool {
+        return { name, author: 'Zzz', url: 'https://tool.example/', description };
+    }
+
+    test("a Custom dataset's External tool is listed after the built-in ones, with no line in the log", async function () {
+        this.timeout(60000);
+        const tool = externalTool('zzztool');
+        await load(entryOf('tools.json', customDatasetFile({ externalTools: [tool] })));
+
+        assert.deepStrictEqual(getExternalTools(), [...shippedDatasets().externalTools, tool]);
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test("a Custom dataset's External tool of the name of a built-in one takes its place, whole, and a later Custom dataset's wins", async function () {
+        this.timeout(60000);
+        // A built-in tool with Tool hooks: the one that replaces it has none.
+        const builtIn = shippedDatasets().externalTools;
+        const replaced = builtIn.findIndex(({ hooks }) => hooks?.length);
+        assert.ok(replaced >= 0, 'a built-in External tool with Tool hooks');
+        const earlier = externalTool(builtIn[replaced].name, 'The earlier one');
+        const later = externalTool(builtIn[replaced].name, 'The later one');
+        await load(
+            entryOf('earliertool.json', customDatasetFile({ externalTools: [earlier] })),
+            entryOf('latertool.json', customDatasetFile({ externalTools: [later] }))
+        );
+
+        assert.deepStrictEqual(
+            getExternalTools(),
+            builtIn.map((tool, index) => (index === replaced ? later : tool))
+        );
+        assert.deepStrictEqual([...warnings, ...errors], []);
+    });
+
+    test('a Custom dataset with no externalTools leaves the built-in External tools', async function () {
+        this.timeout(60000);
+        await load(
+            entryOf(
+                'notools.json',
+                customDatasetFile({ objects: { mechanic: { Custom: [mechanic('zzznotools')] } } })
+            )
+        );
+
+        assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+    });
+
+    test('an externalTools with a tool that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
+        this.timeout(60000);
+        const broken: unknown[] = [
+            { ...externalTool('zzznourl'), url: 'not a URL' },
+            { ...externalTool('zzzmailto'), url: 'mailto:zzz@example.com' },
+            { ...externalTool('zzznoauthor'), author: undefined },
+            { ...externalTool('zzznodescription'), description: 7 },
+            { ...externalTool(''), name: '' },
+            { ...externalTool('zzzbadhooks'), hooks: 'preview' },
+        ];
+        for (const tool of broken) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'badtools.json',
+                    customDatasetFile({
+                        objects: { mechanic: { Custom: [mechanic('zzzbesidebadtools')] } },
+                        externalTools: [externalTool('zzzgoodtool'), tool] as ExternalTool[],
+                    })
+                )
+            );
+
+            assert.ok(
+                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadtools')
+            );
+            assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['externalTools'],
+                JSON.stringify(tool)
+            );
+        }
     });
 
     test('a Placeholder of a new Plugin completes, with its description and the type it returns', async function () {

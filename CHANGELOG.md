@@ -52,6 +52,7 @@ ExampleMetaskill:
 - VS Code warns of mistakes in a Custom Dataset named `*.mythicdatasets.json` and a bundle named `*.mythicbundle.json`, as you write them: a missing field, a section that does not exist or that MythicScribe leaves out, a `build`, an entry with `path` in place of `pathOrUrl`. The warnings change nothing the extension loads. In VS Code for the Web too
 - `Add Custom Dataset` can add a Custom Dataset from the Dataset catalog: "From the Dataset catalog" downloads the catalog of `MythicScribe/Dataset-Catalog` on GitHub, only then, and lists its entries with their plugins, license and description. The entry you pick is added to `MythicScribe.customDatasets` with the source `Link`. Each entry is reviewed when it is added to the catalog, and its data can change afterwards. When GitHub fails, the catalog is read from jsDelivr, which can be up to 12 hours behind
 - `Add Custom Dataset` can start a new Custom Dataset: "New Custom Dataset" writes a `.mythicdatasets.json` file with one example mechanic, its empty fields written out, adds it and opens it
+- "Open External Tool", the one entry of the MythicScribe menu's Tools: it lists the External tools of the datasets, sites made by others that help write config files, each with its author and what it does, and opens the one you pick. Adventure WebUI is among them, beside AuraFX. A Custom Dataset can add one in `externalTools`, or replace a built-in one by its name. See "Custom Datasets" in the README
 
 ### Changed
 - Placeholders follow `MythicScribe.enabledPlugins`: turning a plugin off, such as MythicCrucible, hides its placeholders in completions, as it hides its mechanics. Before, every built-in placeholder was offered whatever the setting
@@ -110,6 +111,7 @@ ExampleMetaskill:
 - Deprecated `MythicScribe.enableFileSpecificSuggestions` configuration.
 - `MythicScribe.diagnosticsPolicy` configuration, replaced by `MythicScribe.checks`. Where `diagnosticsPolicy.enabled` was `true`, in the user or the workspace settings, `duplicate-template`, `duplicate-entry` and `missing-node` are set to `warning` there, and where it was `false`, to `off`, so that a workspace that turned them off does not take the user's level; unless `checks` already gives them a level there
 - `MythicScribe.allowExternalTools` configuration, which did nothing
+- The commands `MythicScribe.external.aurafx` and `MythicScribe.external.minecraftsounds`: a keybinding to them stops working. "Open External Tool" takes their place
 
 ### Fixed
 - "Create Bundle Dataset" with no entry checked, or in a scope with no entries of its own, saved an empty Bundle and could add it to the setting. It now stops, as "Remove Custom Dataset" does

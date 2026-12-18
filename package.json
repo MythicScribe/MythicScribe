@@ -114,7 +114,7 @@
       ],
       "tools": [
         {
-          "command": "MythicScribe.external.aurafx",
+          "command": "MythicScribe.openExternalTool",
           "group": "tools"
         },
         {
@@ -171,9 +171,8 @@
         "title": "Put Selection Inside Inline Metaskill"
       },
       {
-        "command": "MythicScribe.external.aurafx",
-        "title": "AuraFX (by Sleepsweety)",
-        "shortTitle": "AuraFX"
+        "command": "MythicScribe.openExternalTool",
+        "title": "Open External Tool"
       },
       {
         "command": "MythicScribe.external.minecraftsounds",

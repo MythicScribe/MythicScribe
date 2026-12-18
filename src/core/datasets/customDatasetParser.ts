@@ -13,7 +13,7 @@ import {
     type EnumValues,
 } from './types/Enum';
 import { type Attribute } from './types/Attribute';
-import { type ObjectType, type WikiSource } from './types/generated';
+import { type ExternalTool, type ObjectType, type WikiSource } from './types/generated';
 import { Mechanic } from './types/Mechanic';
 import { type SchemaDataset } from './types/Schema';
 import { type MetaKeyword, type Placeholder, type PlaceholderDataset } from './types/Placeholder';
@@ -424,6 +424,40 @@ export function readWikiSourceDataset(data: unknown): WikiSource[] {
         }
     }
     return data as WikiSource[];
+}
+
+/**
+ * The External tools of a Custom dataset: each with a name, an author, the http or https URL of
+ * its site and a description, an icon of text if it has one, and its Tool hooks in a list of
+ * objects. It throws for one that is not so.
+ */
+export function readExternalToolDataset(data: unknown): ExternalTool[] {
+    if (!Array.isArray(data)) {
+        throw new Error('It is not a list of External tools');
+    }
+    for (const tool of data) {
+        const about = `The External tool ${JSON.stringify(tool)}`;
+        if (!isObject(tool) || typeof tool.name !== 'string' || tool.name === '') {
+            throw new Error(`${about} has no name`);
+        }
+        checkFields(tool, about, {
+            author: [isText, 'text', true],
+            url: [isWebUrl, 'an http or https URL', true],
+            description: [isText, 'text', true],
+            icon: [isText, 'text'],
+            hooks: [isListOfObjects, 'a list of Tool hooks'],
+        });
+    }
+    return data as ExternalTool[];
+}
+
+/** An http or https URL, with no space in it. */
+function isWebUrl(value: unknown): boolean {
+    return isText(value) && /^https?:\/\/\S+$/.test(value) && URL.canParse(value);
+}
+
+function isListOfObjects(value: unknown): boolean {
+    return Array.isArray(value) && value.every(isObject);
 }
 
 /** A base of a wiki, as the shape of the Datasets writes it: an http(s) URL ending in `/`. */
