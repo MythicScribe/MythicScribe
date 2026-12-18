@@ -13,5 +13,5 @@ Decided on 2026-12-17. Spec: `.scratch/external-tools/spec.md`; research: `.scra
 ## Consequences
 
 - VS Code reads commands, menus and settings from `package.json` only. So one command lists the tools, and one setting, `MythicScribe.toolHooks`, turns each Tool hook off by its `"<tool>.<hook>"` key.
-- A tool that needs a way of matching, showing or changing a value that the extension lacks waits for a release that adds it, as a new optional field of the shape.
+- A tool that needs a way of matching, showing or changing a value that the extension lacks waits for a release that adds it, as a new optional field of the shape. The first, on 2026-12-18, was a parameter picked by the **Text kind** of the value (`byTextKind`), for the mode in which Adventure WebUI draws a text.
 - A Tool hook sends the value to a third party only on a click, and a URL holds one value: a whole Node does not fit in a URL that Windows opens, and a hover's image would load with no click.

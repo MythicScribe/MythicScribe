@@ -96,6 +96,10 @@ _Avoid_: tool, integration, plugin (a Plugin is MythicMobs or a sister plugin)
 A place where an **External tool** offers to open itself with a value of a config file, such as a text, as a **Mark** or as a link in a hover. It matches values by what they are, not by where they are written. The user can turn each one off.
 _Avoid_: hook, integration
 
+**Text kind**:
+Where a player reads a text, that is the value of an attribute or an **Option** that the **Datasets** mark with `text`: in the chat, as a lore, as a title, and so on, written as its `textKind`. A text has one kind or none. A **Tool hook** can pick a parameter of its URL by it, such as the mode in which a site draws the text. MythicChecker reads the kinds from the code; which there are, the **Dataset shape** says.
+_Avoid_: mode (a site's word for how it draws a text, which a **Tool hook** picks by the kind), type (what a value is: `string`, `list`)
+
 **Special character**:
 A tag such as `<&co>` that a text writes in place of a character that would break its line, such as `:`. The plugin reads it as that character.
 _Avoid_: embedded placeholder (MythicChecker's embedded data is the wiki's data tags), escape, placeholder (a placeholder is filled in as the game runs)
