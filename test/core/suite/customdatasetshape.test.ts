@@ -885,6 +885,45 @@ suite('Custom datasets in the Dataset shape', () => {
         }
     });
 
+    test('a Tool hook parameter with the keys of two forms, or of none, is left out with its External tool, with an error that names externalTools', async function () {
+        this.timeout(60000);
+        const parameters: unknown[] = [
+            { attribute: 7, constant: 'zzz' },
+            { attribute: 'v', constant: 'zzz' },
+            { value: true, attribute: 'v' },
+            { constant: 'zzz', byTextKind: { lore: 'zlore' } },
+            { value: true, otherwise: 'zzz' },
+            { value: true, zzz: 'zzz' },
+            { byTextKind: { lore: 'zlore' }, zzz: 'zzz' },
+            {},
+        ];
+        for (const parameter of parameters) {
+            errors.length = 0;
+            await load(
+                entryOf(
+                    'mixedtools.json',
+                    customDatasetFile({
+                        externalTools: [
+                            {
+                                ...externalTool('zzzmixedhook'),
+                                hooks: [{ ...toolHook, query: { input: parameter } }],
+                            } as ExternalTool,
+                        ],
+                    })
+                )
+            );
+
+            assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+            assert.deepStrictEqual(
+                errors.map(
+                    (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
+                ),
+                ['externalTools'],
+                JSON.stringify(parameter)
+            );
+        }
+    });
+
     test("a Custom dataset's Special character of a built-in tag wins, a later Custom dataset's over it, and a new tag is added", async function () {
         this.timeout(60000);
         const [[replaced], [kept, keptCharacter]] = shippedSpecialCharacters();

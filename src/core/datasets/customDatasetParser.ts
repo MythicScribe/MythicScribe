@@ -488,8 +488,8 @@ export function readSpecialCharacterDataset(data: unknown): SpecialCharacterData
 /**
  * Throws when a Tool hook lacks what its links and Marks read of it: a name with no dot, a form,
  * a scope for a `mark` alone (`line` or `node`), a title, whether it is shown, what it matches (an
- * Enum by its name, or `text: true`), and parameters that are each `value: true`, an `attribute`
- * by its name, a `constant` text or a text by Text kind.
+ * Enum by its name, or `text: true`), and parameters that are each one alone of `value: true`, an
+ * `attribute` by its name, a `constant` text or a text by Text kind.
  */
 function checkToolHook(toolHook: object, about: string): void {
     const mark = 'form' in toolHook && toolHook.form === 'mark';
@@ -513,31 +513,37 @@ function isMatch(match: unknown): boolean {
 }
 
 /**
- * The parameters of a Tool hook's URL: each `{ value: true }`, `{ attribute }`, `{ constant }` or
- * `{ byTextKind, otherwise }` (see `isTextKindValue`).
+ * The forms of a parameter of a Tool hook's URL, each by its keys, what each holds, and whether
+ * the form needs it: `{ value: true }`, `{ attribute }` by its name, `{ constant }`, or a text by
+ * Text kind, `{ byTextKind, otherwise }`: a text for each kind that its `byTextKind` names, any
+ * name, as a kind that the extension does not know is kept as written, and an `otherwise` of text
+ * if it has one.
  */
-function isToolParameters(parameters: unknown): boolean {
-    return (
-        isObject(parameters) &&
-        Object.values(parameters).every(
-            (parameter) =>
-                isObject(parameter) &&
-                (parameter.value === true ||
-                    isText(parameter.attribute) ||
-                    isText(parameter.constant) ||
-                    isTextKindValue(parameter))
-        )
-    );
-}
+const toolParameterForms: Record<string, [is: (value: unknown) => boolean, required: boolean]>[] = [
+    { value: [(value) => value === true, true] },
+    { attribute: [isText, true] },
+    { constant: [isText, true] },
+    { byTextKind: [isObjectOfText, true], otherwise: [isText, false] },
+];
 
 /**
- * A parameter by Text kind: a text for each kind that its `byTextKind` names, any name, as a kind
- * that the extension does not know is kept as written, and an `otherwise` of text if it has one.
+ * The parameters of a Tool hook's URL: each has the keys of one form of `toolParameterForms`
+ * alone, as the URL takes a parameter's text by the first key of a form that it finds in it.
  */
-function isTextKindValue(parameter: Record<string, unknown>): boolean {
+function isToolParameters(parameters: unknown): boolean {
+    return isObject(parameters) && Object.values(parameters).every(isToolParameter);
+}
+
+function isToolParameter(parameter: unknown): boolean {
     return (
-        isObjectOfText(parameter.byTextKind) &&
-        (parameter.otherwise === undefined || isText(parameter.otherwise))
+        isObject(parameter) &&
+        toolParameterForms.some(
+            (form) =>
+                Object.keys(parameter).every((key) => Object.hasOwn(form, key)) &&
+                Object.entries(form).every(([key, [is, required]]) =>
+                    parameter[key] === undefined ? !required : is(parameter[key])
+                )
+        )
     );
 }
 
