@@ -59,8 +59,8 @@ function minecraftVersionOf(
 export interface LoadReport {
     /**
      * Each Plugin that its Datasets name, once, in their order: those that the built-in Datasets
-     * list (`plugins`), then the Plugins of the Custom datasets' Mechanics, Placeholders and File
-     * types, whether or not `MythicScribe.enabledPlugins` turns them off.
+     * list (`plugins`), then the Plugins of the Custom datasets' Mechanics, Placeholders, File types
+     * and Schema options, whether or not `MythicScribe.enabledPlugins` turns them off.
      */
     plugins: string[];
     /**

@@ -42,7 +42,7 @@ import {
     type WikiSource,
 } from './types/generated';
 import { type Mechanic } from './types/Mechanic';
-import { type SchemaDataset } from './types/Schema';
+import { type SchemaDataset, type SchemaOption } from './types/Schema';
 import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
 
 /**
@@ -467,9 +467,9 @@ export function customSpecialCharacters(files: DatasetOfCustom[]): SpecialCharac
 }
 
 /**
- * The Plugins of the Mechanics, the Placeholder Datasets and the File types of the Custom
- * datasets, in their order, as they write them: a Plugin may come more than once. One that a
- * Custom dataset leaves out, as a File type or a Mechanic of the old format can, is none.
+ * The Plugins of the Mechanics, the Placeholder Datasets, the File types and the Schemas' Options of
+ * the Custom datasets, in their order, as they write them: a Plugin may come more than once. One
+ * that a Custom dataset leaves out, as a File type or a Mechanic of the old format can, is none.
  */
 export function customPlugins(files: DatasetOfCustom[]): string[] {
     const plugins: unknown[] = files.flatMap((file) => {
@@ -480,11 +480,26 @@ export function customPlugins(files: DatasetOfCustom[]): string[] {
                 return [file.plugin];
             case 'file type':
                 return [file.fileType.plugin];
+            case 'schema':
+                return pluginsOfOptions(file.data);
             default:
                 return [];
         }
     });
     return plugins.filter((plugin) => typeof plugin === 'string');
+}
+
+/**
+ * The Plugin of each Option of a Schema, then those of the Options of its section and of its parts,
+ * as written: a Schema hides an Option of any of them whose Plugin is off.
+ */
+function pluginsOfOptions(options: SchemaDataset): unknown[] {
+    const pluginsOf = (option: SchemaOption): unknown[] => [
+        option.plugin,
+        ...pluginsOfOptions(option.keys ?? {}),
+        ...(option.parts ?? []).flatMap(pluginsOf),
+    ];
+    return Object.values(options).flatMap(pluginsOf);
 }
 
 /** Those of a kind, in their order. */

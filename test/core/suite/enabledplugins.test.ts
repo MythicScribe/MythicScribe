@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 
 import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import type { SchemaOption } from '../../../src/core/datasets/types/Schema';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import type { FileType } from '../../../src/core/fileTypes';
 import {
@@ -73,6 +74,40 @@ suite('The enabled plugins', () => {
         );
 
         assert.deepStrictEqual(report.plugins, ['A', 'C', 'D', 'E']);
+    });
+
+    test('the load names the Plugins of the Options of the Custom datasets’ Schemas, those of sections and parts too', () => {
+        const option = (plugin?: string, more: Partial<SchemaOption> = {}): SchemaOption => ({
+            type: 'string',
+            description: '',
+            ...(plugin === undefined ? {} : { plugin }),
+            ...more,
+        });
+        const report = useWith(
+            { G: false },
+            { plugins: ['A'] },
+            {
+                custom: [
+                    {
+                        schemas: {
+                            Zzz: {
+                                Own: option('F'),
+                                Section: option(undefined, {
+                                    type: 'section',
+                                    keys: { Inner: option('G') },
+                                }),
+                                Pair: option('A', {
+                                    type: 'tuple',
+                                    parts: [option('H'), option()],
+                                }),
+                            },
+                        },
+                    },
+                ],
+            }
+        );
+
+        assert.deepStrictEqual(report.plugins, ['A', 'F', 'G', 'H']);
     });
 
     test('the setting gains nothing when it names every Plugin found, whatever it turns off', () => {
