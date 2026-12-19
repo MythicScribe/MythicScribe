@@ -9,8 +9,6 @@ import {
     MarkupKind,
 } from 'vscode-languageserver-types';
 import { retriggerCompletionsCommand } from '@core/completionCommands';
-import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
-import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { FileTypeInfo } from '@core/fileType';
 import type { CommentTags } from '@core/mythicnodes/comment-parser/comment-parser';
 import { Check, checkDescriptions } from '@core/packageData';
@@ -22,6 +20,7 @@ import {
     startsComment,
     symbolBefore,
 } from '@core/textPlaces';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 /** What the completions say of a tag, and write for it. */
 interface CommentTag {
@@ -56,8 +55,8 @@ const commentTags: Record<CommentTags, CommentTag> = {
             kind: CompletionItemKind.Enum,
             // A name with a comma is that of the values that an Attribute lists itself.
             names: () =>
-                getScribeEnumHandler()
-                    .getEnumList()
+                datasetsInUse()
+                    .enums.getEnumList()
                     .filter((name) => !name.includes(',')),
         },
     },
@@ -73,7 +72,7 @@ const commentTags: Record<CommentTags, CommentTag> = {
         values: {
             before: /^@extend\s+([^\s{},]*)$/,
             kind: CompletionItemKind.Class,
-            names: () => registryOf('mechanic')?.mechanicClasses ?? [],
+            names: () => datasetsInUse().registries.of('mechanic')?.mechanicClasses ?? [],
         },
     },
     author: {

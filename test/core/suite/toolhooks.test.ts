@@ -3,17 +3,19 @@ import * as assert from 'assert';
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { nodeFileType } from '../nodeFileType';
-import { shippedDatasets, useShippedObjectTypes } from '../shippedDatasets';
+import { shippedDatasets } from '../shippedDatasets';
 import { publishedText } from '../testDatasets';
+import { byPlugin, useDatasets } from '../useDatasets';
 import {
     readMechanicDataset,
     readSchemaDataset,
 } from '../../../src/core/datasets/customDatasetParser';
-import { setExternalTools } from '../../../src/core/datasets/externalTools';
 import { parsePublishedDatasets } from '../../../src/core/datasets/publishedDatasets';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { setSpecialCharacters } from '../../../src/core/datasets/specialCharacters';
-import { type ExternalTool, type ToolHook } from '../../../src/core/datasets/types/generated';
+import {
+    type ExternalTool,
+    type SpecialCharacterDataset,
+    type ToolHook,
+} from '../../../src/core/datasets/types/generated';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { readNodes } from '../../../src/core/mythicnodes/readNodes';
@@ -111,7 +113,33 @@ const HOVER_TAGS =
 /** The links of the Tool hooks on the value at the `|` of an item file, if it has any. */
 function linksAt(textWithCursor: string, type = itemType) {
     const { text, offset } = splitCursor(textWithCursor);
-    return toolHookLinksAt(text, offset, type)?.links;
+    return toolHookLinksAt(text, offset, type, new NodeStore())?.links;
+}
+
+/** What a set of these tests holds besides its External tools. */
+interface ToolsSet {
+    /** Its Special characters: none if not given. */
+    specialCharacters?: SpecialCharacterDataset;
+    /** Its Mechanics besides `zzzmessage`. */
+    mechanics?: Mechanic[];
+}
+
+/**
+ * Puts in use a set of these External tools, with the shipped Object types, the mechanic
+ * `zzzmessage` and these others, and these Special characters.
+ */
+function useTools(
+    externalTools: ExternalTool[],
+    { specialCharacters = {}, mechanics = [] }: ToolsSet = {}
+): void {
+    useDatasets(
+        {
+            externalTools,
+            specialCharacters,
+            objects: { mechanic: byPlugin([zzzMessage, ...mechanics]) },
+        },
+        { shipped: ['objectTypes'] }
+    );
 }
 
 /** The URLs of the links at the `|`, none if there is no link. */
@@ -120,19 +148,13 @@ function urlsAt(textWithCursor: string, type = itemType): string[] {
 }
 
 suite('Tool hooks', () => {
-    suiteSetup(() => {
-        useShippedObjectTypes();
-        ScribeMechanicHandler.registry.mechanic.addMechanic(zzzMessage);
-    });
-    teardown(() => {
-        setExternalTools(shippedDatasets().externalTools);
-        setSettings(defaultSettings());
-    });
-    suiteTeardown(() => ScribeMechanicHandler.replaceRegistries());
+    setup(() => useTools(shippedDatasets().externalTools));
+    teardown(() => setSettings(defaultSettings()));
+    suiteTeardown(() => useDatasets());
 
     suite('which values they match', () => {
         test('a Text Option matches a Tool hook of Texts, with its value in the URL', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
 
             assert.deepStrictEqual(linksAt('Sword:\n  Display: <green>Sw|ord\n'), [
                 {
@@ -143,7 +165,7 @@ suite('Tool hooks', () => {
         });
 
         test('a Text in quotes is sent without them', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
 
             assert.deepStrictEqual(urlsAt("Sword:\n  Display: '<gold>It''s a |sword'"), [
                 `https://zzz.example/?mode=lore&input=%3Cgold%3EIt's%20a%20sword&${HOVER_TAGS}`,
@@ -151,7 +173,7 @@ suite('Tool hooks', () => {
         });
 
         test('a list Option of Texts, such as a Lore, is sent as its rows joined with line breaks, from any row', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
             const lore = "Sword:\n  Lore:\n  - '<red>First'\n  - Second\n";
             const url = `https://zzz.example/?mode=lore&input=%3Cred%3EFirst%0ASecond&${HOVER_TAGS}`;
 
@@ -160,16 +182,16 @@ suite('Tool hooks', () => {
         });
 
         test('the hover covers the row of the list that the cursor is on', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
             const { text, offset } = splitCursor('Sword:\n  Lore:\n  - First\n  - Sec|ond\n');
 
-            const found = toolHookLinksAt(text, offset, itemType);
+            const found = toolHookLinksAt(text, offset, itemType, new NodeStore());
 
             assert.strictEqual(text.substring(found!.start, found!.end), 'Second');
         });
 
         test('a list Option of Texts written in brackets is sent as its elements joined with line breaks, from any element', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
             const lore = "Sword:\n  Lore: ['<red>First, then', Second]\n";
             const url = `https://zzz.example/?mode=lore&input=%3Cred%3EFirst%2C%20then%0ASecond&${HOVER_TAGS}`;
 
@@ -178,16 +200,16 @@ suite('Tool hooks', () => {
         });
 
         test('the hover covers the element in brackets that the cursor is on, quotes included', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
             const { text, offset } = splitCursor("Sword:\n  Lore: [First, 'Sec|ond']\n");
 
-            const found = toolHookLinksAt(text, offset, itemType);
+            const found = toolHookLinksAt(text, offset, itemType, new NodeStore());
 
             assert.strictEqual(text.substring(found!.start, found!.end), "'Second'");
         });
 
         test('an Option of the Enum of a Tool hook matches it, whatever the case of its name', () => {
-            setExternalTools([tool('Zzz Sounds', play)]);
+            useTools([tool('Zzz Sounds', play)]);
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Sound: entity.zombie.am|bient'), [
                 `https://zzz.example/?sound=entity.zombie.ambient&${HOVER_TAGS}`,
@@ -195,7 +217,7 @@ suite('Tool hooks', () => {
         });
 
         test('a list Option of the Enum matches, with each element on its row', () => {
-            setExternalTools([tool('Zzz Sounds', play)]);
+            useTools([tool('Zzz Sounds', play)]);
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Sounds:\n  - a.b\n  - c|.d'), [
                 `https://zzz.example/?sound=a.b%0Ac.d&${HOVER_TAGS}`,
@@ -203,32 +225,32 @@ suite('Tool hooks', () => {
         });
 
         test('a value whose Option or attribute takes another Enum gets no link', () => {
-            setExternalTools([tool('Zzz Sounds', play)]);
+            useTools([tool('Zzz Sounds', play)]);
 
             assert.strictEqual(linksAt('Sword:\n  Type: DIAMOND_SW|ORD'), undefined);
             assert.strictEqual(linksAt('Sword:\n  Skills:\n  - zzzm{mat=STO|NE}'), undefined);
         });
 
         test('a Text gets no link with no Tool hook of Texts', () => {
-            setExternalTools([tool('Zzz Sounds', play), tool('Zzz Bare')]);
+            useTools([tool('Zzz Sounds', play), tool('Zzz Bare')]);
 
             assert.strictEqual(linksAt('Sword:\n  Display: <green>Sw|ord'), undefined);
         });
 
         test('a Tool hook of form mark gives no link in a hover', () => {
-            setExternalTools([tool('Zzz Preview', { ...preview, form: 'mark', scope: 'line' })]);
+            useTools([tool('Zzz Preview', { ...preview, form: 'mark', scope: 'line' })]);
 
             assert.strictEqual(linksAt('Sword:\n  Display: <green>Sw|ord'), undefined);
         });
 
         test('the key of a Text Option gets no link', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
 
             assert.strictEqual(linksAt('Sword:\n  Disp|lay: <green>Sword'), undefined);
         });
 
         test('each matching Tool hook gives a link, in the order of the External tools and their Tool hooks', () => {
-            setExternalTools([
+            useTools([
                 tool('Zzz First', preview, { ...preview, name: 'again', title: 'Again' }),
                 tool('Zzz Second', { ...preview, title: 'Second' }),
             ]);
@@ -240,7 +262,7 @@ suite('Tool hooks', () => {
         });
 
         test('a Text attribute on a Mechanic line matches by any of its Aliases, sent without its quotes', () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
 
             assert.deepStrictEqual(
                 urlsAt('Sword:\n  Skills:\n  - zzzm{msg="<green>Hi| there";v=2}'),
@@ -252,15 +274,25 @@ suite('Tool hooks', () => {
         });
 
         test("a Text attribute of a mechanic in an inline skill's list matches", () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - skill{s=[ - zzzm{m=H|i} ]}'), [
                 `https://zzz.example/?mode=lore&input=Hi&${HOVER_TAGS}`,
             ]);
         });
 
+        test('a value in a list that follows an inline comment matches, as the list is read of the text without comments', () => {
+            useTools([tool('Zzz Sounds', play)]);
+
+            assert.deepStrictEqual(
+                urlsAt(
+                    'Sword:\n  Skills:\n  - zzzm{skills= # note\n      [ - zzzm{s=a.b|} ]\n    }\n'
+                ),
+                [`https://zzz.example/?sound=a.b&vol=1&${HOVER_TAGS}`]
+            );
+        });
+
         test("a value of a Custom dataset's attribute matches", () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
             const [custom] = readMechanicDataset(
                 [
                     {
@@ -275,7 +307,7 @@ suite('Tool hooks', () => {
                 ],
                 'ZzzPlugin'
             );
-            ScribeMechanicHandler.registry.mechanic.addMechanic(custom);
+            useTools([tool('Zzz Preview', preview)], { mechanics: [custom] });
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzcustom{line=H|i}'), [
                 `https://zzz.example/?mode=lore&input=Hi&${HOVER_TAGS}`,
@@ -283,7 +315,7 @@ suite('Tool hooks', () => {
         });
 
         test("a value of a Custom dataset's Option matches", () => {
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
             const customType = nodeFileType(
                 'item',
                 readSchemaDataset({ Title: { type: 'string', text: true, description } })
@@ -296,15 +328,6 @@ suite('Tool hooks', () => {
     });
 
     test("a Custom dataset's attribute and Option give their Text kind, one the extension does not know kept as written", () => {
-        setExternalTools([
-            tool('Zzz Preview', {
-                ...previewByKind,
-                query: {
-                    mode: { byTextKind: { chat: 'zchat', zzzwhisper: 'zwhisper' } },
-                    input: { value: true },
-                },
-            }),
-        ]);
         const [custom] = readMechanicDataset(
             [
                 {
@@ -325,7 +348,18 @@ suite('Tool hooks', () => {
             ],
             'ZzzPlugin'
         );
-        ScribeMechanicHandler.registry.mechanic.addMechanic(custom);
+        useTools(
+            [
+                tool('Zzz Preview', {
+                    ...previewByKind,
+                    query: {
+                        mode: { byTextKind: { chat: 'zchat', zzzwhisper: 'zwhisper' } },
+                        input: { value: true },
+                    },
+                }),
+            ],
+            { mechanics: [custom] }
+        );
         const customType = nodeFileType(
             'item',
             readSchemaDataset({
@@ -388,7 +422,7 @@ suite('Tool hooks', () => {
 
     suite('the URL', () => {
         test('an attribute parameter is another attribute of the same Mechanic line, by any of its names', () => {
-            setExternalTools([tool('Zzz Sounds', play)]);
+            useTools([tool('Zzz Sounds', play)]);
 
             assert.deepStrictEqual(
                 urlsAt('Sword:\n  Skills:\n  - zzzm{s=entity.zombie.am|bient;v=0.5}'),
@@ -397,7 +431,7 @@ suite('Tool hooks', () => {
         });
 
         test('an attribute that the line does not write is its default value in the data', () => {
-            setExternalTools([tool('Zzz Sounds', play)]);
+            useTools([tool('Zzz Sounds', play)]);
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{s=a|.b}'), [
                 `https://zzz.example/?sound=a.b&vol=1&${HOVER_TAGS}`,
@@ -405,7 +439,7 @@ suite('Tool hooks', () => {
         });
 
         test("an attribute parameter is left out for an Option's value", () => {
-            setExternalTools([tool('Zzz Sounds', play)]);
+            useTools([tool('Zzz Sounds', play)]);
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Sound: a|.b'), [
                 `https://zzz.example/?sound=a.b&${HOVER_TAGS}`,
@@ -413,7 +447,7 @@ suite('Tool hooks', () => {
         });
 
         test("a parameter by Text kind is the text of the value's kind: a message's on a Mechanic line, a Lore's", () => {
-            setExternalTools([tool('Zzz Preview', previewByKind)]);
+            useTools([tool('Zzz Preview', previewByKind)]);
 
             assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{m=H|i}'), [
                 `https://zzz.example/?mode=zchat&input=Hi&${HOVER_TAGS}`,
@@ -424,7 +458,7 @@ suite('Tool hooks', () => {
         });
 
         test('a Text of no kind, or of a kind that the map does not name, gets its otherwise', () => {
-            setExternalTools([tool('Zzz Preview', previewByKind)]);
+            useTools([tool('Zzz Preview', previewByKind)]);
             const titleType = nodeFileType('item', {
                 Title: { type: 'string', text: true, textKind: 'title', description },
             });
@@ -438,7 +472,7 @@ suite('Tool hooks', () => {
         });
 
         test('a value matched by its Enum has no kind: it gets the otherwise', () => {
-            setExternalTools([
+            useTools([
                 tool('Zzz Sounds', { ...play, query: { ...play.query, ...previewByKind.query } }),
             ]);
 
@@ -448,7 +482,7 @@ suite('Tool hooks', () => {
         });
 
         test('a parameter by Text kind with no otherwise is left out for a value of no kind the map names', () => {
-            setExternalTools([
+            useTools([
                 tool('Zzz Preview', {
                     ...preview,
                     query: { mode: { byTextKind: { lore: 'zlore' } }, input: { value: true } },
@@ -467,7 +501,7 @@ suite('Tool hooks', () => {
         });
 
         test('the parameters of the anchor make it, after the query and its tags', () => {
-            setExternalTools([
+            useTools([
                 {
                     ...tool('Zzz Anchor'),
                     url: 'https://zzz.example/app?theme=dark#top',
@@ -494,11 +528,14 @@ suite('Tool hooks', () => {
                 '<&zlt>': '<',
                 '<^zdot2>': '<^zdot>',
             };
-            setup(() => setSpecialCharacters(zzzCharacters));
-            teardown(() => setSpecialCharacters(shippedDatasets().specialCharacters));
+            /** Puts in use these External tools, with these Special characters. */
+            const useZzzTools = (
+                tools: ExternalTool[],
+                specialCharacters: SpecialCharacterDataset = zzzCharacters
+            ) => useTools(tools, { specialCharacters });
 
             test('a value is sent with its Special character turned back into its character', () => {
-                setExternalTools([tool('Zzz Preview', preview)]);
+                useZzzTools([tool('Zzz Preview', preview)]);
 
                 assert.deepStrictEqual(urlsAt('Sword:\n  Display: Hello<&zco> wo|rld'), [
                     `https://zzz.example/?mode=lore&input=Hello%3A%20world&${HOVER_TAGS}`,
@@ -512,8 +549,7 @@ suite('Tool hooks', () => {
             }
 
             test('each Special character of the data is turned back into its character', () => {
-                setSpecialCharacters(shippedDatasets().specialCharacters);
-                setExternalTools([tool('Zzz Preview', preview)]);
+                useZzzTools([tool('Zzz Preview', preview)], shippedDatasets().specialCharacters);
                 const specialCharacters = Object.entries(shippedDatasets().specialCharacters);
                 assert.ok(
                     specialCharacters.length > 0,
@@ -530,7 +566,7 @@ suite('Tool hooks', () => {
             });
 
             test('two Special characters in one value are both turned back, in one pass: what a tag gives is not read again', () => {
-                setExternalTools([tool('Zzz Preview', preview)]);
+                useZzzTools([tool('Zzz Preview', preview)]);
 
                 assert.strictEqual(
                     inputAt('Sword:\n  Display: It<&zsq>s a <^zdot2> o|r <&zlt>&zco>'),
@@ -539,7 +575,7 @@ suite('Tool hooks', () => {
             });
 
             test('a value with no Special character is sent as written, a tag that none has too', () => {
-                setExternalTools([tool('Zzz Preview', preview)]);
+                useZzzTools([tool('Zzz Preview', preview)]);
 
                 assert.strictEqual(
                     inputAt('Sword:\n  Display: <green>Sw|ord <&zzz>'),
@@ -548,10 +584,10 @@ suite('Tool hooks', () => {
             });
 
             test('with no Special characters in the Datasets, a value is sent as written', () => {
-                setSpecialCharacters(
+                useZzzTools(
+                    [tool('Zzz Preview', preview)],
                     parsePublishedDatasets(publishedText({})).datasets.specialCharacters
                 );
-                setExternalTools([tool('Zzz Preview', preview)]);
 
                 assert.strictEqual(
                     inputAt('Sword:\n  Display: Hello<&zco> wo|rld'),
@@ -560,7 +596,7 @@ suite('Tool hooks', () => {
             });
 
             test('an attribute or a constant parameter is sent as it is', () => {
-                setExternalTools([
+                useZzzTools([
                     tool('Zzz Preview', {
                         ...preview,
                         query: {
@@ -598,7 +634,7 @@ suite('Tool hooks', () => {
 
         /** The Marks of Tool hooks in an item file: their row, title and the URL they open. */
         function marksOf(text: string, type = itemType) {
-            return readNodes(text, type, 'untitled:marks.yml')
+            return readNodes(text, type, 'untitled:marks.yml', new NodeStore())
                 .marks.filter((mark) => mark.kind === 'toolHook')
                 .map(({ range, command }) => ({
                     row: range.start.line,
@@ -612,7 +648,7 @@ suite('Tool hooks', () => {
             'utm_source=mythicscribe&utm_medium=referral&utm_campaign=tools&utm_content=mark';
 
         test('a Tool hook of scope line marks each row with a value it matches, with its title', () => {
-            setExternalTools([tool('Zzz Sounds', playOnRows)]);
+            useTools([tool('Zzz Sounds', playOnRows)]);
             const text = 'Sword:\n  Sound: a.b\n  Skills:\n  - zzzm{s=c.d;v=2}\n  - zzzm{m=Hi}\n';
 
             assert.deepStrictEqual(marksOf(text), [
@@ -626,7 +662,7 @@ suite('Tool hooks', () => {
         });
 
         test('a row with two values it matches has one Mark, of the first', () => {
-            setExternalTools([tool('Zzz Sounds', playOnRows)]);
+            useTools([tool('Zzz Sounds', playOnRows)]);
 
             assert.deepStrictEqual(marksOf('Sword:\n  Skills:\n  - zzzm{s=a.b;s=c.d}\n'), [
                 {
@@ -637,8 +673,22 @@ suite('Tool hooks', () => {
             ]);
         });
 
+        test('a value in a list that follows an inline comment has a Mark', () => {
+            useTools([tool('Zzz Sounds', playOnRows)]);
+            const text =
+                'Sword:\n  Skills:\n  - zzzm{skills= # note\n      [ - zzzm{s=a.b} ]\n    }\n';
+
+            assert.deepStrictEqual(marksOf(text), [
+                {
+                    row: 3,
+                    title: 'Play here',
+                    url: `https://zzz.example/?sound=a.b&vol=1&${MARK_TAGS}`,
+                },
+            ]);
+        });
+
         test('a Tool hook of scope node marks the name of each Node with a match, numbering the matches from 0', () => {
-            setExternalTools([
+            useTools([
                 tool('Zzz Sounds', {
                     ...play,
                     form: 'mark',
@@ -679,7 +729,7 @@ suite('Tool hooks', () => {
         });
 
         test('in a Mark of scope node, each match gives the parameter by Text kind of its own kind', () => {
-            setExternalTools([
+            useTools([
                 tool('Zzz Preview', {
                     ...preview,
                     form: 'mark',
@@ -704,7 +754,7 @@ suite('Tool hooks', () => {
         test('MythicScribe.toolHooks turns a Mark off, and on again, with no new reading', () => {
             const toolHooks: Record<string, boolean> = {};
             setSettings(defaultSettings({ toolHookShown: (key) => toolHooks[key] }));
-            setExternalTools([
+            useTools([
                 tool('Zzz Sounds', playOnRows, { ...playOnRows, name: 'hidden', shown: false }),
             ]);
             const store = new NodeStore();
@@ -726,7 +776,7 @@ suite('Tool hooks', () => {
         });
 
         test('typing on a row whose value a Mark opens drops the Mark until the next reading', () => {
-            setExternalTools([
+            useTools([
                 tool('Zzz Sounds', playOnRows, { ...playOnRows, name: 'all', scope: 'node' }),
             ]);
             const store = new NodeStore();
@@ -749,7 +799,7 @@ suite('Tool hooks', () => {
         });
 
         test("a line break among the values of a Mark of scope node, below the Node's name, drops the Mark; one below its values keeps it", () => {
-            setExternalTools([tool('Zzz Sounds', { ...playOnRows, scope: 'node' })]);
+            useTools([tool('Zzz Sounds', { ...playOnRows, scope: 'node' })]);
             const store = new NodeStore();
             const uri = 'untitled:broken.yml';
             store.replaceDocument(
@@ -782,7 +832,7 @@ suite('Tool hooks', () => {
 
         test('a Tool hook that it does not name is shown as its Dataset says', () => {
             withToolHooks({ 'Zzz Other.preview': false });
-            setExternalTools([
+            useTools([
                 tool('Zzz Shown', preview),
                 tool('Zzz Hidden', { ...preview, shown: false }),
             ]);
@@ -795,14 +845,14 @@ suite('Tool hooks', () => {
 
         test('false turns off a Tool hook that its Dataset shows', () => {
             withToolHooks({ 'Zzz Preview.preview': false });
-            setExternalTools([tool('Zzz Preview', preview)]);
+            useTools([tool('Zzz Preview', preview)]);
 
             assert.strictEqual(linksAt('Sword:\n  Display: Sw|ord'), undefined);
         });
 
         test('true turns on a Tool hook that its Dataset does not show', () => {
             withToolHooks({ 'Zzz Preview.preview': true });
-            setExternalTools([tool('Zzz Preview', { ...preview, shown: false })]);
+            useTools([tool('Zzz Preview', { ...preview, shown: false })]);
 
             assert.strictEqual(linksAt('Sword:\n  Display: Sw|ord')?.length, 1);
         });

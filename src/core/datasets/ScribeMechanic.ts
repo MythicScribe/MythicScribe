@@ -3,7 +3,12 @@ import {
     CompletionItemKind,
     InsertTextFormat,
 } from 'vscode-languageserver-types';
-import { getScribeEnumHandler, AbstractScribeEnum } from '@core/datasets/ScribeEnum';
+import {
+    type AbstractScribeEnum,
+    LambdaScribeEnum,
+    type ScribeEnumHandlerImpl,
+} from '@core/datasets/ScribeEnum';
+import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 
 import { getListedValues, getListedValuesKey, isBoolean } from './attributeValues';
 import { formatEnums } from './enumSources';
@@ -12,7 +17,7 @@ import { getSettings } from '../settings';
 import { Mechanic } from './types/Mechanic';
 import { Attribute } from './types/Attribute';
 import type { EnumDatasetValue } from './types/Enum';
-import { type ObjectTypeId, objectTypeIds, objectTypeOfLines } from './objectTypes';
+import type { ObjectTypeId, ObjectTypes } from './objectTypes';
 import { retriggerCompletionsCommand } from '../completionCommands';
 
 class MechanicContainer {
@@ -37,45 +42,24 @@ class MechanicContainer {
     }
 }
 
-/**
- * Where the registry of mechanics finds the Lambda Mechanics: the store of the metaskills that
- * define them, which `activate` gives it. Each is a definition, as the comment gives it: the
- * registry builds its own Mechanic from it.
- */
-export interface LambdaMechanicLookup {
-    /** The definition of the Lambda Mechanic of a name, such as `skill:Foo`, in any case. */
-    lambdaMechanic(name: string): Mechanic | undefined;
-    /** The definition of each Lambda Mechanic. */
-    lambdaMechanics(): Mechanic[];
-}
-
-/** The Lambda Mechanics that the registries pull: none until `activate` gives the store. */
-let lambdaLookup: LambdaMechanicLookup = {
-    lambdaMechanic: () => undefined,
-    lambdaMechanics: () => [],
-};
-
-/** Sets where the registry of mechanics finds the Lambda Mechanics: the extension's store. */
-export function setLambdaMechanics(lookup: LambdaMechanicLookup): void {
-    lambdaLookup = lookup;
-}
-
-/** The values of the Enum that gives a mechanic its names. */
-function getNamesOf(mechanic: Mechanic): Map<string, EnumDatasetValue> {
-    return (
-        getScribeEnumHandler()
-            .getEnum(mechanic.names ?? '')
-            ?.getDataset() ?? new Map()
-    );
-}
-
 /** The Object type that the Lambda Mechanics are of. */
 const LAMBDA_OBJECT_TYPE = 'mechanic';
 
-/** The Mechanics of one Object type, by their names and their classes. */
+/** The Mechanic that a registry built from the definition of a Lambda Mechanic. */
+interface LambdaBuilt {
+    mechanic: MythicMechanic;
+    /** The definitions of the Lambda Mechanics that it extends, as it was built: nearest first. */
+    extended: readonly Mechanic[];
+}
+
+/**
+ * The Mechanics of one Object type, by their names and their classes: those of the Datasets. The
+ * Lambda Mechanics are of the Nodes in use, which a lookup that knows them is given
+ * ({@link mechanicNamed}): the registry keeps only the Mechanics it built from their definitions.
+ */
 export class ScribeMechanicRegistry {
-    /** Whether the metaskills' Lambda Mechanics are of the registry. */
-    private readonly pullsLambdaMechanics: boolean;
+    /** Whether the metaskills' Lambda Mechanics are of the registry's Object type. */
+    private readonly ofLambdaMechanics: boolean;
 
     private mechanics: MechanicContainer = new MechanicContainer();
     /** The Mechanics of Custom datasets: a name of theirs is shared with none. */
@@ -84,7 +68,7 @@ export class ScribeMechanicRegistry {
      * The Mechanic that the registry built from the definition of each Lambda Mechanic: a new
      * registry builds its own, with the Enums of its set of Datasets.
      */
-    private lambdaBuilt: WeakMap<Mechanic, MythicMechanic> = new WeakMap();
+    private lambdaBuilt: WeakMap<Mechanic, LambdaBuilt> = new WeakMap();
     /** The mechanics that an Enum gives names to. */
     private enumNamed: Mechanic[] = [];
     /** What they are by each of those names, in lower case. */
@@ -95,17 +79,39 @@ export class ScribeMechanicRegistry {
      */
     private disabled: Mechanic[] = [];
 
-    constructor(readonly objectType: ObjectTypeId) {
-        this.pullsLambdaMechanics = objectType === LAMBDA_OBJECT_TYPE;
+    /** `registries`: those of its set of Datasets, which it is one of. */
+    constructor(
+        readonly objectType: ObjectTypeId,
+        readonly registries: Registries
+    ) {
+        this.ofLambdaMechanics = objectType === LAMBDA_OBJECT_TYPE;
     }
 
+    /**
+     * The values of the Enum that gives a mechanic its names: one of the Datasets, which names no
+     * Node.
+     */
+    private namesOf(mechanic: Mechanic): Map<string, EnumDatasetValue> {
+        return (
+            this.registries.enums.getEnum(mechanic.names ?? '')?.getDataset(noNodesInUse) ??
+            new Map()
+        );
+    }
+
+    /** The completions of the names of the Datasets' Mechanics, those that Enums give included. */
     get mechanicCompletions() {
         this.mechanics.completions ??= [...this.mechanics.offered.values()].map(
             ({ mechanic, name }) => mechanicCompletion(mechanic, name)
         );
         const completions = [...this.mechanics.completions];
         addMechanicCompletions(this.getMechanicsNamedByEnums(), completions);
-        addMechanicCompletions(this.lambdaMechanics(), completions);
+        return completions;
+    }
+
+    /** The completions of every name: the Datasets', then those of the Lambda Mechanics in use. */
+    completionsWith(nodes: NodesInUse): CompletionItem[] {
+        const completions = this.mechanicCompletions;
+        addMechanicCompletions(this.lambdaMechanics(nodes), completions);
         return completions;
     }
 
@@ -131,14 +137,17 @@ export class ScribeMechanicRegistry {
      */
     addCustomMechanic(...mechanic: Mechanic[]): void {
         for (const { class: name, plugin, extends: parent } of mechanic) {
-            if (parent && !extendsKnownRegistry(parent)) {
+            if (parent && !this.registries.extendsKnownRegistry(parent)) {
                 getLogger().warn(
-                    `${name} of ${plugin} extends ${parent}, but no Object type is called ${registryNameOf(parent)}: it inherits no attributes`,
+                    `${name} of ${plugin} extends ${parent}, but no Object type is called ${extendsTarget(parent).objectType}: it inherits no attributes`,
                     { silent: true }
                 );
             }
         }
-        this.add(mechanic.map(withKnownParent), true);
+        this.add(
+            mechanic.map((each) => this.registries.withKnownParent(each)),
+            true
+        );
     }
 
     private add(mechanic: Mechanic[], custom: boolean): void {
@@ -208,29 +217,46 @@ export class ScribeMechanicRegistry {
         this.mechanics.completions = undefined;
     }
 
+    /** The Datasets' Mechanics. */
     getMechanics(): MythicMechanic[] {
-        return [...this.mechanics.values, ...this.lambdaMechanics()];
+        return [...this.mechanics.values];
     }
 
-    /** Every name that the registry knows, those that Enums give included. */
-    getNames(): string[] {
-        return [...this.getMechanics(), ...this.getMechanicsNamedByEnums()].flatMap(
+    /** Every Mechanic: the Datasets', then the Lambda Mechanics in use, if they are of the registry. */
+    mechanicsWith(nodes: NodesInUse): MythicMechanic[] {
+        return [...this.mechanics.values, ...this.lambdaMechanics(nodes)];
+    }
+
+    /** Every name that the registry knows with the Nodes in use, those that Enums give included. */
+    namesWith(nodes: NodesInUse): string[] {
+        return [...this.mechanicsWith(nodes), ...this.getMechanicsNamedByEnums()].flatMap(
             ({ name }) => name
         );
     }
 
+    /** The Datasets' Mechanic of a name, in any case, those that Enums give included. */
     getMechanicByName(name: string): MythicMechanic | undefined {
         const lowerName = name.toLowerCase();
-        if (this.mechanics.nameMap.has(lowerName)) {
-            return this.mechanics.nameMap.get(lowerName);
-        }
-        return this.lambdaMechanicByName(lowerName) ?? this.getMechanicByEnumName(lowerName);
+        return this.mechanics.nameMap.get(lowerName) ?? this.getMechanicByEnumName(lowerName);
+    }
+
+    /**
+     * The Mechanic of a name, in any case, with the Nodes in use: that of a Dataset's Mechanic
+     * first, then that of a Lambda Mechanic, then a name that an Enum gives.
+     */
+    mechanicNamed(name: string, nodes: NodesInUse): MythicMechanic | undefined {
+        const lowerName = name.toLowerCase();
+        return (
+            this.mechanics.nameMap.get(lowerName) ??
+            this.lambdaMechanicNamed(lowerName, nodes) ??
+            this.getMechanicByEnumName(lowerName)
+        );
     }
 
     /** The Enum is read each time, so that the names follow its values, whenever they come. */
     private getMechanicByEnumName(lowerName: string): MythicMechanic | undefined {
         for (const mechanic of this.enumNamed) {
-            for (const [value, { description }] of getNamesOf(mechanic)) {
+            for (const [value, { description }] of this.namesOf(mechanic)) {
                 if (value.toLowerCase() !== lowerName) {
                     continue;
                 }
@@ -251,7 +277,7 @@ export class ScribeMechanicRegistry {
 
     private getMechanicsNamedByEnums(): MythicMechanic[] {
         return this.enumNamed
-            .flatMap((mechanic) => [...getNamesOf(mechanic).keys()])
+            .flatMap((mechanic) => [...this.namesOf(mechanic).keys()])
             .map((name) => name.toLowerCase())
             .filter((name) => !this.mechanics.nameMap.has(name))
             .map((name) => this.getMechanicByEnumName(name)!);
@@ -266,54 +292,106 @@ export class ScribeMechanicRegistry {
         const lowerName = name.toLowerCase();
         const has = (mechanic: Mechanic) =>
             mechanic.name.some((own) => own.toLowerCase() === lowerName) ||
-            [...getNamesOf(mechanic).keys()].some((value) => value.toLowerCase() === lowerName);
+            [...this.namesOf(mechanic).keys()].some((value) => value.toLowerCase() === lowerName);
         const plugins = new Set(this.disabled.filter(has).map(({ plugin }) => plugin));
         return [...plugins].sort((a, b) => a.localeCompare(b));
     }
 
+    /** The Datasets' Mechanic of a class, in any case. */
     getMechanicByClass(name: string): MythicMechanic | undefined {
-        const lowerName = name.toLowerCase();
-        if (this.mechanics.classMap.has(lowerName)) {
-            return this.mechanics.classMap.get(lowerName);
-        }
-        return this.lambdaMechanics().find(
-            (mechanic) => mechanic.class.toLowerCase() === lowerName
-        );
-    }
-
-    /** The Lambda Mechanics that the store holds now, if they are of the registry. */
-    private lambdaMechanics(): MythicMechanic[] {
-        if (!this.pullsLambdaMechanics) {
-            return [];
-        }
-        return lambdaLookup.lambdaMechanics().map((definition) => this.lambdaBuiltFrom(definition));
-    }
-
-    private lambdaMechanicByName(lowerName: string): MythicMechanic | undefined {
-        const definition = this.pullsLambdaMechanics && lambdaLookup.lambdaMechanic(lowerName);
-        return definition ? this.lambdaBuiltFrom(definition) : undefined;
+        return this.mechanics.classMap.get(name.toLowerCase());
     }
 
     /**
-     * The registry's own Mechanic of a definition, built the first time it is asked. One whose
-     * `@extend` names a registry that does not exist extends nothing.
+     * The Mechanic of a class, in any case, with the Nodes in use: a Dataset's Mechanic first, then
+     * a Lambda Mechanic.
      */
-    private lambdaBuiltFrom(definition: Mechanic): MythicMechanic {
-        let mechanic = this.lambdaBuilt.get(definition);
-        if (!mechanic) {
-            mechanic = new MythicMechanic(withKnownParent(definition), this);
-            this.lambdaBuilt.set(definition, mechanic);
+    mechanicOfClass(name: string, nodes: NodesInUse): MythicMechanic | undefined {
+        const own = this.getMechanicByClass(name);
+        if (own) {
+            return own;
         }
+        const definition = this.lambdaOfClass(name, nodes);
+        return definition && this.lambdaBuiltFrom(definition, nodes);
+    }
+
+    /** The Lambda Mechanics in use, if they are of the registry. */
+    private lambdaMechanics(nodes: NodesInUse): MythicMechanic[] {
+        if (!this.ofLambdaMechanics) {
+            return [];
+        }
+        return nodes.lambdaMechanics().map((definition) => this.lambdaBuiltFrom(definition, nodes));
+    }
+
+    private lambdaMechanicNamed(lowerName: string, nodes: NodesInUse): MythicMechanic | undefined {
+        const definition = this.ofLambdaMechanics && nodes.lambdaMechanic(lowerName);
+        return definition ? this.lambdaBuiltFrom(definition, nodes) : undefined;
+    }
+
+    /** The definition of the Lambda Mechanic of a class, in any case, if they are of the registry. */
+    private lambdaOfClass(name: string, nodes: NodesInUse): Mechanic | undefined {
+        const lowerName = name.toLowerCase();
+        return this.ofLambdaMechanics
+            ? nodes
+                  .lambdaMechanics()
+                  .find((definition) => definition.class.toLowerCase() === lowerName)
+            : undefined;
+    }
+
+    /**
+     * The registry's own Mechanic of a definition, built the first time it is asked, and again
+     * once a Lambda Mechanic that it extends, at any depth, has another definition in the Nodes in
+     * use: it takes their attributes as it is built. One whose `@extend` names a registry that
+     * does not exist extends nothing.
+     */
+    private lambdaBuiltFrom(definition: Mechanic, nodes: NodesInUse): MythicMechanic {
+        const extended = this.lambdasExtendedBy(definition, nodes);
+        const built = this.lambdaBuilt.get(definition);
+        if (
+            built?.extended.length === extended.length &&
+            built.extended.every((each, i) => each === extended[i])
+        ) {
+            return built.mechanic;
+        }
+        const mechanic = new MythicMechanic(
+            this.registries.withKnownParent(definition),
+            this,
+            nodes
+        );
+        this.lambdaBuilt.set(definition, { mechanic, extended });
         return mechanic;
     }
 
-    emptyDatasets() {
-        this.mechanics.clear();
-        this.customMechanics.clear();
-        this.enumNamed = [];
-        this.byEnumName.clear();
-        this.disabled = [];
-        this.lambdaBuilt = new WeakMap();
+    /**
+     * The definitions of the Lambda Mechanics that a definition extends, nearest first: up to a
+     * Dataset's Mechanic, a Mechanic that none has, or one met already.
+     */
+    private lambdasExtendedBy(definition: Mechanic, nodes: NodesInUse): Mechanic[] {
+        const extended: Mechanic[] = [];
+        for (
+            let next = this.lambdaExtendedBy(definition, nodes);
+            next && next !== definition && !extended.includes(next);
+            next = this.lambdaExtendedBy(next, nodes)
+        ) {
+            extended.push(next);
+        }
+        return extended;
+    }
+
+    /**
+     * The definition of the Lambda Mechanic that a definition of the registry extends, as
+     * {@link MythicMechanic} finds its parent: none when it extends a Dataset's Mechanic.
+     */
+    private lambdaExtendedBy(definition: Mechanic, nodes: NodesInUse): Mechanic | undefined {
+        const { extends: parent } = this.registries.withKnownParent(definition);
+        if (!parent) {
+            return undefined;
+        }
+        const { objectType, className } = extendsTarget(parent);
+        const registry = objectType === undefined ? this : this.registries.of(objectType);
+        return registry && !registry.getMechanicByClass(className)
+            ? registry.lambdaOfClass(className, nodes)
+            : undefined;
     }
 }
 
@@ -337,7 +415,15 @@ export class MythicMechanic {
 
     public enumAddedAttributesCache: string[] = [];
 
-    constructor(mechanic: Mechanic, registry: ScribeMechanicRegistry) {
+    /**
+     * @param nodes The Nodes in use, for a Mechanic built from a Lambda Mechanic: what it extends
+     * can be another one. A Dataset's Mechanic extends one of the Datasets alone.
+     */
+    constructor(
+        mechanic: Mechanic,
+        registry: ScribeMechanicRegistry,
+        private readonly nodes?: NodesInUse
+    ) {
         this.registry = registry;
         this.plugin = mechanic.plugin;
         this.class = mechanic.class;
@@ -400,14 +486,18 @@ export class MythicMechanic {
         if (!this.extends) {
             return undefined;
         }
-        if (!this.extends.includes(':')) {
-            return this.registry.getMechanicByClass(this.extends);
+        const { nodes } = this;
+        const ofClass = (registry: ScribeMechanicRegistry, name: string) =>
+            nodes ? registry.mechanicOfClass(name, nodes) : registry.getMechanicByClass(name);
+        const { objectType, className } = extendsTarget(this.extends);
+        if (objectType === undefined) {
+            return ofClass(this.registry, className);
         }
-        const registry = registryOf(registryNameOf(this.extends));
+        const registry = this.registry.registries.of(objectType);
         if (!registry) {
             throw unknownRegistryError(this.class, this.extends);
         }
-        return registry.getMechanicByClass(this.extends.split(':')[1]);
+        return ofClass(registry, className);
     }
 
     /**
@@ -559,30 +649,17 @@ export class MythicAttribute {
         this.text = attribute.text === true;
         this.textKind = attribute.textKind;
 
+        const { registries } = mechanic.registry;
         if (attribute.lines) {
             const of = `The attribute ${attribute.name[0]} of ${mechanic.class}`;
-            this.lines = objectTypeOfLines(attribute.lines, of);
+            this.lines = registries.objectTypes.ofLines(attribute.lines, of);
             return;
         }
 
         const enumName = (attribute.enum ?? attribute.of)?.toLowerCase();
         this.enumName = enumName;
-        this.enum = this.findEnum(attribute, enumName);
+        this.enum = registries.enumOf(attribute, enumName);
         this.addEnumAttributesToMechanic(this.enum, mechanic);
-    }
-
-    private findEnum(attribute: Attribute, enumName?: string): AbstractScribeEnum | undefined {
-        const handler = getScribeEnumHandler();
-        if (enumName) {
-            return handler.getEnum(enumName);
-        }
-        if (attribute.values) {
-            return handler.addLambdaEnum(getListedValuesKey(attribute), getListedValues(attribute));
-        }
-        if (isBoolean(attribute)) {
-            return handler.getEnum(formatEnums.Boolean);
-        }
-        return undefined;
     }
 
     private addEnumAttributesToMechanic(
@@ -607,79 +684,110 @@ export class MythicAttribute {
     }
 }
 
-/** An empty registry for each Object type in use, by its id. */
-function createRegistries(): Record<ObjectTypeId, ScribeMechanicRegistry> {
-    return Object.fromEntries(
-        objectTypeIds().map((id) => [id, new ScribeMechanicRegistry(id)] as const)
-    );
-}
-
-/** The registry of an Object type: none for a name that is no Object type in use. */
-export function registryOf(objectType: string): ScribeMechanicRegistry | undefined {
-    const { registry } = ScribeMechanicHandler;
-    return Object.hasOwn(registry, objectType) ? registry[objectType] : undefined;
-}
-
 /**
- * Whether the parent that an `extends` names is of a registry that exists: one with a registry,
- * as `targeter:Foo`, or one without, as `Foo`, which is of the Mechanic's own.
+ * The registries of a set of Datasets, one for each of its Object types, with the Enums and the
+ * Object types that their Mechanics read: a new set has new ones, which have built no Mechanic of a
+ * Lambda Mechanic yet.
  */
-function extendsKnownRegistry(parent: string): boolean {
-    return !parent.includes(':') || registryOf(registryNameOf(parent)) !== undefined;
-}
+export class Registries {
+    private readonly byType: ReadonlyMap<ObjectTypeId, ScribeMechanicRegistry>;
+    /**
+     * The Enum of each list of values that an Attribute writes itself, by its name, made the first
+     * time a Mechanic is built with it: those of the Mechanics built from a Lambda Mechanic, or
+     * named by an Enum, come after the set is in use, whose Enums they leave as they are.
+     */
+    private readonly listed = new Map<string, LambdaScribeEnum>();
 
-/** The definition, but extending nothing when it extends one of an Object type that none has. */
-function withKnownParent(definition: Mechanic): Mechanic {
-    const { extends: parent } = definition;
-    return parent === undefined || extendsKnownRegistry(parent)
-        ? definition
-        : { ...definition, extends: undefined };
+    constructor(
+        readonly objectTypes: ObjectTypes,
+        readonly enums: ScribeEnumHandlerImpl
+    ) {
+        this.byType = new Map(
+            objectTypes.ids().map((id) => [id, new ScribeMechanicRegistry(id, this)] as const)
+        );
+    }
+
+    /** The registry of an Object type: none for a name that is no Object type of the set. */
+    of(objectType: string): ScribeMechanicRegistry | undefined {
+        return this.byType.get(objectType);
+    }
+
+    /**
+     * The Enum of an Attribute: the one of the set that it names (`enumName`), or else one of the
+     * values that it lists itself, the same for each that lists them, or else `boolean` for a
+     * boolean. None for any other.
+     */
+    enumOf(attribute: Attribute, enumName: string | undefined): AbstractScribeEnum | undefined {
+        if (enumName) {
+            return this.enums.getEnum(enumName);
+        }
+        if (attribute.values) {
+            return this.listedValuesEnum(attribute);
+        }
+        return isBoolean(attribute) ? this.enums.getEnum(formatEnums.Boolean) : undefined;
+    }
+
+    private listedValuesEnum(attribute: Attribute): LambdaScribeEnum {
+        const key = getListedValuesKey(attribute).toLowerCase();
+        let found = this.listed.get(key);
+        if (!found) {
+            found = new LambdaScribeEnum(key, getListedValues(attribute));
+            this.listed.set(key, found);
+        }
+        return found;
+    }
+
+    /**
+     * Has each Mechanic of the Datasets take the Attributes that it inherits, once every registry
+     * holds its Mechanics.
+     */
+    inheritAttributes(): void {
+        for (const registry of this.byType.values()) {
+            registry.getMechanics().forEach((mechanic) => mechanic.inheritAttributes());
+        }
+        getLogger().debug('Finalized all Mechanic Attributes');
+    }
+
+    /**
+     * Whether the parent that an `extends` names is of a registry that exists: one with a registry,
+     * as `targeter:Foo`, or one without, as `Foo`, which is of the Mechanic's own.
+     */
+    extendsKnownRegistry(parent: string): boolean {
+        const { objectType } = extendsTarget(parent);
+        return objectType === undefined || this.of(objectType) !== undefined;
+    }
+
+    /** The definition, but extending nothing when it extends one of an Object type that none has. */
+    withKnownParent(definition: Mechanic): Mechanic {
+        const { extends: parent } = definition;
+        return parent === undefined || this.extendsKnownRegistry(parent)
+            ? definition
+            : { ...definition, extends: undefined };
+    }
 }
 
 function unknownRegistryError(name: string, parent: string): Error {
     return new Error(
-        `${name} extends ${parent}, but no registry is called ${registryNameOf(parent)}`
+        `${name} extends ${parent}, but no registry is called ${extendsTarget(parent).objectType}`
     );
 }
 
-/** The registry that an `extends` with one names, as `targeter:Foo`. */
-function registryNameOf(parent: string): string {
-    return parent.split(':')[0].toLowerCase();
+/**
+ * What the `extends` of a Mechanic names, as `targeter:Foo` or `Foo`: a class, as written, and the
+ * Object type of its registry, in lower case, when a `:` names one.
+ */
+interface ExtendsTarget {
+    objectType?: string;
+    className: string;
 }
 
-export const ScribeMechanicHandler = {
-    /**
-     * The registries of the Datasets in use, one for each Object type: ask {@link registryOf} for
-     * one. A new set of Datasets replaces them all.
-     */
-    registry: createRegistries(),
-
-    /**
-     * Puts empty registries in use, for a new set of Datasets, in place of the old ones: one for
-     * each Object type of the set, which are in use already (`setObjectTypes`).
-     */
-    replaceRegistries() {
-        ScribeMechanicHandler.registry = createRegistries();
-    },
-
-    finalize() {
-        this.finalizeAllAttributes();
-    },
-
-    finalizeAllAttributes() {
-        Object.values(ScribeMechanicHandler.registry).forEach((registry) =>
-            registry.getMechanics().forEach((mechanic) => mechanic.inheritAttributes())
-        );
-        getLogger().debug('Finalized all Mechanic Attributes');
-    },
-
-    emptyDatasets() {
-        Object.values(ScribeMechanicHandler.registry).forEach((registry) =>
-            registry.emptyDatasets()
-        );
-        getLogger().debug('Mechanic Datasets emptied');
-    },
-};
+/** What an `extends` names: read here alone, for the registries and for the Nodes in use. */
+export function extendsTarget(parent: string): ExtendsTarget {
+    const colon = parent.indexOf(':');
+    return colon === -1
+        ? { className: parent }
+        : { objectType: parent.substring(0, colon).toLowerCase(), className: parent.split(':')[1] };
+}
 
 function addMechanicCompletions(mechanicList: MythicMechanic[], completionItems: CompletionItem[]) {
     mechanicList.forEach((mechanic: MythicMechanic) => {

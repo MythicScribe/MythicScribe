@@ -1,4 +1,6 @@
 import { getLogger, logRejection } from '../log';
+import { type NodesInUse, noNodesInUse } from '../mythicnodes/nodesInUse';
+import type { Schema } from '../objectInfos';
 import { formatEnums } from './enumSources';
 import { Attribute } from './types/Attribute';
 import { EnumDatasetValue, EnumValues } from './types/Enum';
@@ -44,15 +46,19 @@ export abstract class AbstractScribeEnum {
         return this.commalist;
     }
     /**
-     * Its values now. Asking an Enum that opens the colour picker for them opens it, unless
-     * `opensColourPicker` is false: then it gives none.
+     * Its values now, with the Nodes in use, which a Composed Enum gathers some of them from.
+     * Asking an Enum that opens the colour picker for them opens it, unless `opensColourPicker` is
+     * false: then it gives none.
      */
-    getDataset(_opensColourPicker = true): Map<string, EnumDatasetValue> {
+    getDataset(_nodes: NodesInUse, _opensColourPicker = true): Map<string, EnumDatasetValue> {
         return this.dataset;
     }
-    /** Whether it holds the value now: an Enum whose values change, such as a Composed one, too. */
-    has(key: string, caseInsensitive = false): boolean {
-        const dataset = this.getDataset();
+    /**
+     * Whether it holds the value now, with the Nodes in use: an Enum whose values change, such as a
+     * Composed one, too.
+     */
+    has(key: string, nodes: NodesInUse, caseInsensitive = false): boolean {
+        const dataset = this.getDataset(nodes);
         return (
             dataset.has(key) ||
             (caseInsensitive &&
@@ -91,7 +97,7 @@ export abstract class AbstractScribeEnum {
         getLogger().debug(
             `Mapped Enum ${this.identifier.toLowerCase()}`,
             'with',
-            this.getDataset().size.toString(),
+            this.dataset.size.toString(),
             'entries'
         );
     }
@@ -104,7 +110,12 @@ class DatasetScribeEnum extends AbstractScribeEnum {
         this.setDataset(values);
     }
 }
-class LambdaScribeEnum extends AbstractScribeEnum {
+
+/**
+ * An Enum of values listed where it is made: those that an Attribute lists itself, named by them
+ * (`getListedValuesKey` in `attributeValues.ts`) in lower case, or the code's `boolean`.
+ */
+export class LambdaScribeEnum extends AbstractScribeEnum {
     constructor(key: string, values: string[]) {
         super(key);
         this.dataset = new Map(values.map((value) => [value, { description: '' }]));
@@ -125,7 +136,10 @@ export class FormatEnum extends AbstractScribeEnum {
         super(identifier);
         this.callback = callback;
     }
-    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
+    override getDataset(
+        _nodes: NodesInUse,
+        opensColourPicker = true
+    ): Map<string, EnumDatasetValue> {
         if (!opensColourPicker) {
             return new Map();
         }
@@ -137,8 +151,37 @@ export class FormatEnum extends AbstractScribeEnum {
     }
 }
 
+/**
+ * What the Composed Enums of a set of Datasets read of its other parts (`composedEnums.ts`): the set
+ * gives it as it is built, as its Schemas, registries and File types come after its Enums.
+ */
+export interface ComposedEnumSources {
+    /** The Schema of a name: an empty one when the set has none, or not yet. */
+    schema(name: string): Schema;
+    /**
+     * The Mechanics of an Object type, the Lambda Mechanics in use included: none when no registry
+     * is of it.
+     */
+    mechanicsOf(
+        objectType: string,
+        nodes: NodesInUse
+    ): readonly { name: string[]; description: string | null }[];
+    /** Whether a name is a kind of Node. */
+    isNodeKind(name: string): boolean;
+}
+
+/** Of a set with no other part. */
+const noSources: ComposedEnumSources = {
+    schema: () => ({}),
+    mechanicsOf: () => [],
+    isNodeKind: () => false,
+};
+
+/** The Enums of a set of Datasets, by their names in lower case. */
 export class ScribeEnumHandlerImpl {
     enums = new Map<string, AbstractScribeEnum>();
+
+    constructor(readonly sources: ComposedEnumSources = noSources) {}
 
     getEnum(identifier: string): AbstractScribeEnum | undefined {
         return this.enums.get(identifier.toLowerCase());
@@ -158,14 +201,15 @@ export class ScribeEnumHandlerImpl {
         const existing = this.enums.get(identifier.toLowerCase());
         if (existing) {
             getLogger().debug(`Enum ${identifier} already exists, adding new values to it instead`);
-            existing.expandDataset(enumObject.getDataset());
+            // An Enum of a Dataset holds no Node.
+            existing.expandDataset(enumObject.getDataset(noNodesInUse));
             return;
         }
         this.enums.set(identifier.toLowerCase(), enumObject);
         getLogger().debug(`Registered Enum ${identifier}`);
     }
 
-    addLambdaEnum(key: string, values: string[]) {
+    private addLambdaEnum(key: string, values: string[]) {
         const maybeEnum = this.enums.get(key.toLowerCase());
         if (maybeEnum) {
             getLogger().debug(`Lambda Enum ${key} already exists`);
@@ -189,11 +233,6 @@ export class ScribeEnumHandlerImpl {
         return enumObject;
     }
 
-    emptyDatasets(): void {
-        this.enums.clear();
-        getLogger().debug('Emptied Enum Datasets');
-    }
-
     initializeFormatEnums(): void {
         this.addLambdaEnum(formatEnums.Boolean, ['true', 'false']);
         // Asking for their values opens the colour picker; they have none to give.
@@ -204,15 +243,4 @@ export class ScribeEnumHandlerImpl {
             logRejection(insertColor('255,255,255'), 'Error while inserting a colour');
         });
     }
-}
-
-let ScribeEnumHandler = new ScribeEnumHandlerImpl();
-/** The Enums of the Datasets in use. */
-export function getScribeEnumHandler(): ScribeEnumHandlerImpl {
-    return ScribeEnumHandler;
-}
-
-/** Puts the Enums of a new set of Datasets in use, in place of the old ones. */
-export function setScribeEnumHandler(handler: ScribeEnumHandlerImpl): void {
-    ScribeEnumHandler = handler;
 }

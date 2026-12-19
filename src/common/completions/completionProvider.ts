@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { completionsAt, completionTriggerCharacters } from '@core/completions';
 import { doubledSemicolonAt } from '@core/mechanicLineCompletions';
 import { mythicLanguages } from '@common/providers/mythicLanguages';
+import { nodeStore } from '@common/providers/nodeStoreProvider';
 import { retriggerCompletionsCommand } from '@common/constants';
 import {
     editorIndent,
@@ -28,7 +29,7 @@ export function completionProvider(): vscode.Disposable {
                 const offset = document.offsetAt(position);
                 const fileType = fileTypeOf(document);
                 const trigger = context.triggerCharacter;
-                const doubled = doubledSemicolonAt(text, offset, fileType, trigger);
+                const doubled = doubledSemicolonAt(text, offset, fileType, trigger, nodeStore);
                 if (doubled) {
                     const edit = new vscode.WorkspaceEdit();
                     edit.delete(document.uri, toVsRange(doubled));
@@ -36,7 +37,7 @@ export function completionProvider(): vscode.Disposable {
                     vscode.commands.executeCommand(retriggerCompletionsCommand.command);
                     return undefined;
                 }
-                return completionsAt(text, offset, fileType, trigger, {
+                return completionsAt(text, offset, fileType, trigger, nodeStore, {
                     uri: fromVsUri(document.uri),
                     indent: editorIndent(),
                 })?.map(toVsCompletionItem);

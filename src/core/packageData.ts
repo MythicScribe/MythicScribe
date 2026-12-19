@@ -55,6 +55,9 @@ export const checkDescriptions: Record<Check, string> = {
 export const CheckLevel = ['off', 'information', 'warning', 'error'] as const;
 export type CheckLevel = (typeof CheckLevel)[number];
 
+/** A kind of mark that `MythicScribe.decorationOptions` turns on, by its name there. */
+export type DecorationKind = 'delayTracking' | 'createMetaskillDocumentation';
+
 /**
  * The endings of the files that VS Code checks against the schemas for authors, by `jsonValidation`
  * in package.json: a Custom dataset's and a Bundle's.

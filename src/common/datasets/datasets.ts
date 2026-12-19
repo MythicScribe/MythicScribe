@@ -3,10 +3,12 @@ import * as vscode from 'vscode';
 import { getLogger } from '../providers/loggerProvider';
 import { logRejection } from '../../core/log';
 import {
+    addPluginsFound,
     ConfigProvider,
-    finallySetEnabledPlugins,
     readEnabledPluginsAgain,
+    resetMinecraftVersion,
 } from '../providers/configProvider';
+import { pluginsTurnedOnOrOff } from '../../core/enabledPlugins';
 import {
     addCustomDataset,
     createBundleDataset,
@@ -24,8 +26,10 @@ import { datasetHostOf } from './extensionDatasetHost';
 
 /**
  * Loads the Datasets ({@link readAndUseDatasets}), which has the store read its documents again
- * (on `onDidPutInUse`, in `NodeEvents.ts`), then draws the marks and updates the enabled Plugins: what changing
- * the Custom datasets or the enabled plugins runs. A load that a later one replaces stops there.
+ * (on `onDidPutInUse`, in `NodeEvents.ts`), then draws the marks and writes what the load reports:
+ * it resets a Minecraft version that the Datasets lack, and adds the Plugins they name to
+ * `MythicScribe.enabledPlugins`. What changing the Custom datasets or the enabled plugins runs. A
+ * load that a later one replaces stops there.
  */
 async function loadDatasets(context: vscode.ExtensionContext) {
     getLogger().debug(
@@ -33,13 +37,15 @@ async function loadDatasets(context: vscode.ExtensionContext) {
         ConfigProvider.registry.generic.get('datasetSource') || 'undefined'
     );
 
-    if (!(await readAndUseDatasets(datasetHostOf(context)))) {
+    const report = await readAndUseDatasets(datasetHostOf(context));
+    if (!report) {
         return;
     }
     drawMarks();
-
-    // Updates the plugins list based on newly found ones in datasets
-    await finallySetEnabledPlugins();
+    if (report.minecraftVersionNotFound) {
+        await resetMinecraftVersion();
+    }
+    await addPluginsFound(report.plugins);
 }
 
 /**
@@ -49,10 +55,11 @@ async function loadDatasets(context: vscode.ExtensionContext) {
  */
 export function loadDatasetsWhenPluginsChange(context: vscode.ExtensionContext): vscode.Disposable {
     return vscode.workspace.onDidChangeConfiguration((event) => {
-        if (
-            event.affectsConfiguration('MythicScribe.enabledPlugins') &&
-            readEnabledPluginsAgain()
-        ) {
+        if (!event.affectsConfiguration('MythicScribe.enabledPlugins')) {
+            return;
+        }
+        const { before, after } = readEnabledPluginsAgain();
+        if (pluginsTurnedOnOrOff(before, after)) {
             logRejection(loadDatasets(context), 'Error while loading datasets');
         }
     });

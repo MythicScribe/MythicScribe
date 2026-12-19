@@ -1,18 +1,15 @@
 import * as assert from 'assert';
 
-import {
-    getExternalTools,
-    setExternalTools,
-    externalToolIconFile,
-} from '../../../src/core/datasets/externalTools';
+import { externalToolIconFile } from '../../../src/core/datasets/externalTools';
 import { parsePublishedDatasets } from '../../../src/core/datasets/publishedDatasets';
 import { type ExternalTool } from '../../../src/core/datasets/types/generated';
-import { shippedDatasets } from '../shippedDatasets';
 import { publishedText } from '../testDatasets';
+import { useDatasets } from '../useDatasets';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // The External tools of a Custom dataset, read from its file, are in customdatasetshape.test.ts.
 suite('External tools', () => {
-    suiteTeardown(() => setExternalTools(shippedDatasets().externalTools));
+    suiteTeardown(() => useDatasets());
 
     const tool = (name: string): ExternalTool => ({
         name,
@@ -22,11 +19,11 @@ suite('External tools', () => {
     });
 
     test('a Published datasets file with no externalTools has no External tool', () => {
-        setExternalTools([tool('zzzbefore')]);
+        useDatasets({ externalTools: [tool('zzzbefore')] });
 
-        setExternalTools(parsePublishedDatasets(publishedText({})).datasets.externalTools);
+        useDatasets(parsePublishedDatasets(publishedText({})).datasets);
 
-        assert.deepStrictEqual(getExternalTools(), []);
+        assert.deepStrictEqual(datasetsInUse().externalTools, []);
     });
 
     test('the built-in External tools are in use in their order, each with its Tool hooks', () => {
@@ -47,9 +44,9 @@ suite('External tools', () => {
             publishedText({ externalTools: [tool('zzzfirst'), hooked] })
         );
 
-        setExternalTools(published.datasets.externalTools);
+        useDatasets(published.datasets);
 
-        assert.deepStrictEqual(getExternalTools(), [tool('zzzfirst'), hooked]);
+        assert.deepStrictEqual(datasetsInUse().externalTools, [tool('zzzfirst'), hooked]);
     });
 
     suite('the icon of an External tool', () => {

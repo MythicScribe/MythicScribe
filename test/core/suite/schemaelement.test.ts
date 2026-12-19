@@ -4,8 +4,10 @@ import { URI } from 'vscode-uri';
 
 import { splitCursor } from '../cursorMarker';
 import { Schema, SchemaElementSpecialKeys } from '../../../src/core/objectInfos';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset, SchemaOption } from '../../../src/core/datasets/types/Schema';
+import { type NodesInUse, noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import {
     findElement,
     findKeys,
@@ -68,19 +70,26 @@ suite('The Schema element of a place', () => {
     const schema: Schema = convertSchema('test', data, {
         getSchema: () => ({}),
         getEnum: () => attributes,
-        getMobVariables: (context) =>
-            context?.node === 'boss'
-                ? ({
-                      rage: { type: 'string', description: 'The rage of boss' },
-                      ...(context.document && {
-                          [URI.parse(context.document.uri).path]: {
-                              type: 'string',
-                              description: `In a text that starts with ${context.document.text.substring(0, 5)}`,
-                          },
-                      }),
-                  } as Schema)
-                : {},
-    } as Parameters<typeof convertSchema>[2]);
+        objectTypes: new ObjectTypes({}),
+    });
+    /**
+     * The Nodes in use: the boss has the variable `rage`, and, asked in a document, one named by
+     * its path and the start of its text.
+     */
+    const nodes: NodesInUse = {
+        ...noNodesInUse,
+        variablesOfMob: (mob, document) =>
+            new Set(
+                mob === 'boss'
+                    ? [
+                          'rage',
+                          ...(document
+                              ? [`${URI.parse(document.uri).path}@${document.text.substring(0, 4)}`]
+                              : []),
+                      ]
+                    : []
+            ),
+    };
 
     suiteSetup(() => setSettings(defaultSettings({ isPluginEnabled: (plugin) => plugin !== OFF })));
 
@@ -96,18 +105,18 @@ suite('The Schema element of a place', () => {
     }
 
     /** The description of what is on the line of `|`. */
-    function here(text: string, options?: SearchOptions): string | undefined {
+    function here(text: string, options: Omit<SearchOptions, 'nodes'> = {}): string | undefined {
         const at = place(text);
-        return findElement(at.text, at.line, schema, options)?.element?.description;
+        return findElement(at.text, at.line, schema, { ...options, nodes })?.element?.description;
     }
 
     /** What can go where `|` is, on a line of its own: the options, `-`, or `map`; and the column. */
     function options(
         text: string,
-        options?: SearchOptions & { indent?: number }
+        options: Omit<SearchOptions, 'nodes'> & { indent?: number } = {}
     ): [string[] | string, number] | undefined {
         const at = place(text);
-        const found = findOptions(at.text, at.line, at.character, schema, options);
+        const found = findOptions(at.text, at.line, at.character, schema, { ...options, nodes });
         if (!found) {
             return undefined;
         }
@@ -185,20 +194,20 @@ suite('The Schema element of a place', () => {
 
         test('an option of a plugin that is off is found, and not offered', () => {
             const at = place('mob:\n  Extra:\n    Inn|er: x');
-            const found = findElement(at.text, at.line, schema);
+            const found = findElement(at.text, at.line, schema, { nodes });
             assert.strictEqual(found?.element?.description, 'Inside it');
             assert.strictEqual(found?.offered, false);
         });
 
         test('the variables of the mob that was asked about', () => {
-            assert.strictEqual(here('boss:\n  Variables:\n    ra|ge: 1'), 'The rage of boss');
+            assert.strictEqual(here('boss:\n  Variables:\n    ra|ge: 1'), 'Variable for mob boss');
             assert.strictEqual(here('other:\n  Variables:\n    ra|ge: 1'), undefined);
         });
 
         test('where the value starts', () => {
             const value = (text: string) => {
                 const at = place(text);
-                return findElement(at.text, at.line, schema)?.valueStart;
+                return findElement(at.text, at.line, schema, { nodes })?.valueStart;
             };
             assert.strictEqual(value('mob:\n  BossBar:\n    Title: |x'), 10);
             assert.strictEqual(value('mob:\n  Bonuses:\n  - Pieces: |2'), 11);
@@ -245,18 +254,18 @@ suite('The Schema element of a place', () => {
 
         test('in the column of a key and of its dashes, a dash or the siblings of the key', () => {
             const at = place('set:\n  Bonuses:\n  - Pieces: 2\n  |');
-            const found = findOptions(at.text, at.line, at.character, schema);
+            const found = findOptions(at.text, at.line, at.character, schema, { nodes });
             assert.ok(found?.kind === 'list' && found.siblings);
             assert.deepStrictEqual(Object.keys(found.siblings), options('set:\n  |')?.[0]);
             // With no dash yet, what goes next is the first one.
-            const empty = findOptions('set:\n  Bonuses:\n  ', 2, 2, schema);
+            const empty = findOptions('set:\n  Bonuses:\n  ', 2, 2, schema, { nodes });
             assert.ok(empty?.kind === 'list' && !empty.siblings);
         });
 
         test('between two dashes in the column of their key, only a dash', () => {
             const siblings = (rest: string) => {
                 const at = place(`set:\n  Bonuses:\n  - Pieces: 2\n  |\n${rest}`);
-                const found = findOptions(at.text, at.line, at.character, schema);
+                const found = findOptions(at.text, at.line, at.character, schema, { nodes });
                 assert.strictEqual(found?.kind, 'list');
                 return found.kind === 'list' && found.siblings !== undefined;
             };
@@ -335,12 +344,12 @@ suite('The Schema element of a place', () => {
             // Asked in a document, the variables are those of that document.
             const uri = 'untitled:bosses.yml';
             assert.deepStrictEqual(options(variables + '    |', { uri }), [
-                ['rage', 'bosses.yml'],
+                ['rage', 'bosses.yml@boss'],
                 4,
             ]);
             assert.strictEqual(
-                here('boss:\n  Variables:\n    bos|ses.yml: 1', { uri }),
-                'In a text that starts with boss:'
+                here('boss:\n  Variables:\n    bos|ses.yml@boss: 1', { uri }),
+                'Variable for mob boss'
             );
             assert.strictEqual(options(variables + '      |'), undefined);
             assert.deepStrictEqual(options('other:\n  Variables:\n    |'), [[], 4]);
@@ -419,7 +428,7 @@ suite('The Schema element of a place', () => {
     suite('each key of a text', () => {
         test('with its element, also in a list entry and below a name from an Enum', () => {
             const text = 'set:\n  Bonuses:\n  - Pieces: 2\n    Stats:\n  Attributes:\n    ARMOR: 1';
-            const keys = findKeys(text, schema).map(({ name, indent, element }) => [
+            const keys = findKeys(text, schema, { nodes }).map(({ name, indent, element }) => [
                 name,
                 indent,
                 element?.description,

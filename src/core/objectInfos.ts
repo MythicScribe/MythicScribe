@@ -1,6 +1,7 @@
 import { EnumDatasetValue } from './datasets/types/Enum';
 import type { ObjectTypeId } from './datasets/objectTypes';
 import type { TextKind } from './datasets/types/generated';
+import type { NodesInUse } from './mythicnodes/nodesInUse';
 
 export enum SchemaElementTypes {
     BOOLEAN = 'boolean',
@@ -37,7 +38,8 @@ type BaseSchemaElement = {
     values?: string[];
     display?: string;
     plugin?: string;
-    possibleKeyValues?: () => Map<string, EnumDatasetValue>;
+    /** The names that its keys can have, with the Nodes in use, which a Composed Enum lists. */
+    possibleKeyValues?: (nodes: NodesInUse) => Map<string, EnumDatasetValue>;
     /** The Object type that each line of a list is of. */
     lines?: ObjectTypeId;
     /** The Trigger types that its lines run on. */
@@ -108,7 +110,7 @@ type SpecialSchemaElementBaseMap = { display: string };
 
 type WildKeySchemaElement = SpecialSchemaElementBaseMap & (KeySchemaElement | ListSchemaElement);
 type ArrayKeySchemaElement = SpecialSchemaElementBaseMap & {
-    possibleKeyValues: () => Map<string, EnumDatasetValue>;
+    possibleKeyValues: (nodes: NodesInUse) => Map<string, EnumDatasetValue>;
 } & SchemaElement;
 
 type SpecialKeys = {
@@ -126,6 +128,8 @@ export interface SchemaContext {
     node?: string;
     /** The document it is asked in, with its text as it is now, saved or not. */
     document?: { uri: string; text: string };
+    /** The Nodes in use, such as the templates of the mob whose variables are options. */
+    nodes: NodesInUse;
 }
 
 /** The options of a section: a Schema, or one that depends on where it is asked for. */

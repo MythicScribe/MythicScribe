@@ -4,9 +4,6 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { findingsOfFolder, loadDatasets, settingsFor } from '../../../scripts/core/checkFolder';
-import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
-import { setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
-import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { checkoutRoot } from '../shippedDatasets';
@@ -29,11 +26,8 @@ suite(
             setSettings(settingsFor(root));
             await loadDatasets(storage, checkout, true);
         });
-        // The core's suites share one process: the next ones get stores of their own.
         suiteTeardown(() => {
             setSettings(defaultSettings());
-            setLambdaMechanics(new NodeStore());
-            setNodesInFiles(new NodeStore());
             fs.rmSync(storage, { recursive: true });
         });
 

@@ -1,7 +1,7 @@
 import { URI, Utils } from 'vscode-uri';
 
 import { type CustomObjectTypes } from './objectTypes';
-import { registryOf } from './ScribeMechanic';
+import type { Registries } from './ScribeMechanic';
 import { type ScribeEnumHandlerImpl } from './ScribeEnum';
 import { addEnumDataset } from './composedEnums';
 import { type CustomPlaceholders } from './ScribePlaceholder';
@@ -42,7 +42,7 @@ import {
     type WikiSource,
 } from './types/generated';
 import { type Mechanic } from './types/Mechanic';
-import { type SchemaDataset } from './types/Schema';
+import { type SchemaDataset, type SchemaOption } from './types/Schema';
 import { type MetaKeyword, type PlaceholderDataset } from './types/Placeholder';
 
 /**
@@ -315,6 +315,23 @@ function datasetsOfFile(
     return { content, unread };
 }
 
+/**
+ * The Datasets of the content of a file of the Dataset shape, as the loader reads one from its
+ * source: the log names each that cannot be read, or the file when none can.
+ */
+export function datasetsOfCustomFile(source: string, content: unknown): DatasetOfCustom[] {
+    try {
+        const { content: datasets, unread } = datasetsOfFile(source, sectionsOfFile(content));
+        for (const { part, error } of unread) {
+            getLogger().error(error, `Couldn't load ${part} of the custom dataset ${source}`);
+        }
+        return datasets;
+    } catch (error) {
+        getLogger().error(error, `Couldn't load the custom dataset ${source}`);
+        return [];
+    }
+}
+
 /** Says in the log, with no message, that a Dataset which can be read is not used, and why. */
 function logLeftOut({ source, place }: DatasetOrigin, why: string): void {
     getLogger().warn(`The custom dataset ${source} has ${place}, which is left out: ${why}`, {
@@ -382,14 +399,14 @@ export function addCustomEnums(
 }
 
 /**
- * Adds the Mechanics of the Custom datasets to the registries in use. Added after the built-in
- * ones, a name of theirs wins over a built-in one, a Shared name too. A Dataset with a Mechanic
- * that cannot be added is left out, and its error goes to the log, which also names one of an
- * Object type that no Dataset has.
+ * Adds the Mechanics of the Custom datasets to the registries. Added after the built-in ones, a
+ * name of theirs wins over a built-in one, a Shared name too. A Dataset with a Mechanic that cannot
+ * be added is left out, and its error goes to the log, which also names one of an Object type that
+ * no Dataset has.
  */
-export function addCustomMechanics(files: DatasetOfCustom[]) {
+export function addCustomMechanics(registries: Registries, files: DatasetOfCustom[]) {
     addEach(files, 'mechanics', ({ objectType, mechanics, ...origin }) => {
-        const registry = registryOf(objectType);
+        const registry = registries.of(objectType);
         if (registry) {
             registry.addCustomMechanic(...mechanics);
         } else {
@@ -447,6 +464,42 @@ export function customExternalTools(files: DatasetOfCustom[]): ExternalTool[] {
 /** The Special characters of the Custom datasets, in their order: they merge after the built-in ones. */
 export function customSpecialCharacters(files: DatasetOfCustom[]): SpecialCharacterDataset[] {
     return ofKind(files, 'special characters').map(({ specialCharacters }) => specialCharacters);
+}
+
+/**
+ * The Plugins of the Mechanics, the Placeholder Datasets, the File types and the Schemas' Options of
+ * the Custom datasets, in their order, as they write them: a Plugin may come more than once. One
+ * that a Custom dataset leaves out, as a File type or a Mechanic of the old format can, is none.
+ */
+export function customPlugins(files: DatasetOfCustom[]): string[] {
+    const plugins: unknown[] = files.flatMap((file) => {
+        switch (file.kind) {
+            case 'mechanics':
+                return file.mechanics.map(({ plugin }) => plugin);
+            case 'placeholders':
+                return [file.plugin];
+            case 'file type':
+                return [file.fileType.plugin];
+            case 'schema':
+                return pluginsOfOptions(file.data);
+            default:
+                return [];
+        }
+    });
+    return plugins.filter((plugin) => typeof plugin === 'string');
+}
+
+/**
+ * The Plugin of each Option of a Schema, then those of the Options of its section and of its parts,
+ * as written: a Schema hides an Option of any of them whose Plugin is off.
+ */
+function pluginsOfOptions(options: SchemaDataset): unknown[] {
+    const pluginsOf = (option: SchemaOption): unknown[] => [
+        option.plugin,
+        ...pluginsOfOptions(option.keys ?? {}),
+        ...(option.parts ?? []).flatMap(pluginsOf),
+    ];
+    return Object.values(options).flatMap(pluginsOf);
 }
 
 /** Those of a kind, in their order. */

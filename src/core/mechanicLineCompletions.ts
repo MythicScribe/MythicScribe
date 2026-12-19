@@ -11,24 +11,7 @@ import {
     type Range,
 } from 'vscode-languageserver-types';
 import { retriggerCompletionsCommand, snippet } from '@core/completionCommands';
-import {
-    getArgumentEnum,
-    getConditionActions,
-    isConditionAction,
-} from '@core/datasets/conditionActions';
-import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import {
-    headingOf,
-    isOnce,
-    type ObjectTypeId,
-    oneOf,
-    type Sign,
-    SIGN_CHARACTERS,
-    signsInValues,
-    signsThatFollow,
-    titleOf,
-} from '@core/datasets/objectTypes';
-import { registryOf } from '@core/datasets/ScribeMechanic';
+import { type ObjectTypeId, type Sign, SIGN_CHARACTERS } from '@core/datasets/objectTypes';
 import type { FileTypeInfo } from '@core/fileType';
 import {
     linesOfKeys,
@@ -36,7 +19,7 @@ import {
     readMechanicLine,
     type MechanicLineHere,
 } from '@core/mechanicLine';
-import type { NodeStore } from '@core/mythicnodes/nodeStore';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
@@ -47,6 +30,8 @@ import {
     spaceAfterDash,
     symbolBefore,
 } from '@core/textPlaces';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
 
 /** A request for completions at an offset of a text. */
 class Request {
@@ -61,6 +46,8 @@ class Request {
         readonly fileType: FileTypeInfo | undefined,
         /** The character typed last; undefined when the user asked for completions. */
         readonly trigger: string | undefined,
+        /** The Nodes in use: the metaskills and Lambda Mechanics that a line can name. */
+        readonly nodes: NodesInUse,
         /** The columns of one indent in the editor. */
         readonly indent = 2
     ) {
@@ -73,7 +60,8 @@ class Request {
             this.mechanicLine = readMechanicLine(
                 this.text,
                 this.offset,
-                linesOfKeys(this.fileType)
+                linesOfKeys(this.fileType),
+                this.nodes
             );
             this.read = true;
         }
@@ -97,9 +85,9 @@ interface Part {
     offer(request: Request): CompletionItem[] | undefined;
 }
 
-/** The completions of the objects of a type. */
-function objectsOf(type: ObjectTypeId): CompletionItem[] {
-    return registryOf(type)?.mechanicCompletions ?? [];
+/** The completions of the objects of a type, the Lambda Mechanics in use included. */
+function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
+    return datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
 }
 
 /**
@@ -129,7 +117,10 @@ const objectsOfLine: Part = {
         ) {
             return undefined;
         }
-        const items = objectsOf((here.on === 'object' && here.object?.type) || lines);
+        const items = objectsOf(
+            (here.on === 'object' && here.object?.type) || lines,
+            request.nodes
+        );
         if (space === '') {
             return items;
         }
@@ -155,7 +146,7 @@ function signItem(label: string, { meaning }: Sign, detail?: string): Completion
 /** The signs that can start an object after the first of the entry that the cursor is in. */
 function signsHere({ lines, list }: MechanicLineHere): Sign[] {
     const type = list?.type ?? lines;
-    return type === undefined ? [] : signsThatFollow(type);
+    return type === undefined ? [] : datasetsInUse().objectTypes.signsThatFollow(type);
 }
 
 /**
@@ -183,9 +174,11 @@ const nextOfLine: Part = {
         if (objects.length === 0) {
             return undefined;
         }
+        const { objectTypes } = datasetsInUse();
         const following = objects.flatMap(({ sign }) => sign?.type ?? []);
         const isOffered = (type: ObjectTypeId) =>
-            (!isOnce(type) || following.every((other) => isOnce(other) && other !== type)) &&
+            (!objectTypes.isOnce(type) ||
+                following.every((other) => objectTypes.isOnce(other) && other !== type)) &&
             (type !== 'trigger' || triggerTypesHere(request) !== undefined);
         const signs = signsHere(here).filter(({ type }) => isOffered(type));
         return signs
@@ -202,25 +195,14 @@ const nextOfLine: Part = {
                 signItem(
                     sign.sign,
                     sign,
-                    `Add ${oneOf(sign.type)} to the ${titleOf(here.list?.type ?? here.lines!)} line`
+                    `Add ${objectTypes.oneOf(sign.type)} to the ${objectTypes.titleOf(here.list?.type ?? here.lines!)} line`
                 )
             );
     },
 };
 
-/** What gives the metaskills by their names: the extension's store. */
-type MetaskillLookup = Pick<NodeStore, 'namedNodesOf'>;
-
-/** The store whose metaskills complete. Until it is set, none. */
-let nodes: MetaskillLookup = { namedNodesOf: () => new Map() };
-
-/** Sets the store whose metaskills the completions offer: the extension's. */
-export function setNodesForCompletions(store: MetaskillLookup): void {
-    nodes = store;
-}
-
-/** The metaskills of the store, each with the snippet text after its name. */
-function metaskills(after: string): CompletionItem[] {
+/** The metaskills of the Nodes in use, each with the snippet text after its name. */
+function metaskills(after: string, nodes: NodesInUse): CompletionItem[] {
     return [...nodes.namedNodesOf('metaskill').keys()].map((name) => snippet(name, name + after));
 }
 
@@ -240,17 +222,20 @@ const conditionsOfLine: Part = {
             return undefined;
         }
         const word = lastWord(request.before);
-        if (isConditionAction(word)) {
-            const argument = getArgumentEnum(word);
-            const castsMetaskill = !!argument && drawsFromEveryNodeOf(argument, 'metaskill');
-            return castsMetaskill ? metaskills(' $0') : operators();
+        const { conditionActions, enums } = datasetsInUse();
+        if (conditionActions.has(word)) {
+            const argument = conditionActions.argumentEnum(word);
+            const castsMetaskill = !!argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
+            return castsMetaskill ? metaskills(' $0', request.nodes) : operators();
         }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
-            return [...brackets(request.row), ...objectsOf('condition')];
+            return [...brackets(request.row), ...objectsOf('condition', request.nodes)];
         }
         if ([') ', '} '].includes(charsBefore) || endsWithCondition(request.before)) {
             return [
-                ...getConditionActions().map((action) => snippet(action, `${action} $0`)),
+                ...datasetsInUse()
+                    .conditionActions.names()
+                    .map((action) => snippet(action, `${action} $0`)),
                 ...operators(),
             ];
         }
@@ -299,7 +284,8 @@ function triggersHere(request: Request): CompletionItem[] | undefined {
     const types = triggerTypesHere(request);
     return (
         types &&
-        registryOf('trigger')
+        datasetsInUse()
+            .registries.of('trigger')
             ?.getMechanics()
             .filter((trigger) => trigger.implements?.some((type) => types.includes(type)))
             .flatMap((trigger) =>
@@ -326,7 +312,7 @@ const objectsOfSign: Part = {
         }
         const { sign, type } = object.sign;
         // `objects` is of an entry: a value has none.
-        const signs = here.objects ? signsHere(here) : signsInValues();
+        const signs = here.objects ? signsHere(here) : datasetsInUse().objectTypes.signsInValues();
         if (!signs.some((other) => other.sign === sign)) {
             return undefined;
         }
@@ -339,7 +325,7 @@ const objectsOfSign: Part = {
                 ...signItem(other.sign.substring(sign.length), other),
                 sortText: '0',
             }));
-        const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type);
+        const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type, request.nodes);
         return objects && [...longer, ...objects];
     },
 };
@@ -349,9 +335,10 @@ function listItem(type: ObjectTypeId | undefined): { label: string; detail: stri
     if (type === undefined || type === 'mechanic') {
         return INLINE_METASKILL;
     }
+    const { objectTypes } = datasetsInUse();
     return {
-        label: `${headingOf(type)}s`,
-        detail: `Generate the syntax for a list of ${titleOf(type)}s`,
+        label: `${objectTypes.headingOf(type)}s`,
+        detail: `Generate the syntax for a list of ${objectTypes.titleOf(type)}s`,
     };
 }
 const INLINE_METASKILL = {
@@ -404,11 +391,18 @@ const metaskillsOfSkill: Part = {
         // `- skill:` alone on its row is a YAML key: the line is read without its `:`.
         const { text, offset } = request;
         const withoutColon = text.substring(0, offset - 1) + text.substring(offset);
-        const here = readMechanicLine(withoutColon, offset - 1, linesOfKeys(request.fileType));
+        const here = readMechanicLine(
+            withoutColon,
+            offset - 1,
+            linesOfKeys(request.fileType),
+            request.nodes
+        );
         const name = here?.on === 'object' ? here.object?.name : undefined;
         // The whole name before the `:` is the prefix: it names a metaskill yet to be written.
         const afterPrefix = name !== undefined && metaskillOf(`${name}:`) === '';
-        return here?.lines === 'mechanic' && afterPrefix ? metaskills('{$0}') : undefined;
+        return here?.lines === 'mechanic' && afterPrefix
+            ? metaskills('{$0}', request.nodes)
+            : undefined;
     },
 };
 
@@ -485,7 +479,7 @@ const attributeValues: Part = {
         if (!values) {
             return undefined;
         }
-        return [...values.getDataset()].map(([value, { description }]) => ({
+        return [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
             label: value,
             kind: CompletionItemKind.Enum,
             detail: description,
@@ -511,9 +505,10 @@ export function doubledSemicolonAt(
     text: string,
     offset: number,
     fileType: FileTypeInfo | undefined,
-    trigger: string | undefined
+    trigger: string | undefined,
+    nodes: NodesInUse
 ): Range | undefined {
-    const request = new Request(text, offset, fileType, trigger);
+    const request = new Request(text, offset, fileType, trigger, nodes);
     if (isInComment(request.before, request.before.length) || !isDoubledSemicolon(request)) {
         return undefined;
     }
@@ -544,9 +539,10 @@ export function mechanicLineCompletionsAt(
     offset: number,
     fileType: FileTypeInfo | undefined,
     trigger: string | undefined,
+    nodes: NodesInUse,
     place: { indent?: number } = {}
 ): CompletionItem[] | undefined {
-    const request = new Request(text, offset, fileType, trigger, place.indent);
+    const request = new Request(text, offset, fileType, trigger, nodes, place.indent);
     if (isInComment(request.before, request.before.length)) {
         return undefined;
     }

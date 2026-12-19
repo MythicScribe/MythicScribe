@@ -1,25 +1,20 @@
 import * as assert from 'assert';
 
-import * as vscode from 'vscode';
-
-import { splitCursor } from '../../core/cursorMarker';
-import {
-    addShippedComposedEnums,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../../core/shippedDatasets';
-import { objectTypeIds, type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { splitCursor } from '../cursorMarker';
+import { shippedComposedEnums } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
+import { type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
+import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
-import { CursorLocationAction } from '../../../src/common/cursorLocationActions/cursorLocationAction';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import {
     keysOfLines,
     linesOfKeys,
     MechanicLineHere,
     readMechanicLine,
 } from '../../../src/core/mechanicLine';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const linesOfKey: Record<string, ObjectTypeId> = {
     Skills: 'mechanic',
@@ -32,7 +27,7 @@ const linesOfKey: Record<string, ObjectTypeId> = {
 /** What the module reads at the `|` in the text. */
 function hereAt(textWithCursor: string): MechanicLineHere | undefined {
     const { text, offset } = splitCursor(textWithCursor);
-    return readMechanicLine(text, offset, (key) => linesOfKey[key]);
+    return readMechanicLine(text, offset, (key) => linesOfKey[key], new NodeStore());
 }
 
 /**
@@ -57,13 +52,17 @@ function read(textWithCursor: string): string {
 }
 
 /**
- * An object of the registry, with attributes by their names. An attribute `x:enum` has that Enum,
- * and one `x=condition` a list of lines of that Object type.
+ * An object of the Object type, with attributes by their names. An attribute `x:enum` has that
+ * Enum, and one `x=condition` a list of lines of that Object type.
  */
-function addObject(registry: ObjectTypeId, names: string[], attributes: string[] = []) {
-    const object: Mechanic = {
+function object(
+    type: ObjectTypeId,
+    names: string[],
+    attributes: string[] = []
+): [ObjectTypeId, Mechanic] {
+    const mechanic: Mechanic = {
         plugin: 'MythicMobs',
-        class: `${registry}-${names[0]}`,
+        class: `${type}-${names[0]}`,
         name: names,
         description: '',
         link: '',
@@ -78,54 +77,40 @@ function addObject(registry: ObjectTypeId, names: string[], attributes: string[]
             };
         }),
     };
-    return ScribeMechanicHandler.registry[registry].addMechanic(object);
+    return [type, mechanic];
 }
 
-async function addObjects() {
-    useShippedObjectTypes();
-    await addObject('mechanic', ['damage'], ['amount|a']);
-    await addObject('mechanic', ['skill'], ['skill|s', 'conditions=condition']);
-    await addObject('mechanic', ['aura'], ['components=auracomponent', 'ontick:metaskill']);
-    await addObject('targeter', ['PlayersInRadius', 'PIR'], ['radius|r', 'conditions=condition']);
-    await addObject('targeter', ['Self']);
-    await addObject('trigger', ['onTimer']);
-    await addObject('condition', ['incombat']);
-    await addObject('condition', ['health'], ['health|h', 'inclusive']);
-    await addObject('aigoal', ['meleeattack'], ['speed']);
-    await addObject('aitarget', ['players']);
-    await addObject('consumeeffect', ['sound'], ['sound']);
-    await addObject('auracomponent', ['shield'], ['amount']);
-}
-
-/** What a hover says at the `|` in the text: `mechanic <class>` or `attribute <name>`. */
-async function hoverAt(textWithCursor: string): Promise<string | null | undefined> {
-    const { text, offset } = splitCursor(textWithCursor);
-    const document = await vscode.workspace.openTextDocument({
-        language: 'yaml',
-        content: text,
-    });
-    return CursorLocationAction.forSchema<string>(
-        document,
-        document.positionAt(offset),
-        {},
-        {
-            fileElementFunction: (key) => `key ${key}`,
-            attributeFunction: async (attribute) => `attribute ${attribute.name[0]}`,
-            mechanicFunction: async (mechanic) => `mechanic ${mechanic.class}`,
-        },
-        (key) => linesOfKey[key]
-    );
+/**
+ * Puts in use the objects of these tests, these others and these Enums, with the shipped File
+ * types and Object types: an Enum named after a kind of Node, such as `metaskill`, names that kind
+ * while the Datasets in use say so.
+ */
+function useObjects(enums: Datasets['enums'] = {}, ...others: [ObjectTypeId, Mechanic][]): void {
+    const objects: Record<string, { MythicMobs: Mechanic[] }> = {};
+    for (const [type, mechanic] of [
+        object('mechanic', ['damage'], ['amount|a']),
+        object('mechanic', ['skill'], ['skill|s', 'conditions=condition']),
+        object('mechanic', ['aura'], ['components=auracomponent', 'ontick:metaskill']),
+        object('targeter', ['PlayersInRadius', 'PIR'], ['radius|r', 'conditions=condition']),
+        object('targeter', ['Self']),
+        object('trigger', ['onTimer']),
+        object('condition', ['incombat']),
+        object('condition', ['health'], ['health|h', 'inclusive']),
+        object('aigoal', ['meleeattack'], ['speed']),
+        object('aitarget', ['players']),
+        object('consumeeffect', ['sound'], ['sound']),
+        object('auracomponent', ['shield'], ['amount']),
+        ...others,
+    ]) {
+        (objects[type] ??= { MythicMobs: [] }).MythicMobs.push(mechanic);
+    }
+    useDatasets({ objects, enums }, { shipped: ['fileTypes', 'objectTypes'] });
 }
 
 // The module reads plain text: no document, no editor.
 suite('Reading a mechanic line', () => {
-    // An Enum named after a kind of Node, such as `metaskill`, names that kind while the
-    // Datasets in use say so.
-    suiteSetup(() => {
-        useShippedFileTypes();
-        return addObjects();
-    });
-    suiteTeardown(() => ScribeMechanicHandler.emptyDatasets());
+    suiteSetup(() => useObjects());
+    suiteTeardown(() => useDatasets());
 
     suite('The key above decides what the first word is', () => {
         test('each kind of key', () => {
@@ -220,7 +205,12 @@ suite('Reading a mechanic line', () => {
             );
             // The cursor is written with `|`, so it is placed by hand here.
             const text = 'Conditions:\n- incombat || health';
-            const here = readMechanicLine(text, text.length - 2, (key) => linesOfKey[key]);
+            const here = readMechanicLine(
+                text,
+                text.length - 2,
+                (key) => linesOfKey[key],
+                new NodeStore()
+            );
             assert.strictEqual(here?.object?.type, 'condition');
             assert.strictEqual(here?.object?.name, 'health');
         });
@@ -334,8 +324,8 @@ suite('Reading a mechanic line', () => {
 
     suite('Lists in a value', () => {
         // `ontick` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
-        suiteSetup(() => addShippedComposedEnums((name) => name === 'metaskill'));
-        suiteTeardown(() => getScribeEnumHandler().enums.delete('metaskill'));
+        suiteSetup(() => useObjects(shippedComposedEnums((name) => name === 'metaskill')));
+        suiteTeardown(() => useObjects());
 
         test('a list of conditions holds conditions', () => {
             assert.strictEqual(
@@ -420,8 +410,8 @@ suite('Reading a mechanic line', () => {
             );
         });
 
-        test('a metaskill that is a Lambda Mechanic is named, and its mechanic is the Lambda', async () => {
-            await addObject('mechanic', ['skill:Lambda']);
+        test('a metaskill that is a Lambda Mechanic is named, and its mechanic is the Lambda', () => {
+            useObjects({}, object('mechanic', ['skill:Lambda']));
             const here = hereAt('Skills:\n- meta:Lam|bda');
             assert.strictEqual(here?.object?.metaskill, 'Lambda');
             assert.strictEqual(here?.object?.lambda, true);
@@ -439,13 +429,15 @@ suite('Reading a mechanic line', () => {
         const object = readMechanicLine(
             text,
             text.indexOf('PIR') + 1,
-            (key) => linesOfKey[key]
+            (key) => linesOfKey[key],
+            new NodeStore()
         )?.object;
         assert.deepStrictEqual([object?.start, object?.end], [text.indexOf('PIR'), text.length]);
         const attribute = readMechanicLine(
             text,
             text.indexOf('amount'),
-            (key) => linesOfKey[key]
+            (key) => linesOfKey[key],
+            new NodeStore()
         )?.attribute;
         assert.deepStrictEqual(
             [attribute?.start, attribute?.end],
@@ -456,7 +448,8 @@ suite('Reading a mechanic line', () => {
 
 // Only the Schema of a file type says which keys hold lines; the extension runs on its data here.
 suite('The keys that hold lines', () => {
-    suiteSetup(() => useShippedObjectTypes());
+    suiteSetup(() => useDatasets({}, { shipped: ['objectTypes'] }));
+    suiteTeardown(() => useDatasets());
 
     /** A file type whose Schema has one key of mechanic lines. */
     const typed = {
@@ -470,56 +463,11 @@ suite('The keys that hold lines', () => {
     });
 
     test('in a file with no type, no key holds lines', () => {
-        for (const lines of objectTypeIds()) {
+        for (const lines of datasetsInUse().objectTypes.ids()) {
             assert.deepStrictEqual(keysOfLines(undefined, lines), [], lines);
         }
         for (const key of ['Skills', 'Conditions', 'AIGoalSelectors', 'OnlySchema']) {
             assert.strictEqual(linesOfKeys(undefined)(key), undefined, key);
         }
-    });
-});
-
-suite('Hover on a mechanic line', () => {
-    suiteSetup(addObjects);
-    suiteTeardown(() => ScribeMechanicHandler.emptyDatasets());
-
-    test('a targeter, a trigger and an inline condition under AI goals', async () => {
-        assert.strictEqual(
-            await hoverAt('AIGoalSelectors:\n- meleeattack{speed=1} @P|IR ~onTimer ?incombat'),
-            'mechanic targeter-PlayersInRadius'
-        );
-        assert.strictEqual(
-            await hoverAt('AIGoalSelectors:\n- meleeattack{speed=1} @PIR ~onTi|mer ?incombat'),
-            'mechanic trigger-onTimer'
-        );
-        assert.strictEqual(
-            await hoverAt('AIGoalSelectors:\n- meleeattack{speed=1} @PIR ~onTimer ?incom|bat'),
-            'mechanic condition-incombat'
-        );
-    });
-
-    test('a targeter and its attribute under Conditions', async () => {
-        assert.strictEqual(
-            await hoverAt('Conditions:\n- incombat @Se|lf'),
-            'mechanic targeter-Self'
-        );
-        assert.strictEqual(await hoverAt('Conditions:\n- incombat @PIR{r|=4}'), 'attribute radius');
-    });
-
-    test('a plain skill: shows no mechanic, a Lambda Mechanic shows its own', async () => {
-        await addObject('mechanic', ['skill:Lambda']);
-        assert.strictEqual(await hoverAt('Skills:\n- skill:Fire|ball'), null);
-        assert.strictEqual(
-            await hoverAt('Skills:\n- skill:Lam|bda'),
-            'mechanic mechanic-skill:Lambda'
-        );
-        assert.strictEqual(await hoverAt('Skills:\n- dam|age'), 'mechanic mechanic-damage');
-    });
-
-    test('B20: an attribute after a space after `;` under Conditions', async () => {
-        assert.strictEqual(
-            await hoverAt('Conditions:\n- health{h=1; incl|usive=true}'),
-            'attribute inclusive'
-        );
     });
 });

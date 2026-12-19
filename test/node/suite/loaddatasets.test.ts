@@ -18,23 +18,19 @@ import {
     DATASET_CATALOG_URL,
 } from '../../../src/core/datasets/datasetCatalog';
 import { datasetHostOf } from '../../../src/common/datasets/extensionDatasetHost';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { registryOf } from '../../../src/core/datasets/ScribeMechanic';
-import { getSchema, mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import {
     type Datasets,
     PUBLISHED_DATASETS_FILE,
     PUBLISHED_DATASETS_URL,
 } from '../../../src/core/datasets/publishedDatasets';
-import { getFileType } from '../../../src/core/fileType';
 import { ConfigProvider, extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { getLogger } from '../../../src/core/log';
-import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
-import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { readShippedFile, shippedDatasets } from '../../core/shippedDatasets';
 import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // The built-in Datasets are those the extension ships with; the Custom datasets are written here.
 suite('Loading the Datasets', () => {
@@ -74,7 +70,6 @@ suite('Loading the Datasets', () => {
             extensionUri: vscode.extensions.getExtension('Lxlp.mythicscribe')!.extensionUri,
             globalStorageUri: vscode.Uri.file(path.join(folder, 'storage')),
         } as vscode.ExtensionContext;
-        mobVariables.value = (context) => getMobVariables(context, nodeStore);
         setSettings(extensionSettings);
     });
 
@@ -144,11 +139,13 @@ suite('Loading the Datasets', () => {
     }
 
     function getMechanic(name: string) {
-        return registryOf('mechanic')?.getMechanicByName(name);
+        return datasetsInUse().registries.of('mechanic')?.getMechanicByName(name);
     }
 
     function valuesOf(name: string) {
-        return Array.from(getScribeEnumHandler().getEnum(name)?.getDataset().keys() ?? []);
+        return Array.from(
+            datasetsInUse().enums.getEnum(name)?.getDataset(noNodesInUse).keys() ?? []
+        );
     }
 
     test('no reader sees Mechanics without the Enums of their attributes', async function () {
@@ -175,7 +172,7 @@ suite('Loading the Datasets', () => {
         const look = () => {
             const attribute = getMechanic('readersmechanic')?.getAttributeByName('value');
             if (attribute) {
-                seen.push(Array.from(attribute.enum?.getDataset().keys() ?? []).join());
+                seen.push(Array.from(attribute.enum?.getDataset(noNodesInUse).keys() ?? []).join());
             }
         };
         const looking = setInterval(look, 1);
@@ -220,11 +217,12 @@ suite('Loading the Datasets', () => {
                 customDataset('Mechanic', source, `${source}/message.json`),
             ];
             await loadDatasetsAndScan(context);
-            const material = getScribeEnumHandler().getEnum('material')!.getDataset();
+            const material = datasetsInUse().enums.getEnum('material')!.getDataset(noNodesInUse);
             assert.strictEqual(material.get('STONE')?.description, 'the Custom STONE');
             assert.ok(material.has('DIRT'), 'the built-in values are gone');
             assert.strictEqual(getMechanic('message')?.description, 'the Custom message');
-            const offered = registryOf('mechanic')!
+            const offered = datasetsInUse()
+                .registries.of('mechanic')!
                 .mechanicCompletions.filter(({ label }) => label === 'message')
                 .map(({ detail }) => detail);
             assert.deepStrictEqual(offered, ['the Custom message']);
@@ -252,7 +250,7 @@ suite('Loading the Datasets', () => {
         ];
         const errors = sinon.stub(getLogger(), 'error');
         await loadDatasetsAndScan(context);
-        assert.strictEqual(getScribeEnumHandler().getEnum('brokenenum'), undefined);
+        assert.strictEqual(datasetsInUse().enums.getEnum('brokenenum'), undefined);
         assert.strictEqual(getMechanic('unknownversion'), undefined);
         assert.strictEqual(getMechanic('halfreadmechanic'), undefined);
         assert.deepStrictEqual(valuesOf('goodenum'), ['GOOD']);
@@ -357,11 +355,18 @@ suite('Loading the Datasets', () => {
             assert.deepStrictEqual(valuesOf('onlyhere'), [], 'the Enums of the new set are used');
             assert.strictEqual(getMechanic('brokenmechanic'), undefined);
             assert.ok(getMechanic('message'), 'the built-in Mechanic message is gone');
-            assert.ok(Object.keys(getSchema('mob')).length > 0, 'the Schema mob is empty');
+            assert.ok(
+                Object.keys(datasetsInUse().schemas.get('mob')).length > 0,
+                'the Schema mob is empty'
+            );
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
-            assert.notStrictEqual(getFileType(uri)?.key, 'golem', 'the new file types are used');
+            assert.notStrictEqual(
+                datasetsInUse().fileTypes.getFileType(uri)?.key,
+                'golem',
+                'the new file types are used'
+            );
             assert.ok(errors.called, 'the error is not logged');
         });
 
@@ -431,9 +436,10 @@ suite('Loading the Datasets', () => {
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
-            const type = getFileType(uri);
+            const type = datasetsInUse().fileTypes.getFileType(uri);
             assert.strictEqual(type?.key, 'golem');
-            assert.strictEqual(type.schema, getSchema('mob'));
+            // The Schema of the set in use, not one of the set before.
+            assert.strictEqual(type.schema, datasetsInUse().schemas.get('mob'));
         });
     });
 
@@ -628,7 +634,7 @@ suite('Loading the Datasets', () => {
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
-            assert.strictEqual(getFileType(uri)?.key, 'golem');
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(uri)?.key, 'golem');
             assert.ok(!updated.includes('minecraftVersion'), 'the setting was reset');
         });
 

@@ -4,8 +4,6 @@
  */
 import type { Command } from 'vscode-languageserver-types';
 
-import { getExternalTools } from './datasets/externalTools';
-import { withSpecialCharactersTurnedBack } from './datasets/specialCharacters';
 import type {
     ExternalTool,
     TextKindValue,
@@ -13,22 +11,13 @@ import type {
     ToolParameters,
 } from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
-import {
-    attributesOfMechanicLines,
-    attributeValueOf,
-    linesOfKeys,
-    type ObjectAttributes,
-} from './mechanicLine';
+import type { NodesInUse } from './mythicnodes/nodesInUse';
+import { attributeValueOf, type FileText, fileTextOf, type ObjectAttributes } from './mechanicLine';
 import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from './outgoingUrls';
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
-import { rowStart } from './textPlaces';
-
-/** Where something starts and ends in a text. */
-interface TextPlace {
-    start: number;
-    end: number;
-}
+import { rowStart, type TextPlace } from './textPlaces';
+import { datasetsInUse } from './datasets/datasetsInUse';
 
 /**
  * A value of a config file that a Tool hook can match: of an attribute on a Mechanic line, or of
@@ -62,14 +51,20 @@ interface ToolHookOfExternalTool {
 type ValuesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
 
 /**
- * Each value of the text that a Tool hook can match, in the order of the text: those of the
- * attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
+ * Each value of the text of a file that a Tool hook can match, in the order of the text: those of
+ * the attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
  * Option is one value, of all its elements.
  */
-function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolHookValue[] {
+function toolHookValues(
+    { text, fileType: type, nodes, attributes }: FileText<ValuesFileType>,
+    uri?: string
+): ToolHookValue[] {
     const values: ToolHookValue[] = [];
     if (type.schema) {
-        for (const { key, values: written } of findOptionValues(text, type.schema, { uri })) {
+        for (const { key, values: written } of findOptionValues(text, type.schema, {
+            uri,
+            nodes,
+        })) {
             const element = key.element;
             const enumName = element && 'dataset' in element ? element.dataset : undefined;
             if (!enumName && !element?.text) {
@@ -84,7 +79,7 @@ function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolH
             });
         }
     }
-    for (const object of attributesOfMechanicLines(text, linesOfKeys(type))) {
+    for (const object of attributes) {
         for (const { attribute, value, start, end } of object.attributes) {
             if (attribute?.enumName || attribute?.text) {
                 values.push({
@@ -125,7 +120,7 @@ function matches(toolHook: ToolHook, value: ToolHookValue): boolean {
  * of their Tool hooks.
  */
 function toolHooksOfForm(form: ToolHook['form']): ToolHookOfExternalTool[] {
-    return getExternalTools().flatMap((tool) =>
+    return datasetsInUse().externalTools.flatMap((tool) =>
         (tool.hooks ?? [])
             .filter((toolHook) => toolHook.form === form)
             .map((toolHook) => ({ tool, toolHook }))
@@ -149,7 +144,7 @@ function parametersOf(
     for (const [name, parameter] of Object.entries(parameters ?? {})) {
         let written: string | undefined;
         if ('value' in parameter) {
-            written = withSpecialCharactersTurnedBack(value.value);
+            written = datasetsInUse().specialCharacters.turnedBack(value.value);
         } else if ('attribute' in parameter) {
             // Another attribute of the value's object: none for a value of an Option.
             written = value.object && attributeValueOf(value.object, parameter.attribute);
@@ -217,9 +212,10 @@ export function toolHookLinksAt(
     text: string,
     offset: number,
     type: ValuesFileType,
+    nodes: NodesInUse,
     uri?: string
 ): ToolHookLinks | undefined {
-    for (const value of toolHookValues(text, type, uri)) {
+    for (const value of toolHookValues(fileTextOf(text, type, nodes), uri)) {
         const place = value.places.find(({ start, end }) => start <= offset && offset <= end);
         if (!place) {
             continue;
@@ -264,14 +260,13 @@ export interface ToolHookMark extends TextPlace {
 }
 
 /**
- * The Marks of the Tool hooks of form `mark` in the text, shown or not, in the order of the text:
- * of scope `line`, one on each row with a value that the Tool hook matches, the first of the row;
- * of scope `node`, one on the name of each Node with a value that it matches, that opens the
- * tool with every such value of the Node.
+ * The Marks of the Tool hooks of form `mark` in the text of a file, shown or not, in the order of
+ * the text: of scope `line`, one on each row with a value that the Tool hook matches, the first of
+ * the row; of scope `node`, one on the name of each Node with a value that it matches, that opens
+ * the tool with every such value of the Node. `nodes` are the places of the Nodes.
  */
 export function toolHookMarks(
-    text: string,
-    type: ValuesFileType,
+    file: FileText<ValuesFileType>,
     nodes: readonly NodeOfMarks[],
     uri?: string
 ): ToolHookMark[] {
@@ -279,11 +274,11 @@ export function toolHookMarks(
     if (toolHooks.length === 0) {
         return [];
     }
-    const values = toolHookValues(text, type, uri);
+    const values = toolHookValues(file, uri);
     const marks = toolHooks.flatMap(({ tool, toolHook }) => {
         const matched = values.filter((value) => matches(toolHook, value));
         if (toolHook.scope === 'line') {
-            return lineMarks(text, tool, toolHook, matched);
+            return lineMarks(file.text, tool, toolHook, matched);
         }
         return toolHook.scope === 'node' ? nodeMarks(tool, toolHook, matched, nodes) : [];
     });

@@ -12,7 +12,7 @@ import { scribeCodeLensProvider } from '../../../src/common/providers/codeLensPr
 import { ConfigProvider, extensionSettings } from '../../../src/common/providers/configProvider';
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedFileTypes } from '../../core/shippedDatasets';
+import { useShippedDatasets } from '../editorProviders';
 import { waitFor } from '..';
 import { removeTestFolder } from '../removeTestFolder';
 
@@ -27,7 +27,7 @@ suite('Files changed on disk by another program', () => {
     let watch: sinon.SinonSpy;
 
     suiteSetup(() => {
-        useShippedFileTypes();
+        useShippedDatasets();
         setSettings(extensionSettings);
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
         mobs = path.join(folder, 'MythicMobs', 'Mobs');

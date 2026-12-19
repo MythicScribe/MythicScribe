@@ -4,7 +4,8 @@ import { scribeCodeLensProvider } from '@common/providers/codeLensProvider';
 import { fromVsUri, toVsRange } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
 
-import type { DecorationKind, NodeMark } from '../../../core/mythicnodes/readNodes';
+import type { NodeMark } from '../../../core/mythicnodes/readNodes';
+import type { DecorationKind } from '../../../core/packageData';
 
 /**
  * Draws the marks of the document store in the editors. It keeps no marks of its own. The kinds

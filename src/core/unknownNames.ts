@@ -3,8 +3,9 @@
  * Object type, and the known name that `unknown-name` suggests. `mythicnodes/readNodes.ts` finds
  * the names.
  */
-import { type ObjectTypeId, oneOf, titleOf } from '@core/datasets/objectTypes';
+import { type ObjectTypeId } from '@core/datasets/objectTypes';
 import { lineCommentFor } from '@core/textPlaces';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 /** The words, as `A`, `A and B` or `A, B and C`. */
 function listOf(words: string[]): string {
@@ -16,7 +17,7 @@ function listOf(words: string[]): string {
 /** The message of `disabled-plugin-name`: the name, and the disabled plugins that know it. */
 export function disabledPluginMessage(type: ObjectTypeId, name: string, plugins: string[]): string {
     return (
-        `\`${name}\` is ${oneOf(type)} of ${listOf(plugins)}, which ` +
+        `\`${name}\` is ${datasetsInUse().objectTypes.oneOf(type)} of ${listOf(plugins)}, which ` +
         `${plugins.length === 1 ? 'is' : 'are'} disabled in \`MythicScribe.enabledPlugins\`.`
     );
 }
@@ -25,7 +26,7 @@ export function disabledPluginMessage(type: ObjectTypeId, name: string, plugins:
 export function unknownNameMessage(type: ObjectTypeId, name: string, known: string[]): string {
     const near = rememberedNearName(name, known);
     return [
-        `Unknown ${titleOf(type)} \`${name}\`.`,
+        `Unknown ${datasetsInUse().objectTypes.titleOf(type)} \`${name}\`.`,
         ...(near ? [`Did you mean \`${near}\`?`] : []),
         'If the name is right, add a Custom dataset that has it, set the Check to "off",',
         `or write \`${lineCommentFor('unknown-name')}\` above the line.`,

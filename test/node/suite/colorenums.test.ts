@@ -3,21 +3,22 @@ import * as assert from 'assert';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // Asking a colour Enum for its values opens the colour picker; it has no values to complete.
 suite('Colour Enums', () => {
     setup(() => {
         // The picker writes into the active editor: there is none.
         sinon.stub(vscode.window, 'activeTextEditor').value(undefined);
-        getScribeEnumHandler().initializeFormatEnums();
+        datasetsInUse().enums.initializeFormatEnums();
     });
 
     teardown(() => sinon.restore());
 
     for (const name of ['color', 'rgbcolor']) {
         test(`the ${name} Enum gives an empty list of values`, () => {
-            const dataset = getScribeEnumHandler().getEnum(name)!.getDataset();
+            const dataset = datasetsInUse().enums.getEnum(name)!.getDataset(noNodesInUse);
             assert.ok(dataset instanceof Map, `${name} gave ${String(dataset)}`);
             assert.strictEqual(dataset.size, 0);
         });

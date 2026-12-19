@@ -1,10 +1,7 @@
-import { HangingObject } from '@core/utils/HangingObject';
-
 import { type FileType } from '../fileTypes';
 import {
     getKeySchema,
     Schema,
-    SchemaContext,
     SchemaElement,
     SchemaElementSpecialKeys,
     SchemaElementTypes,
@@ -12,124 +9,107 @@ import {
 import { getLogger } from '../log';
 import { type BuiltInDatasets } from './publishedDatasets';
 import { convertSchema, SchemaSources } from './schemaConversion';
-import { getScribeEnumHandler } from './ScribeEnum';
-import { type ObjectTypeId, objectTypeIds } from './objectTypes';
+import type { ScribeEnumHandlerImpl } from './ScribeEnum';
+import type { ObjectTypeId, ObjectTypes } from './objectTypes';
 import { SchemaDataset } from './types/Schema';
 
-/** Set when the extension starts: the nodes it needs use the Schemas themselves. */
-export const mobVariables = new HangingObject<(context?: SchemaContext) => Schema>();
-
-const schemas = new Map<string, Schema>();
-const lineKeys = new Map<string, string[]>();
-const triggerTypes = new Map<string, Map<string, string[]>>();
-const wholeFileSchemas = new WeakSet<Schema>();
-
-const sources: SchemaSources = {
-    getSchema,
-    getEnum: (name) => getScribeEnumHandler().getEnum(name)?.getDataset(),
-    getMobVariables: (context) => mobVariables.value(context),
-};
-
 /**
- * A Schema by its name, such as `mob` or `config-mobs`. It is always the same
- * object, which is empty until the Datasets load, so it can be kept.
+ * The Schemas of a set of Datasets, each built new from its Dataset with the Enums and the Object
+ * types of the set: what a section extends is looked up among them.
  */
-export function getSchema(name: string): Schema {
-    let schema = schemas.get(name);
-    if (!schema) {
-        schema = {};
-        schemas.set(name, schema);
-    }
-    return schema;
-}
+export class Schemas {
+    private readonly byName = new Map<string, Schema>();
+    /** `<name>:<Object type>` -> the keys of the Schema that hold lines of the type. */
+    private readonly lineKeysOf = new Map<string, string[]>();
+    private readonly triggerTypesOf = new Map<string, Map<string, string[]>>();
+    private readonly wholeFile = new WeakSet<Schema>();
 
-/** The Schema of a file type, or undefined if it has none. */
-export function getFileSchema(
-    type: string,
-    { schema: name, sections, wholeFile }: FileType
-): Schema | undefined {
-    if (!name && !sections) {
-        return undefined;
-    }
-    const schema = getSchema(name ?? type);
-    for (const [key, entry] of Object.entries(sections ?? {})) {
-        schema[key] = {
-            type: SchemaElementTypes.KEY,
-            description: '',
-            keys: {
-                [SchemaElementSpecialKeys.WILDKEY]: {
-                    type: SchemaElementTypes.KEY,
-                    display: 'New Entry',
-                    description: '',
-                    keys: getSchema(entry),
-                },
-            },
+    constructor(datasets: NamedSchema[], enums: ScribeEnumHandlerImpl, objectTypes: ObjectTypes) {
+        const sources: SchemaSources = {
+            getSchema: (name) => this.get(name),
+            getEnum: (name, nodes) => enums.getEnum(name)?.getDataset(nodes),
+            objectTypes,
         };
-    }
-    if (wholeFile) {
-        wholeFileSchemas.add(schema);
-    }
-    return schema;
-}
-
-/** Whether the Schema is that of a whole file, not of each of its top-level keys. */
-export function isWholeFile(schema: Schema): boolean {
-    return wholeFileSchemas.has(schema);
-}
-
-/**
- * The keys of a Schema whose lines run on Triggers -> the types of those. It is always
- * the same object too.
- */
-export function getTriggerTypes(name: string): Map<string, string[]> {
-    let types = triggerTypes.get(name);
-    if (!types) {
-        types = new Map();
-        triggerTypes.set(name, types);
-    }
-    return types;
-}
-
-/**
- * The keys of a Schema that hold lines of an Object type, such as `Conditions`. Like
- * the Schema, it is always the same object.
- */
-export function getLineKeys(name: string, lines: ObjectTypeId): string[] {
-    const id = `${name}:${lines}`;
-    let keys = lineKeys.get(id);
-    if (!keys) {
-        keys = [];
-        lineKeys.set(id, keys);
-    }
-    return keys;
-}
-
-function setSchema(name: string, data: SchemaDataset): void {
-    const schema = getSchema(name);
-    for (const key of Object.keys(schema)) {
-        delete schema[key];
-    }
-    Object.assign(schema, convertSchema(name, data, sources));
-}
-
-/** Finds the keys of lines in every Schema, some of which hold others. */
-function updateLineKeys(): void {
-    // Also those of an Object type that the old set of Datasets had and the new one lacks.
-    for (const keys of lineKeys.values()) {
-        replaceArray(keys, []);
-    }
-    for (const [name, schema] of schemas) {
-        const found = flattenSchema(schema);
-        for (const lines of objectTypeIds()) {
-            const keys = found.filter(([, element]) => element.lines === lines);
-            replaceArray(getLineKeys(name, lines), [...new Set(keys.map(([key]) => key))]);
-        }
-        const types = getTriggerTypes(name);
-        types.clear();
-        for (const [key, { triggers }] of found) {
-            if (triggers) {
-                types.set(key, [...(types.get(key) ?? []), ...triggers]);
+        for (const { name, data } of datasets) {
+            try {
+                this.byName.set(name, convertSchema(name, data, sources));
+            } catch (error) {
+                getLogger().error(error, `Failed to load the Schema ${name}`);
             }
+        }
+        this.findLineKeys(objectTypes.ids());
+        getLogger().debug(`Loaded ${datasets.length} Schemas`);
+    }
+
+    /** A Schema by its name, such as `mob` or `config-mobs`: an empty one when the set has none. */
+    get(name: string): Schema {
+        return this.byName.get(name) ?? {};
+    }
+
+    /**
+     * The Schema of a file type, or undefined if it has none: the Schema it names, or one of its
+     * key, with its sections. The set keeps it, as the File types are built.
+     */
+    ofFileType(type: string, { schema: name, sections, wholeFile }: FileType): Schema | undefined {
+        if (!name && !sections) {
+            return undefined;
+        }
+        const key = name ?? type;
+        let schema = this.byName.get(key);
+        if (!schema) {
+            schema = {};
+            this.byName.set(key, schema);
+        }
+        for (const [section, entry] of Object.entries(sections ?? {})) {
+            schema[section] = {
+                type: SchemaElementTypes.KEY,
+                description: '',
+                keys: {
+                    [SchemaElementSpecialKeys.WILDKEY]: {
+                        type: SchemaElementTypes.KEY,
+                        display: 'New Entry',
+                        description: '',
+                        keys: this.get(entry),
+                    },
+                },
+            };
+        }
+        if (wholeFile) {
+            this.wholeFile.add(schema);
+        }
+        return schema;
+    }
+
+    /** Whether the Schema is that of a whole file, not of each of its top-level keys. */
+    isWholeFile(schema: Schema): boolean {
+        return this.wholeFile.has(schema);
+    }
+
+    /** The keys of a Schema whose lines run on Triggers -> the types of those. */
+    triggerTypes(name: string): Map<string, string[]> {
+        return this.triggerTypesOf.get(name) ?? new Map();
+    }
+
+    /** The keys of a Schema that hold lines of an Object type, such as `Conditions`. */
+    lineKeys(name: string, lines: ObjectTypeId): string[] {
+        return this.lineKeysOf.get(`${name}:${lines}`) ?? [];
+    }
+
+    /** Finds the keys of lines in every Schema, some of which hold others. */
+    private findLineKeys(objectTypeIds: ObjectTypeId[]): void {
+        for (const [name, schema] of this.byName) {
+            const found = flattenSchema(schema);
+            for (const lines of objectTypeIds) {
+                const keys = found.filter(([, element]) => element.lines === lines);
+                this.lineKeysOf.set(`${name}:${lines}`, [...new Set(keys.map(([key]) => key))]);
+            }
+            const types = new Map<string, string[]>();
+            for (const [key, { triggers }] of found) {
+                if (triggers) {
+                    types.set(key, [...(types.get(key) ?? []), ...triggers]);
+                }
+            }
+            this.triggerTypesOf.set(name, types);
         }
     }
 }
@@ -141,10 +121,6 @@ function flattenSchema(schema: Schema): [string, SchemaElement][] {
         const inner = typeof keys === 'function' ? [] : flattenSchema(getKeySchema(keys));
         return [[key, element], ...inner];
     });
-}
-
-function replaceArray<T>(array: T[], values: T[]): void {
-    array.splice(0, array.length, ...values);
 }
 
 /** A Schema Dataset, with its name. */
@@ -168,30 +144,4 @@ export function withCustomSchemas(
         merged.set(name, { ...merged.get(name), ...data });
     }
     return [...merged].map(([name, data]) => ({ name, data }));
-}
-
-/** The names of the Schemas that the Datasets in use have. */
-let loadedSchemas = new Set<string>();
-
-/**
- * Puts the Schemas of a new set of Datasets in use: a Schema that the old set had and the new
- * one lacks is emptied. The Enums of the new set are in use already.
- */
-export function setSchemaDatasets(datasets: NamedSchema[]): void {
-    const names = new Set(datasets.map(({ name }) => name));
-    for (const name of loadedSchemas) {
-        if (!names.has(name)) {
-            setSchema(name, {});
-        }
-    }
-    loadedSchemas = names;
-    for (const { name, data } of datasets) {
-        try {
-            setSchema(name, data);
-        } catch (error) {
-            getLogger().error(error, `Failed to load the Schema ${name}`);
-        }
-    }
-    updateLineKeys();
-    getLogger().debug(`Loaded ${datasets.length} Schemas`);
 }

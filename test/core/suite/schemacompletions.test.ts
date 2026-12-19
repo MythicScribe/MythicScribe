@@ -4,12 +4,14 @@ import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
+import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
+import { listing, useDatasets } from '../useDatasets';
 import { completionsAt } from '../../../src/core/completions';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import type { EnumDatasetValue } from '../../../src/core/datasets/types/Enum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import type { FileTypeInfo } from '../../../src/core/fileType';
 import type { Schema } from '../../../src/core/objectInfos';
 import { setSettings } from '../../../src/core/settings';
@@ -55,7 +57,7 @@ function schemaOf(
     return convertSchema('mob', data, {
         getSchema: () => ({}),
         getEnum,
-        getMobVariables: () => ({}),
+        objectTypes: new ObjectTypes({}),
     });
 }
 
@@ -72,7 +74,7 @@ function itemsAt(
         lineKeys: () => [],
         triggerTypes: new Map(),
     };
-    return completionsAt(text, offset, fileType, trigger, { indent: 2 });
+    return completionsAt(text, offset, fileType, trigger, new NodeStore(), { indent: 2 });
 }
 
 function offered(textWithCursor: string, schema: Schema, trigger?: string): Shown[] {
@@ -140,12 +142,12 @@ const mob = (rows: string) => `Pinned:\n${rows}`;
 
 // What can be written under an Option, through `completionsAt`: plain text, no editor.
 suite('Schema completions', () => {
+    // A set without Wiki sources, so that the wiki links of descriptions keep their site.
     suiteSetup(() => {
-        useNoWikiSources();
         setSettings(defaultSettings());
-        getScribeEnumHandler().addLambdaEnum(COLOR, ['RED', 'BLUE']);
+        useDatasets({ enums: { [COLOR]: listing('RED', 'BLUE') } });
     });
-    suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
+    suiteTeardown(() => useDatasets());
 
     suite('on a new row', () => {
         const OPTIONS = [

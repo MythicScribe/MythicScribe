@@ -3,21 +3,21 @@ import { createRequire } from 'module';
 
 import { URI } from 'vscode-uri';
 
-import { getFileType } from '../../../src/core/fileType';
 import {
     CoreSettings,
     getSettings,
     onSettingsChange,
     setSettings,
 } from '../../../src/core/settings';
-import { useShippedFileTypes } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 /** Settings that a test gives the core, and that it can say have changed. */
 function givenSettings(fileRegex: Record<string, string | undefined>) {
     const listeners: (() => void)[] = [];
     const settings: CoreSettings = {
         datasetSource: () => 'Local',
-        minecraftVersion: (versions) => versions[0],
+        minecraftVersion: () => 'latest',
         isPluginEnabled: () => true,
         fileRegex: (name) => fileRegex[name],
         alwaysEnabled: () => false,
@@ -31,6 +31,7 @@ function givenSettings(fileRegex: Record<string, string | undefined>) {
         attributeAliasUsedInCompletions: () => undefined,
         wikiSource: () => undefined,
         toolHookShown: () => undefined,
+        decorationShown: () => true,
         onDidChange: (listener) => listeners.push(listener),
     };
     return { settings, changed: () => listeners.forEach((listener) => listener()) };
@@ -57,7 +58,7 @@ suite('The settings of the core', () => {
     test('until the extension sets settings, the core reads none', () => {
         const settings = settingsBeforeAnySet();
         assert.strictEqual(settings.datasetSource(), undefined);
-        assert.strictEqual(settings.minecraftVersion(['1.21', '1.20']), '1.21');
+        assert.strictEqual(settings.minecraftVersion(), undefined);
         assert.strictEqual(settings.isPluginEnabled('MythicCrucible'), true);
         assert.strictEqual(settings.fileRegex('MythicMobs'), undefined);
         assert.strictEqual(settings.alwaysEnabled(), undefined);
@@ -79,7 +80,7 @@ suite('The settings of the core', () => {
     });
 
     test('the file type of a document follows the settings, and their changes', () => {
-        useShippedFileTypes();
+        useDatasets({}, { shipped: ['fileTypes'] });
         const patterns: Record<string, string | undefined> = {
             MythicMobs: '[\\\\/]MythicMobs[\\\\/]',
             Mob: '[\\\\/]randomspawns[\\\\/]',
@@ -87,11 +88,11 @@ suite('The settings of the core', () => {
         const given = givenSettings(patterns);
         setSettings(given.settings);
         const uri = URI.file('/server/MythicMobs/randomspawns/spawns.yml').toString();
-        assert.strictEqual(getFileType(uri)?.key, 'mob');
+        assert.strictEqual(datasetsInUse().fileTypes.getFileType(uri)?.key, 'mob');
 
         // A file type that the settings lack has the data's pattern.
         patterns.Mob = undefined;
         given.changed();
-        assert.strictEqual(getFileType(uri)?.key, 'randomspawn');
+        assert.strictEqual(datasetsInUse().fileTypes.getFileType(uri)?.key, 'randomspawn');
     });
 });

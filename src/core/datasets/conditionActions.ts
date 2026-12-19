@@ -1,29 +1,35 @@
-import { EnumDatasetValue, EnumValues } from './types/Enum';
+import { noNodesInUse } from '../mythicnodes/nodesInUse';
+import type { ScribeEnumHandlerImpl } from './ScribeEnum';
+import { EnumDatasetValue } from './types/Enum';
 
 /** The Enum whose values are the condition actions. */
-export const CONDITION_ACTIONS_ENUM = 'conditionaction';
+const CONDITION_ACTIONS_ENUM = 'conditionaction';
 
-/** The condition actions by their names, in lower case, the short ones included. */
-const actions = new Map<string, EnumDatasetValue>();
+/** The condition actions of a set of Datasets: the values of their Enum, which no file adds to. */
+export class ConditionActions {
+    /** The condition actions by their names, in lower case, the short ones included. */
+    private readonly actions = new Map<string, EnumDatasetValue>();
 
-export function setConditionActions(data: EnumValues): void {
-    actions.clear();
-    for (const [name, action] of Object.entries(data)) {
-        for (const alias of [name, ...(action.name ?? [])]) {
-            actions.set(alias.toLowerCase(), action);
+    constructor(enums: ScribeEnumHandlerImpl) {
+        const values = enums.getEnum(CONDITION_ACTIONS_ENUM)?.getDataset(noNodesInUse) ?? [];
+        for (const [name, action] of values) {
+            for (const alias of [name, ...(action.name ?? [])]) {
+                this.actions.set(alias.toLowerCase(), action);
+            }
         }
     }
-}
 
-export function getConditionActions(): string[] {
-    return [...actions.keys()];
-}
+    /** Their names, in lower case, the short ones included. */
+    names(): string[] {
+        return [...this.actions.keys()];
+    }
 
-export function isConditionAction(word: string): boolean {
-    return actions.has(word.toLowerCase());
-}
+    has(word: string): boolean {
+        return this.actions.has(word.toLowerCase());
+    }
 
-/** The Enum that what comes after an action is a value of. */
-export function getArgumentEnum(action: string): string | undefined {
-    return actions.get(action.toLowerCase())?.argument?.enum;
+    /** The Enum that what comes after an action is a value of. */
+    argumentEnum(action: string): string | undefined {
+        return this.actions.get(action.toLowerCase())?.argument?.enum;
+    }
 }

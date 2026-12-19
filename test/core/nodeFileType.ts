@@ -1,3 +1,4 @@
+import { ObjectTypes } from '../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../src/core/datasets/schemaConversion';
 import type { SchemaDataset } from '../../src/core/datasets/types/Schema';
 import type { NodeFileType } from '../../src/core/mythicnodes/readNodes';
@@ -13,7 +14,7 @@ export function nodeFileType(kind: NodeKind, data: SchemaDataset = {}): NodeFile
         schema: convertSchema(kind, data, {
             getSchema: () => ({}),
             getEnum: () => undefined,
-            getMobVariables: () => ({}),
+            objectTypes: new ObjectTypes({}),
         }),
         lineKeys: (lines) => (lines === 'mechanic' ? ['Skills'] : []),
     };

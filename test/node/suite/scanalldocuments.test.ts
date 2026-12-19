@@ -10,7 +10,7 @@ import { scanAllDocuments } from '../../../src/common/mythicnodes/utils/NodeEven
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedFileTypes } from '../../core/shippedDatasets';
+import { useShippedDatasets } from '../editorProviders';
 import { removeTestFolder } from '../removeTestFolder';
 
 // The rules of the scan are tested in test/core/suite/workspacesync.test.ts. This checks that the
@@ -21,7 +21,7 @@ suite('The scan of the workspace', () => {
     let mobs: string;
 
     suiteSetup(() => {
-        useShippedFileTypes();
+        useShippedDatasets();
         setSettings(extensionSettings);
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
         mobs = path.join(folder, 'MythicMobs', 'Mobs');

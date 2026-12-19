@@ -1,16 +1,18 @@
 import * as assert from 'assert';
 
+import { completionsAt } from '../../../src/core/completions';
 import { MobMythicNode } from '../../../src/core/mythicnodes/MythicNode';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
-import { mobType } from '../nodeFileType';
-import { useShippedComposedEnums, useShippedFileTypes } from '../shippedDatasets';
+import { mobType, nodeFileType } from '../nodeFileType';
+import { shippedComposedEnums } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
 
 suite('Variables of a mob', () => {
-    // A template names a Node of a kind that the Datasets in use have.
-    suiteSetup(() => useShippedFileTypes());
-    // An Enum draws from Nodes while the Datasets in use say so.
-    useShippedComposedEnums();
+    // A template names a Node of a kind that the Datasets in use have, and an Enum draws from
+    // Nodes while they say so.
+    suiteSetup(() => useDatasets({ enums: shippedComposedEnums() }, { shipped: ['fileTypes'] }));
+    suiteTeardown(() => useDatasets());
 
     /** The mob of the store after reading the text. */
     function read(text: string, name: string): [MobMythicNode, NodeStore] {
@@ -59,8 +61,7 @@ suite('Variables of a mob', () => {
 
         /** The variables offered under `Variables` of Zed, asked in the document. */
         function offered(document?: { uri: string; text: string }): string[] {
-            const options = getMobVariables({ node: 'Zed', document }, store, () => mobType);
-            return Object.keys(options).sort();
+            return [...getMobVariables('Zed', document, store, () => mobType)].sort();
         }
 
         test('come from the Node of the document asked about, when two files define it', () => {
@@ -73,6 +74,28 @@ suite('Variables of a mob', () => {
                 'x',
                 'y',
             ]);
+        });
+
+        test('complete under `Variables` with the Nodes in use that the completions are given', () => {
+            const type = {
+                ...nodeFileType('mob', {
+                    Variables: {
+                        type: 'section',
+                        extends: 'mobvariables',
+                        maxDepth: true,
+                        keys: {},
+                        description: '',
+                    },
+                }),
+                triggerTypes: new Map(),
+            };
+            const text = 'Zed:\n  Template: base\n  Variables:\n    ';
+            const labels = (nodes: NodeStore) =>
+                (completionsAt(text, text.length, type, undefined, nodes) ?? []).map(
+                    ({ label }) => label
+                );
+            assert.deepStrictEqual(labels(store), ['y']);
+            assert.deepStrictEqual(labels(new NodeStore()), []);
         });
 
         test('come from the store when the document does not define the mob', () => {

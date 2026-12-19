@@ -3,20 +3,16 @@
  * It reads plain text and says what the cursor is on: which object, of which Object type,
  * which attribute, and whether it is on a name or a value. It reads unfinished lines too.
  */
-import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import {
-    type ObjectTypeId,
-    objectTypeIds,
-    type Sign,
-    signOf,
-    signsInEntry,
-    signsInValues,
-} from '@core/datasets/objectTypes';
-import { MythicAttribute, MythicMechanic, registryOf } from '@core/datasets/ScribeMechanic';
+import { type ObjectTypeId, type Sign, signOf } from '@core/datasets/objectTypes';
+import { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
 import {
+    blankComments,
     isCommentRow,
+    type NodePlace,
+    nodePlaces,
     rowEnd,
     rowStart,
     startsComment,
@@ -24,6 +20,8 @@ import {
     unquoted,
     type Word,
 } from '@core/textPlaces';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if
@@ -168,7 +166,7 @@ export function keysOfLines(
  */
 export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): LinesOfKey {
     const linesByKey = new Map<string, ObjectTypeId>();
-    for (const lines of objectTypeIds()) {
+    for (const lines of datasetsInUse().objectTypes.ids()) {
         for (const key of keysOfLines(type, lines)) {
             if (!linesByKey.has(key)) {
                 linesByKey.set(key, lines);
@@ -185,23 +183,23 @@ export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): Lines
 export function readMechanicLine(
     text: string,
     offset: number,
-    linesOf: LinesOfKey
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
 ): MechanicLineHere | undefined {
-    const start = listStart(text, offset, rowOf(text, rowStart(text, offset)), (below) =>
-        keyAbove(text, below)
-    );
+    const start = listStart(text, offset, rowOf(text, rowStart(text, offset)));
     if (!start) {
         return undefined;
     }
-    const list = openList(text, start, linesOf);
+    const list = openList(text, start, linesOf, nodes);
     list.reader.readTo(endOfWord(text, offset));
     return { ...list.about, ...list.reader.here(offset) };
 }
 
-/** A key, and where its row starts. */
-interface KeyAt {
+/** A key, where its row starts, and where it ends in its row. */
+interface KeyOfRow {
     name: string;
     at: number;
+    end: number;
 }
 
 /** A row: where it starts, and the key it starts with, if it does. */
@@ -224,20 +222,16 @@ interface ListStart {
 
 /**
  * Where the list of lines that holds the offset of the row starts: after the key of the row, or
- * else below the key above the row, which `keyAbove` says. Undefined on the key of the row.
+ * else below the key above the row. Undefined on the key of the row. {@link fileTextOf} reads the
+ * same lists, each once.
  */
-function listStart(
-    text: string,
-    offset: number,
-    row: Row,
-    keyAbove: (below: number) => KeyAt | undefined
-): ListStart | undefined {
+function listStart(text: string, offset: number, row: Row): ListStart | undefined {
     if (row.key) {
         return offset - row.start <= row.key.end
             ? undefined
             : { from: row.start + row.key.end + 1, key: row.key.name, onRow: true };
     }
-    const key = keyAbove(row.start);
+    const key = keyAbove(text, row.start);
     return { from: key ? rowEnd(text, key.at) : 0, key: key?.name, onRow: false };
 }
 
@@ -247,130 +241,156 @@ interface OpenList {
     about: Pick<MechanicLineHere, 'key' | 'lines'>;
 }
 
-function openList(text: string, start: ListStart, linesOf: LinesOfKey): OpenList {
+function openList(
+    text: string,
+    start: ListStart,
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
+): OpenList {
     // The value of a key on its own row, such as `Disguise: x{a=1}`, holds no lines.
     if (start.onRow) {
-        return { reader: new Reader(text, start.from), about: { key: start.key } };
+        return { reader: new Reader(text, start.from, nodes), about: { key: start.key } };
     }
     const lines = start.key === undefined ? undefined : linesOf(start.key);
-    return { reader: new Reader(text, start.from, lines), about: { key: start.key, lines } };
+    return {
+        reader: new Reader(text, start.from, nodes, lines),
+        about: { key: start.key, lines },
+    };
+}
+
+/** What a file type gives the reading of its text: its keys of Mechanic lines. */
+type LinesFileType = Pick<FileTypeInfo, 'lineKeys'>;
+
+/** A list of Mechanic lines: the rows under a key that holds them, up to the next key. */
+interface ListOfLines {
+    /** The Object type of its entries. */
+    lines: ObjectTypeId;
+    /** Where it starts, at the end of the key's row, and where it ends, at the next key's row. */
+    start: number;
+    end: number;
 }
 
 /**
- * What is at each offset, as `readMechanicLine` says, in one pass: each list of lines is read
- * once, from its key to its last offset, rather than once for each offset. The offsets must
- * ascend, as the matches of a regex do: the reading of a list only goes on.
+ * A word of the value of an attribute, as `readMechanicLine` says it (`valueWordStart`), up to the
+ * first blank, where a blank, a `,` or the end of the value ends it.
  */
-export function readMechanicLines(
+interface ValueWord extends Word {
+    /** Whether it starts an entry of the value: past the blanks, a `=` or a `,` is before it. */
+    startsEntry: boolean;
+    /** What the dataset says about its attribute, if it knows the object and the name. */
+    attribute?: MythicAttribute;
+}
+
+/**
+ * A file's text, read once: what the readings of a whole file ask of it, from one pass of the
+ * reader. {@link fileTextOf} makes one for a read, which hands it on; none is kept across reads.
+ */
+export interface FileText<T extends LinesFileType = LinesFileType> {
+    /** As written. */
+    readonly text: string;
+    readonly fileType: T;
+    /** The Nodes in use that it is read with, whose Lambda Mechanics a Mechanic line can call. */
+    readonly nodes: NodesInUse;
+    /**
+     * With each comment blanked (`blankComments`), which the rest is read from: an inline comment
+     * before a value that goes on to another row hides that row's objects.
+     */
+    readonly blanked: string;
+    /** Each Node of the text (`nodePlaces`). */
+    readonly nodePlaces: readonly NodePlace[];
+    /**
+     * Every name that its Mechanic lines give an Object type, in the order of the text: the first
+     * word of each entry, each word after a sign, such as `@targeter`, and the same in the lists of
+     * a value.
+     */
+    readonly objects: readonly LineObject[];
+    /**
+     * Each object of its Mechanic lines that has braces, with the attributes written in them, in
+     * the order in which their braces close: an object in a list in a value, such as an inline
+     * skill's mechanic, comes before the object whose value holds it. An object whose braces do
+     * not close is left out.
+     */
+    readonly attributes: readonly ObjectAttributes[];
+    /** Each list of Mechanic lines, in the order of the text. */
+    readonly listsOfLines: readonly ListOfLines[];
+    /**
+     * Each word of the value of an attribute that a blank, a `,` or the end of the value ends, in
+     * the order of the text: on the Mechanic lines, and wherever else `readMechanicLine` reads a
+     * value, such as after a key on its row. A word that braces or a quote cut, as `Foo` of
+     * `Foo{...}`, is none.
+     */
+    readonly valueWords: readonly ValueWord[];
+}
+
+/**
+ * The text of a file of the file type, read once with the Nodes in use. Each list of lines that
+ * `readMechanicLine` reads is read once: the rows under each key, and the value after each key on
+ * its row. Only the lists under a key that holds Mechanic lines give objects.
+ */
+export function fileTextOf<T extends LinesFileType>(
     text: string,
-    offsets: number[],
-    linesOf: LinesOfKey
-): (MechanicLineHere | undefined)[] {
-    const keys = keysAbove(text);
-    let row: Row | undefined;
-    let list: (OpenList & { from: number }) | undefined;
-    return offsets.map((offset) => {
-        const end = endOfWord(text, offset);
-        // At the end of its reading, the reader decides on text it has not read yet: whether a
-        // `-` or a line break just before the end starts an entry. Going on from such an end
-        // could differ from reading to a later end at once, so an empty word or a `-` is read on
-        // its own.
-        const word = text.substring(offset, end);
-        if (word === '' || word === '-') {
-            return readMechanicLine(text, offset, linesOf);
-        }
-        const startOfRow = rowStart(text, offset);
-        if (row?.start !== startOfRow) {
-            row = rowOf(text, startOfRow);
-        }
-        const start = listStart(text, offset, row, keys);
-        if (!start) {
-            return undefined;
-        }
-        if (list?.from !== start.from) {
-            list = { from: start.from, ...openList(text, start, linesOf) };
-        }
-        list.reader.readTo(end);
-        return { ...list.about, ...list.reader.here(offset) };
-    });
-}
-
-/**
- * Every name that the Mechanic lines of a text give an Object type, in the order of the text: the
- * first word of each entry, each word after a sign, such as `@targeter`, and the same in the lists
- * of a value. Only the lists under a key that holds Mechanic lines are read, each once.
- */
-export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineObject[] {
-    const objects: LineObject[] = [];
-    readListsOfLines(text, linesOf, { object: (object) => objects.push(object) });
-    return objects;
-}
-
-/**
- * Each object of the Mechanic lines of a text that has braces, with the attributes written in
- * them, in the order in which their braces close: an object in a list in a value, such as an inline
- * skill's mechanic, comes before the object whose value holds it. An object whose braces do not
- * close is left out. Only the lists under a key that holds Mechanic lines are read, each once.
- */
-export function attributesOfMechanicLines(text: string, linesOf: LinesOfKey): ObjectAttributes[] {
-    const found: ObjectAttributes[] = [];
-    readListsOfLines(text, linesOf, { braces: (object) => found.push(object) });
-    return found;
-}
-
-/** Reads each list under a key that holds Mechanic lines, once, telling the listeners. */
-function readListsOfLines(text: string, linesOf: LinesOfKey, listeners: Listeners): void {
-    const keys = allKeys(text);
-    keys.forEach((key, index) => {
-        const lines = linesOf(key.name);
-        if (!lines) {
-            return;
-        }
-        const reader = new Reader(text, rowEnd(text, key.at), lines, listeners);
-        reader.readTo(keys[index + 1]?.at ?? text.length);
+    fileType: T,
+    nodes: NodesInUse
+): FileText<T> {
+    const blanked = blankComments(text);
+    const file = {
+        text,
+        fileType,
+        nodes,
+        blanked,
+        nodePlaces: nodePlaces(text),
+        objects: [] as LineObject[],
+        attributes: [] as ObjectAttributes[],
+        listsOfLines: [] as ListOfLines[],
+        valueWords: [] as ValueWord[],
+    };
+    const linesOf = linesOfKeys(fileType);
+    const ofValues: Listeners = { valueWord: (word) => file.valueWords.push(word) };
+    const ofLines: Listeners = {
+        ...ofValues,
+        object: (object) => file.objects.push(object),
+        braces: (object) => file.attributes.push(object),
+    };
+    const read = (from: number, to: number, lines?: ObjectTypeId) => {
+        const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines : ofValues);
+        reader.readTo(to);
         reader.finish();
+    };
+    const keys = allKeys(blanked);
+    read(0, keys[0]?.at ?? blanked.length);
+    keys.forEach((key, index) => {
+        const endOfRow = rowEnd(blanked, key.at);
+        read(key.at + key.end + 1, endOfRow);
+        const lines = linesOf(key.name);
+        const end = keys[index + 1]?.at ?? blanked.length;
+        if (lines) {
+            file.listsOfLines.push({ lines, start: endOfRow, end });
+        }
+        read(endOfRow, end, lines);
     });
+    return file;
 }
 
 /** Each key of the text, in order. */
-function allKeys(text: string): KeyAt[] {
-    const keys: KeyAt[] = [];
+function allKeys(text: string): KeyOfRow[] {
+    const keys: KeyOfRow[] = [];
     for (let start = 0; start < text.length; start = rowEnd(text, start) + 1) {
         const key = keyOfLine(text.substring(start, rowEnd(text, start)));
         if (key) {
-            keys.push({ name: key.name, at: start });
+            keys.push({ name: key.name, at: start, end: key.end });
         }
     }
     return keys;
 }
 
-/**
- * Says the key above a row, as `keyAbove` does, for rows in ascending order. It reads every row of
- * the text once, for all the rows asked; `keyAbove` reads up from one row, which is quicker for a
- * single row.
- */
-function keysAbove(text: string): (below: number) => KeyAt | undefined {
-    const keys = allKeys(text);
-    let next = 0;
-    return (below) => {
-        while (next < keys.length && keys[next].at < below) {
-            next++;
-        }
-        return keys[next - 1];
-    };
-}
-
-/**
- * The nearest key in a row above the row that starts at `below`, read up from that row. For many
- * rows in ascending order, `keysAbove` gives the same keys reading each row once.
- */
-function keyAbove(text: string, below: number): KeyAt | undefined {
+/** The nearest key in a row above the row that starts at `below`, read up from that row. */
+function keyAbove(text: string, below: number): KeyOfRow | undefined {
     let end = below - 1;
     while (end > 0) {
         const start = rowStart(text, end);
         const key = keyOfLine(text.substring(start, end));
         if (key) {
-            return { name: key.name, at: start };
+            return { name: key.name, at: start, end: key.end };
         }
         end = start - 1;
     }
@@ -380,6 +400,8 @@ function keyAbove(text: string, below: number): KeyAt | undefined {
 /** Ends a word, a name or a value: all but the spaces are taken by the reader. */
 const STOPS = new Set('{}[]()|&;,="');
 const isSpace = (char: string) => char === ' ' || char === '\t' || char === '\r' || char === '\n';
+/** Any blank, as a space or a no-break space, which a word of a value ends at as well. */
+const isBlank = (char: string) => char.trim() === '';
 
 function endOfWord(text: string, offset: number): number {
     let end = offset;
@@ -429,9 +451,13 @@ interface ArgsFrame {
 /** The value of an attribute, up to the next `;` or `}`. */
 interface ValueFrame {
     kind: 'value';
-    word?: Word;
+    /** The attribute whose value it is, if the dataset knows it. */
+    attribute?: MythicAttribute;
+    word?: Word & { startsEntry: boolean };
     /** Whether it has more than spaces. */
     started: boolean;
+    /** Whether a word starts an entry here: past the blanks, what is before is a `=` or a `,`. */
+    entryNext: boolean;
 }
 
 /** Text that is skipped up to its end: a quote, or braces that are not of an object. */
@@ -448,6 +474,8 @@ interface Listeners {
     object?: (object: LineObject) => void;
     /** Each object with braces, once they close, with the attributes written in them. */
     braces?: (object: ObjectAttributes) => void;
+    /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
+    valueWord?: (word: ValueWord) => void;
 }
 
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
@@ -460,6 +488,8 @@ class Reader {
     constructor(
         private readonly text: string,
         start: number,
+        /** The Nodes in use, whose Lambda Mechanics a line can name. */
+        private readonly nodes: NodesInUse,
         private readonly lines?: ObjectTypeId,
         private readonly listeners: Listeners = {}
     ) {
@@ -599,7 +629,12 @@ class Reader {
         } else if (char === '=') {
             frame.attribute ??= this.attributeOf(frame, '', this.at);
             frame.valueStart = this.at + 1;
-            this.stack.push({ kind: 'value', started: false });
+            this.stack.push({
+                kind: 'value',
+                attribute: frame.attribute.attribute,
+                started: false,
+                entryNext: true,
+            });
         } else if (isSpace(char)) {
             return;
         } else if (!this.skipOpened(char)) {
@@ -626,14 +661,49 @@ class Reader {
 
     private readValue(frame: ValueFrame, char: string) {
         if (char === ';' || char === '}') {
-            this.stack.pop();
-            const args = this.top as ArgsFrame;
-            if (this.listeners.braces) {
-                this.keepValue(args);
-            }
-            this.readArgs(args, char);
-            return;
+            this.closeValue(frame, char);
+        } else if (isSpace(char) || char === ',') {
+            this.endValueWord(frame);
+            frame.entryNext ||= char === ',';
+        } else {
+            this.readValueChar(frame, char);
         }
+    }
+
+    /** Ends the value at a `;` or a `}`, which the attributes around it then read. */
+    private closeValue(frame: ValueFrame, char: string) {
+        this.endValueWord(frame);
+        this.stack.pop();
+        const args = this.top as ArgsFrame;
+        if (this.listeners.braces) {
+            this.keepValue(args);
+        }
+        this.readArgs(args, char);
+    }
+
+    /** Reads a character of the value that neither ends it nor is a space or a `,`. */
+    private readValueChar(frame: ValueFrame, char: string) {
+        if (!this.openInValue(frame, char) && !this.skipOpened(char)) {
+            if (frame.word) {
+                frame.word.text += char;
+            } else {
+                frame.word = { text: char, start: this.at, startsEntry: frame.entryNext };
+            }
+        }
+        if (char === '[' || char === '{' || char === '"') {
+            this.endValueWord(frame);
+        }
+        frame.started = true;
+        if (!isBlank(char)) {
+            frame.entryNext = char === '=';
+        }
+    }
+
+    /**
+     * Opens a list at a `[` that starts the value, or the attributes of an object at a `{` after
+     * its name; says whether it opened one.
+     */
+    private openInValue(frame: ValueFrame, char: string): boolean {
         if (char === '[' && !frame.started) {
             const args = this.stack[this.stack.length - 2] as ArgsFrame;
             const attribute = args.attribute?.attribute;
@@ -645,25 +715,41 @@ class Reader {
                 attribute,
                 objects: [],
             });
-        } else if (char === '{' && frame.word) {
+            return true;
+        }
+        if (char === '{' && frame.word) {
             const object = this.objectOf(frame.word);
             this.stack.push(
                 object ? { kind: 'args', object, written: [] } : { kind: 'skip', closer: '}' }
             );
-        } else if (isSpace(char) || char === ',') {
-            frame.word = undefined;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Ends the word of the value at the character that is read, and tells it up to its first blank
+     * if a blank, a `,`, a `;` or a `}` ends it there: the character that is read, or one in the
+     * word, which the reading parts at spaces, tabs and line breaks alone. At the end of the
+     * reading, the character that is read is the one after it, and none at the end of the text.
+     */
+    private endValueWord(frame: ValueFrame) {
+        const { word } = frame;
+        frame.word = undefined;
+        if (!word) {
             return;
-        } else if (!this.skipOpened(char)) {
-            if (frame.word) {
-                frame.word.text += char;
-            } else {
-                frame.word = { text: char, start: this.at };
-            }
         }
-        if (char === '[' || char === '{' || char === '"') {
-            frame.word = undefined;
+        const blank = word.text.search(/\s/);
+        const after = this.text.charAt(this.at);
+        if (blank !== -1) {
+            this.listeners.valueWord?.({
+                ...word,
+                text: word.text.substring(0, blank),
+                attribute: frame.attribute,
+            });
+        } else if (isSpace(after) || (after !== '' && ',;}'.includes(after))) {
+            this.listeners.valueWord?.({ ...word, attribute: frame.attribute });
         }
-        frame.started = true;
     }
 
     /** Keeps the value of the attribute of the braces, which ends here. */
@@ -702,7 +788,8 @@ class Reader {
         }
         // An inline skill is an anonymous metaskill: it goes where any metaskill does, not where
         // only some do, such as a spell.
-        return attribute.enumName && drawsFromEveryNodeOf(attribute.enumName, 'metaskill')
+        return attribute.enumName &&
+            drawsFromEveryNodeOf(datasetsInUse().enums, attribute.enumName, 'metaskill')
             ? 'mechanic'
             : undefined;
     }
@@ -723,7 +810,7 @@ class Reader {
             }
             frame.word = undefined;
         } else if (frame.kind === 'value') {
-            frame.word = undefined;
+            this.endValueWord(frame);
         }
     }
 
@@ -734,7 +821,11 @@ class Reader {
      * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority.
      */
     private objectOf(word: Word, list?: ListFrame): LineObject | undefined {
-        const sign = signOf(word.text, list ? signsInEntry(list.type) : signsInValues());
+        const { objectTypes } = datasetsInUse();
+        const sign = signOf(
+            word.text,
+            list ? objectTypes.signsInEntry(list.type) : objectTypes.signsInValues()
+        );
         if (!sign) {
             return list && this.startsEntry(word, list)
                 ? this.objectNamed(word.text, word.start, list.type)
@@ -760,17 +851,17 @@ class Reader {
     }
 
     private mechanicOf(name: string, type?: ObjectTypeId) {
-        const registry = type === undefined ? undefined : registryOf(type);
+        const registry = type === undefined ? undefined : datasetsInUse().registries.of(type);
         const metaskill = type === 'mechanic' ? metaskillOf(name) : undefined;
         if (metaskill === undefined) {
-            return { mechanic: registry?.getMechanicByName(name) };
+            return { mechanic: registry?.mechanicNamed(name, this.nodes) };
         }
         // A metaskill that is a Lambda Mechanic is named `skill:Name`.
-        const lambda = registry?.getMechanicByName(`skill:${metaskill}`);
+        const lambda = registry?.mechanicNamed(`skill:${metaskill}`, this.nodes);
         if (lambda) {
             return { mechanic: lambda, metaskill, lambda: true as const };
         }
-        return { mechanic: registry?.getMechanicByName('skill'), metaskill };
+        return { mechanic: registry?.mechanicNamed('skill', this.nodes), metaskill };
     }
 
     /** What the cursor is on, once the line is read up to the end of the word at it. */

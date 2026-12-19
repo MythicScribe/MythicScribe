@@ -1,10 +1,9 @@
 import * as assert from 'assert';
 
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { type EnumValues } from '../../../src/core/datasets/types/Enum';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
-import { useShippedObjectTypes } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
 
 function effect(fields: Partial<Mechanic>): Mechanic {
     return {
@@ -19,50 +18,51 @@ function effect(fields: Partial<Mechanic>): Mechanic {
 }
 
 suite('Mechanics with the names of an Enum', () => {
-    suiteSetup(() => useShippedObjectTypes());
+    /** The registry of consume effects in use. */
+    const registry = () => datasetsInUse().registries.of('consumeeffect')!;
 
-    // Taken at each test: a suite that loads the Datasets before this one replaces the registries.
-    let registry: typeof ScribeMechanicHandler.registry.consumeeffect;
-
-    setup(async () => {
-        registry = ScribeMechanicHandler.registry.consumeeffect;
-        ScribeMechanicHandler.emptyDatasets();
-        const handler = getScribeEnumHandler();
-        handler.emptyDatasets();
-        handler.initializeFormatEnums();
-        await registry.addMechanic(
-            effect({ class: 'SOUND', name: ['sound'], description: 'Plays it' }),
-            effect({
-                class: 'DEFAULT',
-                names: 'effecttype',
-                attributes: [{ name: ['duration'], description: '', default_value: '' }],
-            })
-        );
-    });
-
-    teardown(() => ScribeMechanicHandler.emptyDatasets());
+    setup(() => setEnum());
+    suiteTeardown(() => useDatasets());
 
     function loadEnum(...values: string[]) {
         setEnum(Object.fromEntries(values.map((value) => [value, {}])));
     }
 
-    function setEnum(values: EnumValues) {
-        const handler = getScribeEnumHandler();
-        handler.addLambdaEnum('effecttype', []);
-        handler.getEnum('effecttype')!.setDataset(values);
+    /** Puts in use the consume effects, one with the names of the Enum, whose values these are. */
+    function setEnum(values?: EnumValues) {
+        useDatasets(
+            {
+                objects: {
+                    consumeeffect: {
+                        MythicMobs: [
+                            effect({ class: 'SOUND', name: ['sound'], description: 'Plays it' }),
+                            effect({
+                                class: 'DEFAULT',
+                                names: 'effecttype',
+                                attributes: [
+                                    { name: ['duration'], description: '', default_value: '' },
+                                ],
+                            }),
+                        ],
+                    },
+                },
+                enums: values ? { effecttype: { values } } : {},
+            },
+            { shipped: ['objectTypes'] }
+        );
     }
 
     function labels() {
-        return registry.mechanicCompletions.map(({ label }) => label);
+        return registry().mechanicCompletions.map(({ label }) => label);
     }
 
     test('each value is a name, in any case', () => {
         loadEnum('SPEED', 'NIGHT_VISION');
-        const speed = registry.getMechanicByName('Speed');
+        const speed = registry().getMechanicByName('Speed');
         assert.deepStrictEqual(speed?.name, ['speed']);
         assert.ok(speed.getAttributeByName('duration'));
-        assert.ok(registry.getMechanicByName('night_vision'));
-        assert.strictEqual(registry.getMechanicByName('slowness'), undefined);
+        assert.ok(registry().getMechanicByName('night_vision'));
+        assert.strictEqual(registry().getMechanicByName('slowness'), undefined);
     });
 
     test('the names complete after the others', () => {
@@ -72,36 +72,39 @@ suite('Mechanics with the names of an Enum', () => {
 
     test('a name that a mechanic has already is not given to another', () => {
         loadEnum('SOUND', 'SPEED');
-        assert.strictEqual(registry.getMechanicByName('sound')?.description, 'Plays it');
+        assert.strictEqual(registry().getMechanicByName('sound')?.description, 'Plays it');
         assert.deepStrictEqual(labels(), ['sound', 'speed']);
     });
 
-    test('the Enum may load later, and change', () => {
-        assert.strictEqual(registry.getMechanicByName('speed'), undefined);
+    test('the names follow the values of the Enum in use', () => {
+        assert.strictEqual(registry().getMechanicByName('speed'), undefined);
         assert.deepStrictEqual(labels(), ['sound']);
         loadEnum('SPEED');
-        assert.ok(registry.getMechanicByName('speed'));
+        assert.ok(registry().getMechanicByName('speed'));
         loadEnum('HASTE');
-        assert.strictEqual(registry.getMechanicByName('speed'), undefined);
+        assert.strictEqual(registry().getMechanicByName('speed'), undefined);
         assert.deepStrictEqual(labels(), ['sound', 'haste']);
     });
 
     test('the text of the value comes before that of the mechanic', () => {
         setEnum({ SPEED: { description: 'Faster' } });
-        assert.strictEqual(registry.getMechanicByName('speed')?.description, 'Faster\n\nDoes it');
+        assert.strictEqual(registry().getMechanicByName('speed')?.description, 'Faster\n\nDoes it');
     });
 
-    test('emptied datasets leave no names', () => {
+    test('a set of Datasets without the Mechanics leaves no names', () => {
         loadEnum('SPEED');
-        assert.ok(registry.getMechanicByName('speed'));
-        ScribeMechanicHandler.emptyDatasets();
-        assert.strictEqual(registry.getMechanicByName('speed'), undefined);
+        assert.ok(registry().getMechanicByName('speed'));
+        useDatasets(
+            { enums: { effecttype: { values: { SPEED: {} } } } },
+            { shipped: ['objectTypes'] }
+        );
+        assert.strictEqual(registry().getMechanicByName('speed'), undefined);
     });
 
     test('other Object types do not get the names', () => {
         loadEnum('SPEED');
         assert.strictEqual(
-            ScribeMechanicHandler.registry.mechanic.getMechanicByName('speed'),
+            datasetsInUse().registries.of('mechanic')!.getMechanicByName('speed'),
             undefined
         );
     });

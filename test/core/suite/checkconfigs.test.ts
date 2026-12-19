@@ -11,14 +11,12 @@ import {
     loadDatasets,
     settingsFor,
 } from '../../../scripts/core/checkFolder';
-import { drawsFromEveryNodeOf, setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { PUBLISHED_DATASETS_FILE } from '../../../src/core/datasets/publishedDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
-import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { checkoutRoot } from '../shippedDatasets';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 
 /** The BOM that some editors write at the start of a file. */
 const BOM = '\uFEFF';
@@ -42,8 +40,6 @@ suite('pnpm run check-configs', () => {
     });
     suiteTeardown(() => {
         setSettings(defaultSettings());
-        setLambdaMechanics(new NodeStore());
-        setNodesInFiles(new NodeStore());
         fs.rmSync(storage, { recursive: true });
         fs.rmSync(packs, { recursive: true });
     });
@@ -79,8 +75,8 @@ suite('pnpm run check-configs', () => {
         });
 
         test('a missing metaskill in an attribute of a Lambda Mechanic gives one Finding', async () => {
-            const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
-                drawsFromEveryNodeOf(name, 'metaskill')
+            const metaskills = [...datasetsInUse().enums.enums.keys()].find((name) =>
+                drawsFromEveryNodeOf(datasetsInUse().enums, name, 'metaskill')
             );
             assert.ok(metaskills, 'a shipped Enum holds every metaskill');
             const found = await findingsOfPack('lambda/MythicMobs', {

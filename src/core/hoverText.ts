@@ -1,8 +1,8 @@
-import { headingOf } from '@core/datasets/objectTypes';
 import type { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
-import type { MythicNode } from '@core/mythicnodes/MythicNode';
+import type { NodeInUse } from '@core/mythicnodes/nodesInUse';
 import type { SchemaElement } from '@core/objectInfos';
 import { outgoingMarkdown } from '@core/outgoingUrls';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 // What a hover says about a place, as Markdown. The editor wraps it; any other front end (a
 // language server, an MCP tool) can show the same words.
@@ -19,7 +19,7 @@ function hoverText<Subject extends unknown[]>(
 
 /** The hover of a Node: its description, if it has one, over a rule, then its kind. */
 export const nodeHoverText = hoverText(
-    (node: MythicNode) =>
+    (node: NodeInUse) =>
         (node.description.text !== '' ? node.description.text + '\n---\n' : ``) +
         `Type: ${node.type.replace(/s$/, '')}\n\n`
 );
@@ -34,7 +34,7 @@ function oneMechanicText(mechanic: MythicMechanic): string {
     const mechanicNames = mechanic.name.join(', ');
 
     let text = `
-### [${headingOf(mechanic.registry.objectType)}](${mechanic.link})
+### [${datasetsInUse().objectTypes.headingOf(mechanic.registry.objectType)}](${mechanic.link})
 [\`${mechanicNames}\`](${mechanic.link})
 
 

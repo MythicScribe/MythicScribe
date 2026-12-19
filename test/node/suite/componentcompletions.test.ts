@@ -5,13 +5,9 @@ import * as vscode from 'vscode';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { completionProvider } from '../../../src/common/completions/completionProvider';
-import {
-    initializeMetaKeywords,
-    initializePlaceholders,
-} from '../../../src/core/datasets/ScribePlaceholder';
 import { MetaKeyword } from '../../../src/core/datasets/types/Placeholder';
-import { useShippedFileTypes } from '../../core/shippedDatasets';
-import { completionProviderOf, newFile } from '../editorProviders';
+import { useDatasets } from '../../core/useDatasets';
+import { completionProviderOf, newFile, useShippedDatasets } from '../editorProviders';
 
 function metaKeyword(keyword: string, originType: string, returnType: string): MetaKeyword {
     return { keyword, originType, returnType, returnValue: '' };
@@ -55,24 +51,34 @@ async function itemsAtEnd(
 }
 
 suite('Component Completions', () => {
-    suiteSetup(() => {
-        useShippedFileTypes();
-        setSettings(extensionSettings);
-    });
+    suiteSetup(() => setSettings(extensionSettings));
+    suiteTeardown(() => useShippedDatasets());
 
     suite('Placeholders', () => {
-        suiteSetup(async () => {
-            await initializePlaceholders({
-                'caster.var.[VariableName]': { aliases: [], description: '', returnType: 'ALL' },
-            });
-            await initializeMetaKeywords([
-                metaKeyword('indexof{value=[String]}', 'STRING', 'INTEGER'),
-                metaKeyword('remove{value=text}', 'STRING', 'STRING'),
-                metaKeyword('formatted', 'ALL', 'STRING'),
-                metaKeyword('uppercase', 'STRING', 'STRING'),
-                metaKeyword('abs', 'INTEGER', 'INTEGER'),
-            ]);
-        });
+        // The shipped Datasets, with these placeholders of MythicMobs and these Meta keywords.
+        suiteSetup(() =>
+            useDatasets(
+                {
+                    placeholders: {
+                        MythicMobs: {
+                            'caster.var.[VariableName]': {
+                                aliases: [],
+                                description: '',
+                                returnType: 'ALL',
+                            },
+                        },
+                    },
+                    metaKeywords: [
+                        metaKeyword('indexof{value=[String]}', 'STRING', 'INTEGER'),
+                        metaKeyword('remove{value=text}', 'STRING', 'STRING'),
+                        metaKeyword('formatted', 'ALL', 'STRING'),
+                        metaKeyword('uppercase', 'STRING', 'STRING'),
+                        metaKeyword('abs', 'INTEGER', 'INTEGER'),
+                    ],
+                },
+                { shipped: 'all' }
+            )
+        );
 
         test('after two Meta keywords with arguments, the Meta keywords of what the last returns complete', async () => {
             const labels = await labelsAtEnd(

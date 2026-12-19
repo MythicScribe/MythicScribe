@@ -9,15 +9,11 @@ import * as path from 'path';
 import { glob, type GlobOptions } from 'glob';
 import { URI } from 'vscode-uri';
 
-import { setNodesInFiles } from '../../src/core/datasets/composedEnums';
 import { builtInBuild, readAndUseDatasets } from '../../src/core/datasets/datasetLoader';
-import { setLambdaMechanics } from '../../src/core/datasets/ScribeMechanic';
 import { PUBLISHED_DATASETS_FILE } from '../../src/core/datasets/publishedDatasets';
-import { mobVariables } from '../../src/core/datasets/schemaDatasets';
 import { NodeStore } from '../../src/core/mythicnodes/nodeStore';
 import { type WorkspacePort, WorkspaceSync } from '../../src/core/mythicnodes/workspaceSync';
 import type { Check } from '../../src/core/packageData';
-import { getMobVariables } from '../../src/core/schemas/actions/getMobVariables';
 import { type CoreSettings } from '../../src/core/settings';
 import { defaultSettings, fsPath, nodeDatasetHost, unlessNotThere } from './nodeHost';
 
@@ -174,8 +170,8 @@ function folderPort(
  * Datasets in use, and gives the files of Nodes that it read and their Findings: by file, then by
  * line, then by `<check>: <message>`; and the files of Nodes that it could not read, and the folders
  * that it could not list, each with a `/` after it, which the scan leaves out, as the extension
- * does. The store of the scan is the one that the mob variables, the Lambda Mechanics and the
- * Enums made of Nodes read from then on. `disk` replaces parts of the disk of this machine.
+ * does. The store of the scan gives its reads the Nodes in use. `disk` replaces parts of the disk
+ * of this machine.
  */
 export async function findingsOfFolder(
     root: string,
@@ -185,9 +181,6 @@ export async function findingsOfFolder(
     const store = new NodeStore({
         pathsIgnoreCase: process.platform === 'win32' || process.platform === 'darwin',
     });
-    mobVariables.value = (context) => getMobVariables(context, store);
-    setLambdaMechanics(store);
-    setNodesInFiles(store);
 
     const reads: Reads = { read: new Set(), unread: new Set(), unlisted: new Set() };
     const sync = new WorkspaceSync(folderPort(folder, { ...nodeDisk, ...disk }, reads), store);

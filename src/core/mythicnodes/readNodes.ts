@@ -1,43 +1,40 @@
 /**
  * Reads the plain text of a file into its Nodes, their Links, the findings and the marks. It
- * draws nothing and warns of nothing: the document store keeps what it gives.
+ * draws nothing and warns of nothing: the document store keeps what it gives, and asks each mark's
+ * kind which edits make it wrong and whether the settings show it (`markKindOf`).
  * Every range is counted from the start of the file.
  */
 import type { Command, Range } from 'vscode-languageserver-types';
 import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
-import { optionsAskedOf } from '@core/datasets/composedEnums';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
-import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
-import { type LineObject, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
+import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
+import type { DecorationKind } from '@core/packageData';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
-import { type ToolHookMark, toolHookMarks } from '@core/toolHooks';
+import { getSettings } from '@core/settings';
+import { isToolHookShown, type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
-    blankComments,
     indentPattern,
     keyRows,
     lineStarts,
-    nodeKeys,
+    nodePlaces,
     rangesOf,
     rowAt,
-    rowStart,
-    startsComment,
     uncommentRows,
     unquoted,
-    Word,
 } from '@core/textPlaces';
 import { disabledPluginMessage, unknownNameMessage } from '@core/unknownNames';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { optionsAskedOf } from '@core/datasets/composedEnums';
 
 import { getMechanicFromComment } from './comment-parser/comment-parser';
 import { MobMythicNode, MythicNode } from './MythicNode';
+import type { NodesInUse } from './nodesInUse';
 
 /** What a file type needs for its Nodes to be read: its kind of Node, and its Links. */
 export type NodeFileType = LinkFileType & { kind: NodeKind };
-
-/** A kind of mark that a setting of `decorationOptions` turns on, by its name there. */
-export type DecorationKind = 'delayTracking' | 'createMetaskillDocumentation';
 
 /** Something drawn on a range: a text after it, a CodeLens, or both. */
 interface DrawnMark {
@@ -68,6 +65,55 @@ interface ToolHookNodeMark extends DrawnMark {
 /** A mark: of a kind of `decorationOptions`, or a Tool hook's. */
 export type NodeMark = DecorationMark | ToolHookNodeMark;
 
+/**
+ * The edits of a document since it was read, as the rows they touch: a change that adds or takes
+ * away a line break moves every row from its own down, and one within a row types in that row.
+ */
+export interface RowEdit {
+    /** Whether the edits moved a row of the range. */
+    moved(range: Range): boolean;
+    /** Whether the edits typed in a row of the range. */
+    typedIn(range: Range): boolean;
+}
+
+/** The rules of a kind of mark. */
+interface MarkKind<M extends NodeMark> {
+    /** Whether the edits made the mark wrong, until the document is read again. */
+    wrongAfter(mark: M, edit: RowEdit): boolean;
+    /** Whether the settings show the mark. */
+    shown(mark: M): boolean;
+}
+
+/** The rules of each kind of mark, by its `kind`. */
+const markKinds: { [K in NodeMark['kind']]: MarkKind<Extract<NodeMark, { kind: K }>> } = {
+    /** A delay goes when its row moves, or is typed in. */
+    delayTracking: {
+        wrongAfter: ({ range }, edit) => edit.moved(range) || edit.typedIn(range),
+        shown: ({ kind }) => getSettings().decorationShown(kind),
+    },
+    /** The CodeLens on a metaskill's name goes when its row moves. */
+    createMetaskillDocumentation: {
+        wrongAfter: ({ range }, edit) => edit.moved(range),
+        shown: ({ kind }) => getSettings().decorationShown(kind),
+    },
+    /**
+     * A Tool hook's Mark goes when its row moves, and when a row of the values that it opens its
+     * tool with moves or is typed in: as one of scope `node` on the Node's name, or one of scope
+     * `line` on the first row of a list, its values can be below it.
+     */
+    toolHook: {
+        wrongAfter: ({ range, reads }, edit) =>
+            edit.moved(range) || edit.moved(reads) || edit.typedIn(reads),
+        shown: ({ toolHook }) => isToolHookShown(toolHook.key, toolHook.shown),
+    },
+};
+
+/** The rules of the kind of a mark: the store asks them of each mark, of any kind. */
+export function markKindOf(mark: NodeMark): MarkKind<NodeMark> {
+    // Each kind's rules take the marks of that kind alone, which `mark.kind` picks.
+    return markKinds[mark.kind] as MarkKind<NodeMark>;
+}
+
 export interface FileReading {
     nodes: MythicNode[];
     findings: Finding[];
@@ -78,51 +124,6 @@ export interface FileReading {
 
 /** A first line that turns the reading of the file off. */
 const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
-
-/** Where a Node is in the text. */
-interface NodePlace {
-    /** Where it starts: at its description, or at the row of its key if it has none. */
-    start: number;
-    /** Where the row of its key starts: before the key, or before the quote that opens it. */
-    keyRow: number;
-    /** Its key, without the quotes around it. */
-    key: Word;
-    /** Where it ends: at the end of the last row before the next Node. */
-    end: number;
-}
-
-/**
- * Each Node of a text. A Node starts at a key in the first column, with the comment rows in the
- * first column just above it, and ends where the next one starts.
- */
-function nodePlaces(text: string): NodePlace[] {
-    const keys = nodeKeys(text);
-    const keyRows = keys.map(({ start }) => rowStart(text, start));
-    const starts = keyRows.map((start) => descriptionStart(text, start));
-    return keys.map((key, index) => ({
-        start: starts[index],
-        keyRow: keyRows[index],
-        key,
-        end: index + 1 < keys.length ? endOfRowBefore(text, starts[index + 1]) : text.length,
-    }));
-}
-
-/** Where the comment rows in the first column just above a row start, or the row if none. */
-function descriptionStart(text: string, start: number): number {
-    while (start > 0) {
-        const above = rowStart(text, start - 1);
-        if (!startsComment(text, above)) {
-            break;
-        }
-        start = above;
-    }
-    return start;
-}
-
-/** Where the row before the row that starts at `start` ends, before its line break. */
-function endOfRowBefore(text: string, start: number): number {
-    return text[start - 2] === '\r' ? start - 2 : start - 1;
-}
 
 /** What reads a Node: its body without comments, and where that body starts in the file. */
 interface NodeReader {
@@ -135,8 +136,16 @@ interface NodeReader {
     askedOptions: string[];
 }
 
-/** Reads a file of a file type into its Nodes, Links, findings and marks. */
-export function readNodes(text: string, fileType: NodeFileType, uri: string): FileReading {
+/**
+ * Reads a file of a file type into its Nodes, Links, findings and marks, with the Nodes in use: a
+ * Mechanic line can call one of their Lambda Mechanics.
+ */
+export function readNodes(
+    text: string,
+    fileType: NodeFileType,
+    uri: string,
+    nodes: NodesInUse
+): FileReading {
     if (rowAt(text, 0) === DISABLE_PARSING) {
         return { nodes: [], findings: [], marks: [], silenced: new Map() };
     }
@@ -147,16 +156,13 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
         silenced: silencedRows(text),
     };
     const range = rangesOf(text);
-    // Read once: the unknown names and the Links of metaskills both ask for them. Comments are
-    // blanked first: one before a value that goes on to another row hides that row's objects.
-    const mechanicObjects = objectsOfMechanicLines(blankComments(text), linesOfKeys(fileType));
-    readUnknownNames(mechanicObjects, range, reading);
+    const file = fileTextOf(text, fileType, nodes);
+    readUnknownNames(file.objects, range, reading, nodes);
     readRepeatedKeys(text, fileType, range, reading);
-    const links = findLinks(text, fileType, mechanicObjects);
-    const askedOptions = optionsAskedOf(fileType.kind);
-    const places = nodePlaces(text);
-    readToolHookMarks(text, fileType, places, uri, range, reading);
-    for (const { start, keyRow, key, end } of places) {
+    const links = findLinks(file);
+    const askedOptions = optionsAskedOf(datasetsInUse().enums, fileType.kind);
+    readToolHookMarks(file, uri, range, reading);
+    for (const { start, keyRow, key, end } of file.nodePlaces) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
@@ -171,7 +177,7 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
         );
         const reader: NodeReader = {
             node,
-            body: blankComments(text.substring(bodyStart, end)),
+            body: file.blanked.substring(bodyStart, end),
             bodyStart,
             range,
             reading,
@@ -189,19 +195,17 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
 
 /** The Marks of the Tool hooks of form `mark`, shown or not: the settings choose when drawn. */
 function readToolHookMarks(
-    text: string,
-    fileType: NodeFileType,
-    places: readonly NodePlace[],
+    file: FileText<NodeFileType>,
     uri: string,
     range: NodeReader['range'],
     reading: FileReading
 ): void {
-    const nodes = places.map(({ start, key, end }) => ({
+    const nodes = file.nodePlaces.map(({ start, key, end }) => ({
         start,
         end,
         name: { start: key.start, end: key.start + key.text.length },
     }));
-    for (const mark of toolHookMarks(text, fileType, nodes, uri)) {
+    for (const mark of toolHookMarks(file, nodes, uri)) {
         reading.marks.push({
             kind: 'toolHook',
             range: range(mark.start, mark.end),
@@ -255,13 +259,15 @@ function readLinks({ node, range, reading }: NodeReader, links: Link[]): void {
  * An empty name, and a name with a placeholder (`<...>`) in it, are not checked.
  */
 function readUnknownNames(
-    objects: LineObject[],
+    objects: readonly LineObject[],
     range: (start: number, end: number) => Range,
-    reading: FileReading
+    reading: FileReading,
+    nodes: NodesInUse
 ): void {
     const known = new Map<ObjectTypeId, string[]>();
     const namesOf = (type: ObjectTypeId) => {
-        const names = known.get(type) ?? registryOf(type)?.getNames() ?? [];
+        const names =
+            known.get(type) ?? datasetsInUse().registries.of(type)?.namesWith(nodes) ?? [];
         known.set(type, names);
         return names;
     };
@@ -269,7 +275,7 @@ function readUnknownNames(
         if (!type || mechanic || name === '' || name.includes('<')) {
             continue;
         }
-        const plugins = registryOf(type)?.disabledPluginsOf(name) ?? [];
+        const plugins = datasetsInUse().registries.of(type)?.disabledPluginsOf(name) ?? [];
         if (plugins.length > 0) {
             reading.findings.push({
                 check: 'disabled-plugin-name',
@@ -367,7 +373,8 @@ export function lambdaMechanicOf(node: MythicNode): Mechanic | undefined {
 
 /**
  * A metaskill whose description says `@mechanic` is a Lambda Mechanic too. The Node keeps its
- * definition, which the registry of mechanics pulls from the store: see `lambdaMechanicOf`.
+ * definition, which the store gives the readings as one of the Nodes in use: see
+ * `lambdaMechanicOf`.
  */
 function readLambdaMechanic(node: MythicNode): void {
     const mechanic = lambdaMechanicFrom(node.description.text, node.name.text, node.uri);

@@ -8,19 +8,21 @@ import {
     SchemaElementTypes,
 } from '../objectInfos';
 import { getLogger } from '../log';
+import type { NodesInUse } from '../mythicnodes/nodesInUse';
 import { getListedValues } from './attributeValues';
 import type { EnumDatasetValue } from './types/Enum';
 import { TypeWord } from './types/Attribute';
-import { objectTypeOfLines } from './objectTypes';
+import type { ObjectTypes } from './objectTypes';
 import { SchemaDataset, SchemaOption } from './types/Schema';
 
 /** What a Schema needs that its file does not have. */
 export interface SchemaSources {
     /** Another Schema, for what a section extends. */
     getSchema: (name: string) => Schema;
-    getEnum: (name: string) => Map<string, EnumDatasetValue> | undefined;
-    /** The variables of the mob that the context names, in the document it is asked in. */
-    getMobVariables: (context?: SchemaContext) => Schema;
+    /** The values of an Enum, with the Nodes in use, which a Composed Enum lists. */
+    getEnum: (name: string, nodes: NodesInUse) => Map<string, EnumDatasetValue> | undefined;
+    /** The Object types, which the lines of a list are of. */
+    objectTypes: ObjectTypes;
 }
 
 /** The name of an option that stands for any name the user chooses. */
@@ -59,7 +61,8 @@ export function convertSchema(
         if (option.names) {
             const names = option.names;
             schema[SchemaElementSpecialKeys.ARRAYKEY] = Object.assign(special, {
-                possibleKeyValues: () => sources.getEnum(names) ?? new Map(),
+                possibleKeyValues: (nodes: NodesInUse) =>
+                    sources.getEnum(names, nodes) ?? new Map(),
             });
         } else {
             schema[SchemaElementSpecialKeys.WILDKEY] =
@@ -142,12 +145,12 @@ function typeOf(
         case 'list':
             return {
                 type: SchemaElementTypes.LIST,
-                ...elementsOf(schema, option),
+                ...elementsOf(schema, option, sources),
                 ...(option.keys ? { keys: keysOf(schema, option, sources, path) } : {}),
                 ...partsOf(schema, option, sources, path),
             };
         case 'csv':
-            return { type: SchemaElementTypes.CSV, ...elementsOf(schema, option) };
+            return { type: SchemaElementTypes.CSV, ...elementsOf(schema, option, sources) };
         case 'tuple':
             return option.parts
                 ? { type: SchemaElementTypes.ENTRY_LIST, ...partsOf(schema, option, sources, path) }
@@ -158,9 +161,9 @@ function typeOf(
 }
 
 /** What each element of a list is. */
-function elementsOf(schema: string, { of, lines }: SchemaOption) {
+function elementsOf(schema: string, { of, lines }: SchemaOption, sources: SchemaSources) {
     if (lines !== undefined) {
-        const objectType = objectTypeOfLines(lines, `A list of the Schema ${schema}`);
+        const objectType = sources.objectTypes.ofLines(lines, `A list of the Schema ${schema}`);
         return objectType ? { lines: objectType } : {};
     }
     if (!of) {
@@ -260,6 +263,25 @@ function extendedBy(section: ExtendingSection, find: () => Schema): Schema {
     }
 }
 
+/**
+ * The variables of the mob that the context names, as options: those that it takes from its
+ * templates and does not set, in the document it is asked in, with the Nodes in use.
+ */
+function mobVariables(context: SchemaContext | undefined): Schema {
+    const mob = context?.node;
+    if (!mob) {
+        return {};
+    }
+    const schema: Schema = {};
+    for (const variable of context.nodes.variablesOfMob(mob, context.document)) {
+        schema[variable] = {
+            type: SchemaElementTypes.STRING,
+            description: `Variable for mob ${mob}`,
+        };
+    }
+    return schema;
+}
+
 /** The options of the section that another one in `schema` extends. */
 function findExtended(
     schema: string,
@@ -268,7 +290,7 @@ function findExtended(
     context?: SchemaContext
 ): Schema {
     if (reference === 'mobvariables') {
-        return sources.getMobVariables(context);
+        return mobVariables(context);
     }
     if (reference === 'self') {
         return sources.getSchema(schema);

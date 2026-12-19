@@ -2,38 +2,26 @@ import * as assert from 'assert';
 
 import { URI } from 'vscode-uri';
 
-import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
+import type { Datasets } from '../../../src/core/datasets/types/generated';
+import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import { builtInNamesOf, setFileTypes } from '../../../src/core/fileType';
 import type { CheckLevel } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick } from '../quick';
-import {
-    shippedBuiltInNames,
-    shippedDatasets,
-    shippedFileTypes,
-    useShippedComposedEnums,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../shippedDatasets';
+import { shippedBuiltInNames, shippedDatasets, shippedFileTypes } from '../shippedDatasets';
+import { listing, useDatasets, useNodeDatasets } from '../useDatasets';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const a = 'untitled:a.yml';
 const b = 'untitled:b.yml';
 
 // The store reads plain text: no document, no editor.
 suite('The document store', () => {
-    // A name is a kind of Node while the Datasets in use say so.
-    suiteSetup(() => useShippedFileTypes());
-    // So is a name an Object type, with a registry for its Mechanics.
-    suiteSetup(() => useShippedObjectTypes());
-    // An Enum draws from Nodes while the Datasets in use say so.
-    useShippedComposedEnums();
+    suiteSetup(() => useNodeDatasets());
+    suiteTeardown(() => useDatasets());
 
     /** The Findings that the store reported, by document. */
     let reported: Map<string, ShownFinding[]>;
@@ -194,24 +182,31 @@ suite('The document store', () => {
             });
 
             suiteSetup(() =>
-                ScribeMechanicHandler.registry.mechanic.addMechanic({
-                    plugin: 'MythicMobs',
-                    class: 'teach',
-                    name: ['teach'],
-                    description: '',
-                    link: '',
-                    attributes: [
-                        {
-                            name: ['spell'],
-                            description: '',
-                            default_value: '',
-                            type: 'enum',
-                            enum: 'spell',
+                useNodeDatasets({
+                    objects: {
+                        mechanic: {
+                            MythicMobs: [
+                                {
+                                    class: 'teach',
+                                    name: ['teach'],
+                                    description: '',
+                                    link: '',
+                                    attributes: [
+                                        {
+                                            name: ['spell'],
+                                            description: '',
+                                            default_value: '',
+                                            type: 'enum',
+                                            enum: 'spell',
+                                        },
+                                    ],
+                                },
+                            ],
                         },
-                    ],
+                    },
                 })
             );
-            suiteTeardown(() => ScribeMechanicHandler.emptyDatasets());
+            suiteTeardown(() => useNodeDatasets());
 
             test('`spell` names a metaskill only when it has `Spell: true`, its own or its template’s', () => {
                 store.replaceDocument(
@@ -426,11 +421,18 @@ suite('The document store', () => {
         const text =
             'Caster:\n  Cost:\n  - HEALTH 5\n  - NOPE 1\n  Enchantments:\n  - sharpness 1\n';
 
-        suiteSetup(() => {
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('reagent'), ['HEALTH']);
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('enchantment'), ['SHARPNESS']);
-        });
-        suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
+        /** The lists of reagent and enchantment names, and these Enums. */
+        const useLists = (enums: Datasets['enums'] = {}) =>
+            useNodeDatasets({
+                enums: {
+                    [shippedBuiltInNames('reagent')]: listing('HEALTH'),
+                    [shippedBuiltInNames('enchantment')]: listing('SHARPNESS'),
+                    ...enums,
+                },
+            });
+
+        suiteSetup(() => useLists());
+        suiteTeardown(() => useNodeDatasets());
 
         /** The Links of the Node of a document. */
         function links(uri: string): string[] {
@@ -468,10 +470,8 @@ suite('The document store', () => {
                 nodeFileType(kind, shippedDatasets().schemas[kind]);
             const drops = 'Dropper:\n  Drops:\n  - DIAMOND 1\n';
 
-            suiteSetup(() => {
-                getScribeEnumHandler().addLambdaEnum('material', ['DIAMOND']);
-                getScribeEnumHandler().addLambdaEnum('droptype', ['EXP']);
-            });
+            suiteSetup(() => useLists({ material: listing('DIAMOND'), droptype: listing('EXP') }));
+            suiteTeardown(() => useLists());
 
             test('a material name that no item defines is no Link, and warns of nothing', () => {
                 store.replaceDocument(a, shipped('mob'), drops);
@@ -521,21 +521,15 @@ suite('The document store', () => {
                     (_, index) => `Item${index}:\n  Id: STONE\n`
                 );
                 const drops = Array.from({ length: count }, (_, index) => `  - Nope${index} 1\n`);
-                // The Composed Enums list the Nodes of this store, as of the extension's.
-                setNodesInFiles(store);
-                try {
-                    store.replaceDocument(b, nodeFileType('item'), items.join(''));
-                    assertQuick(() =>
-                        store.replaceDocument(
-                            a,
-                            shipped('mob'),
-                            `Dropper:\n  Drops:\n${drops.join('')}`
-                        )
-                    );
-                    assert.strictEqual(warnings(a).length, count);
-                } finally {
-                    setNodesInFiles(new NodeStore());
-                }
+                store.replaceDocument(b, nodeFileType('item'), items.join(''));
+                assertQuick(() =>
+                    store.replaceDocument(
+                        a,
+                        shipped('mob'),
+                        `Dropper:\n  Drops:\n${drops.join('')}`
+                    )
+                );
+                assert.strictEqual(warnings(a).length, count);
             });
         });
     });
@@ -551,45 +545,47 @@ suite('The document store', () => {
                 .map((row) => `${row}\n`)
                 .join('');
 
-        /** Puts the shipped file types in use, where reagents alone ignore capital letters, or none. */
-        function useFileTypes(reagentsIgnoreCase: boolean): void {
-            setFileTypes(
-                Object.fromEntries(
+        const spend: Mechanic = {
+            plugin: 'MythicMobs',
+            class: 'spend',
+            name: ['spend'],
+            description,
+            link: '',
+            attributes: [
+                {
+                    name: ['resource'],
+                    description,
+                    default_value: '',
+                    type: 'enum',
+                    enum: 'reagent',
+                },
+            ],
+        };
+
+        /**
+         * Puts in use the shipped file types, where reagents alone ignore capital letters, or none,
+         * with the mechanic `spend`, lists of reagent and item names, and these Datasets.
+         */
+        function useCases(reagentsIgnoreCase: boolean, datasets: Datasets = {}): void {
+            useNodeDatasets({
+                fileTypes: Object.fromEntries(
                     Object.entries(shippedFileTypes()).map(([key, type]) => [
                         key,
                         { ...type, namesIgnoreCase: reagentsIgnoreCase && key === 'reagent' },
                     ])
-                )
-            );
+                ),
+                objects: { mechanic: { MythicMobs: [spend] } },
+                ...datasets,
+                enums: {
+                    [shippedBuiltInNames('reagent')]: listing('HEALTH'),
+                    [shippedBuiltInNames('item')]: listing('STONE'),
+                    ...datasets.enums,
+                },
+            });
         }
 
-        // An attribute finds its Enum when its mechanic is added: after the Composed Enums.
-        setup(() => {
-            useFileTypes(true);
-            ScribeMechanicHandler.registry.mechanic.addMechanic({
-                plugin: 'MythicMobs',
-                class: 'spend',
-                name: ['spend'],
-                description,
-                link: '',
-                attributes: [
-                    {
-                        name: ['resource'],
-                        description,
-                        default_value: '',
-                        type: 'enum',
-                        enum: 'reagent',
-                    },
-                ],
-            });
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('reagent'), ['HEALTH']);
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('item'), ['STONE']);
-        });
-        teardown(() => ScribeMechanicHandler.emptyDatasets());
-        suiteTeardown(() => {
-            useShippedFileTypes();
-            getScribeEnumHandler().emptyDatasets();
-        });
+        setup(() => useCases(true));
+        suiteTeardown(() => useNodeDatasets());
 
         /** The Findings that the store sent for a document, each with its Check. */
         const findings = (uri: string) =>
@@ -610,8 +606,12 @@ suite('The document store', () => {
         });
 
         test('a name in a placeholder in another case names the Node too', () => {
-            initializePlaceholders({
-                'caster.reagent.[Reagent]': { aliases: [], description, returnType: 'ALL' },
+            useCases(true, {
+                placeholders: {
+                    MythicMobs: {
+                        'caster.reagent.[Reagent]': { aliases: [], description, returnType: 'ALL' },
+                    },
+                },
             });
             store.replaceDocument(
                 a,
@@ -810,7 +810,9 @@ suite('The document store', () => {
             const item = nodeFileType('item', {
                 Template: { type: 'csv', of: 'item', template: true, description: '' },
             });
-            getScribeEnumHandler().addLambdaEnum(builtInNamesOf('item')!, ['DIAMOND']);
+            useCases(true, {
+                enums: { [datasetsInUse().fileTypes.builtInNamesOf('item')!]: listing('DIAMOND') },
+            });
             store.replaceDocument(a, item, 'Sword:\n  Template: DIAMOND\n');
 
             assert.deepStrictEqual(findings(a), [
@@ -821,9 +823,9 @@ suite('The document store', () => {
         for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
             test(`the exact name of a ${kind} counts: in another case it is a missing Node`, () => {
                 // A kind has missing Nodes only once its list of Built-in names, if any, is loaded.
-                const builtInNames = builtInNamesOf(kind);
+                const builtInNames = datasetsInUse().fileTypes.builtInNamesOf(kind);
                 if (builtInNames) {
-                    getScribeEnumHandler().addLambdaEnum(builtInNames, []);
+                    useCases(true, { enums: { [builtInNames]: listing() } });
                 }
                 const type = nodeFileType(kind);
                 store.replaceDocument(b, type, 'Zed:\n  Health: 1\n');
@@ -841,12 +843,12 @@ suite('The document store', () => {
             store.replaceDocument(a, caster, spends('RAGE'));
             const typeOf = (uri: string) => (uri === a ? caster : reagent);
 
-            useFileTypes(false);
+            useCases(false);
             store.readAllAgain(typeOf);
             assert.deepStrictEqual(findings(a), [unresolved('RAGE')]);
             assert.strictEqual(store.getNode('reagent', 'rage'), undefined);
 
-            useFileTypes(true);
+            useCases(true);
             store.readAllAgain(typeOf);
             assert.deepStrictEqual(findings(a), [written('RAGE', 'Rage')]);
             assert.strictEqual(store.getNodes('reagent', 'rage').length, 1);
@@ -985,6 +987,21 @@ suite('The document store', () => {
                 'createMetaskillDocumentation 3',
                 'delayTracking 5',
             ]);
+        });
+
+        test('MythicScribe.decorationOptions turns a kind of mark off, with no new reading', () => {
+            const shown: Record<string, boolean> = {};
+            setSettings(defaultSettings({ decorationShown: (kind) => shown[kind] ?? true }));
+            const shownMarks = () => store.shownMarksOf(a).map(({ kind }) => kind);
+
+            shown.delayTracking = false;
+            assert.deepStrictEqual(shownMarks(), ['createMetaskillDocumentation']);
+
+            shown.createMetaskillDocumentation = false;
+            assert.deepStrictEqual(shownMarks(), []);
+
+            shown.delayTracking = true;
+            assert.deepStrictEqual(shownMarks(), ['delayTracking', 'delayTracking']);
         });
 
         test('typing within one row drops only the delay of that row', () => {

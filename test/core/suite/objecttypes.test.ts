@@ -9,12 +9,17 @@ import { URI } from 'vscode-uri';
 import { completionsAt } from '../../../src/core/completions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
-import { registryOf, setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
-import { type FileTypeInfo, getFileType, getNodeFileType } from '../../../src/core/fileType';
+import { type FileTypeInfo } from '../../../src/core/fileType';
+import { hoverAt } from '../../../src/core/hover';
 import { findLinks } from '../../../src/core/links';
 import { setLogger } from '../../../src/core/log';
-import { keysOfLines, linesOfKeys, readMechanicLine } from '../../../src/core/mechanicLine';
+import {
+    fileTextOf,
+    keysOfLines,
+    linesOfKeys,
+    readMechanicLine,
+} from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { splitCursor } from '../cursorMarker';
@@ -23,6 +28,7 @@ import { nodeDatasetHost } from '../nodeDatasetHost';
 import { quiet } from '../quietLogger';
 import { checkoutRoot, shippedDatasets, shippedSigns } from '../shippedDatasets';
 import { customDatasetFile } from '../testDatasets';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const mobs = 'file:///w/MythicMobs/Mobs/a.yml';
 const quests = 'file:///w/MythicMobs/Quests/q.yml';
@@ -149,7 +155,7 @@ suite('Object types', () => {
     }
 
     function fileTypeOf(uri: string): FileTypeInfo {
-        const fileType = getFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getFileType(uri);
         assert.ok(fileType, `${uri} has no file type`);
         return fileType;
     }
@@ -157,7 +163,7 @@ suite('Object types', () => {
     /** The object at the `|`, as `type:name`, with `known` after it when a Dataset has it. */
     function objectAt(textWithCursor: string, uri = mobs): string | undefined {
         const { text, offset } = splitCursor(textWithCursor);
-        const here = readMechanicLine(text, offset, linesOfKeys(fileTypeOf(uri)));
+        const here = readMechanicLine(text, offset, linesOfKeys(fileTypeOf(uri)), new NodeStore());
         const object = here?.on === 'object' ? here.object : undefined;
         return object && `${object.type}:${object.name}${object.mechanic ? ' known' : ''}`;
     }
@@ -175,7 +181,7 @@ suite('Object types', () => {
 
     function itemsAt(textWithCursor: string, trigger?: string, uri = mobs): CompletionItem[] {
         const { text, offset } = splitCursor(textWithCursor);
-        return completionsAt(text, offset, fileTypeOf(uri), trigger) ?? [];
+        return completionsAt(text, offset, fileTypeOf(uri), trigger, new NodeStore()) ?? [];
     }
 
     /** The labels of the completions at the end of an entry of `Objectives` of a quest, sorted. */
@@ -186,7 +192,7 @@ suite('Object types', () => {
 
     /** The Findings of a text, as `check: message` up to its first stop. */
     function findings(text: string, uri: string): string[] {
-        const fileType = getNodeFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         const store = new NodeStore();
         store.replaceDocument(uri, fileType, text);
@@ -258,6 +264,17 @@ suite('Object types', () => {
             assert.strictEqual(inSkills('damage{a=1} $mon|ey'), undefined);
         });
 
+        test('a hover on an object of it has its title, its description and its attributes', () => {
+            const { text, offset } = splitCursor(
+                'A:\n  Objectives:\n  - kill{mob=B} $mon|ey{a=50}\n'
+            );
+            const hover = hoverAt(text, offset, fileTypeOf(quests), new NodeStore(), quests);
+            const markdown = (hover?.contents ?? []).join('\n');
+            assert.match(markdown, /### \[Reward\]/);
+            assert.match(markdown, /Gives money/);
+            assert.match(markdown, /amount/);
+        });
+
         test('its objects complete after the dash, and after its sign, typed or not', () => {
             assert.deepStrictEqual(offeredInObjectives('', ' '), ['kill']);
             assert.deepStrictEqual(offeredInObjectives('kill{mob=A} $', '$'), ['money']);
@@ -298,10 +315,12 @@ suite('Object types', () => {
         test('an attribute of it names a Node: a Link', () => {
             const text = 'A:\n  Objectives:\n  - kill{mob=SkeletonKing} @PIR{r=20} $money{a=50}\n';
             assert.deepStrictEqual(
-                findLinks(text, fileTypeOf(quests)).map(({ nodeKinds, name }) => ({
-                    nodeKinds,
-                    name,
-                })),
+                findLinks(fileTextOf(text, fileTypeOf(quests), new NodeStore())).map(
+                    ({ nodeKinds, name }) => ({
+                        nodeKinds,
+                        name,
+                    })
+                ),
                 [{ nodeKinds: ['mob'], name: 'SkeletonKing' }]
             );
         });
@@ -315,13 +334,12 @@ suite('Object types', () => {
 
         test('a new set of Datasets without it has none of it', async function () {
             this.timeout(60000);
-            const objectives = fileTypeOf(quests).lineKeys('objective');
-            assert.deepStrictEqual(objectives, ['Objectives']);
+            assert.deepStrictEqual(fileTypeOf(quests).lineKeys('objective'), ['Objectives']);
             await load();
             try {
-                assert.strictEqual(registryOf('reward'), undefined);
-                assert.strictEqual(getFileType(quests), undefined);
-                assert.deepStrictEqual(objectives, []);
+                assert.strictEqual(datasetsInUse().registries.of('reward'), undefined);
+                assert.strictEqual(datasetsInUse().fileTypes.getFileType(quests), undefined);
+                assert.deepStrictEqual(datasetsInUse().schemas.lineKeys('quest', 'objective'), []);
                 // Any sign starts an object there, and `$` is none any more.
                 assert.strictEqual(objectAt('a:\n  Zzz:\n  - x $mon|ey'), undefined);
                 assert.strictEqual(
@@ -415,8 +433,8 @@ suite('Object types', () => {
 
         assertLeftOut('objectTypes.ZzzCapital', /lower-case letters and digits/);
         assertLeftOut('objectTypes.zzztask.followedBy', /no Object type is called zzznosuch/);
-        assert.strictEqual(registryOf('ZzzCapital'), undefined);
-        assert.ok(registryOf('zzztask'));
+        assert.strictEqual(datasetsInUse().registries.of('ZzzCapital'), undefined);
+        assert.ok(datasetsInUse().registries.of('zzztask'));
     });
 
     test('the Mechanics, the signs and the followers of a type can be in files before the one that has it', async function () {
@@ -437,7 +455,10 @@ suite('Object types', () => {
 
         assert.strictEqual(inSkills('damage $par|ent'), 'zzzlate:parent known');
         assert.ok(
-            registryOf('mechanic')?.getMechanicByName('child')?.getAttributeByName('ofparent'),
+            datasetsInUse()
+                .registries.of('mechanic')
+                ?.getMechanicByName('child')
+                ?.getAttributeByName('ofparent'),
             'a Mechanic extends one of the type'
         );
         assert.deepStrictEqual([...warnings, ...errors], []);
@@ -553,25 +574,21 @@ suite('Object types', () => {
     test('a Lambda Mechanic that extends a Mechanic of a type stops no set of Datasets without the type', async function () {
         this.timeout(60000);
         const store = new NodeStore();
-        setLambdaMechanics(store);
-        try {
-            await load(questDataset);
-            const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
-            store.replaceDocument(
-                skills,
-                getNodeFileType(skills)!,
-                '# @mechanic\n# @extend objective:Kill\nSlay:\n  Skills:\n  - delay 1\n'
-            );
-            const slay = () => registryOf('mechanic')?.getMechanicByName('skill:Slay');
-            assert.ok(slay()?.getAttributeByName('mob'));
+        await load(questDataset);
+        const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
+        store.replaceDocument(
+            skills,
+            datasetsInUse().fileTypes.getNodeFileType(skills)!,
+            '# @mechanic\n# @extend objective:Kill\nSlay:\n  Skills:\n  - delay 1\n'
+        );
+        const slay = () =>
+            datasetsInUse().registries.of('mechanic')?.mechanicNamed('skill:Slay', store);
+        assert.ok(slay()?.getAttributeByName('mob'));
 
-            await load();
+        await load();
 
-            assert.deepStrictEqual(errors, []);
-            assert.strictEqual(registryOf('objective'), undefined);
-            assert.deepStrictEqual(slay()?.getAttributes(), []);
-        } finally {
-            setLambdaMechanics(new NodeStore());
-        }
+        assert.deepStrictEqual(errors, []);
+        assert.strictEqual(datasetsInUse().registries.of('objective'), undefined);
+        assert.deepStrictEqual(slay()?.getAttributes(), []);
     });
 });

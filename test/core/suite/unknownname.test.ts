@@ -6,12 +6,12 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getNodeFileType } from '../../../src/core/fileType';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { assertQuick } from '../quick';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 const mobsFile = 'file:///w/MythicMobs/Mobs/a.yml';
@@ -51,7 +51,7 @@ suite('unknown-name', () => {
 
     /** Hands the text to the store, as the extension does when a document opens or changes. */
     function read(text: string, uri = skillsFile): void {
-        const fileType = getNodeFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         store.replaceDocument(uri, fileType, text);
     }
@@ -279,7 +279,9 @@ suite('unknown-name', () => {
             { elementType: 'Mechanic', source: 'File', pathOrUrl: URI.file(file).toString() },
         ];
         // As the extension does: the store reads its documents again for a new set of Datasets.
-        const stopReadingAgain = onDidPutInUse(() => store.readAllAgain(getNodeFileType));
+        const stopReadingAgain = onDidPutInUse(() =>
+            store.readAllAgain((uri) => datasetsInUse().fileTypes.getNodeFileType(uri))
+        );
         try {
             assert.ok(await readAndUseDatasets(nodeDatasetHost(storage)));
             assert.deepStrictEqual(

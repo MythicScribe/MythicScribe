@@ -10,8 +10,8 @@ import {
     commentTagValuesAt,
     lineCommentCompletionsAt,
 } from './commentCompletions';
-import { placeholderCompletionsAt } from './datasets/ScribePlaceholder';
 import type { FileTypeInfo } from './fileType';
+import type { NodesInUse } from './mythicnodes/nodesInUse';
 import {
     mechanicLineCompletionsAt,
     mechanicLineTriggerCharacters,
@@ -19,6 +19,7 @@ import {
 import { outgoingMarkdown } from './outgoingUrls';
 import { schemaCompletionsAt } from './schemas/schemaCompletions';
 import { isInComment, rowAt, rowStart, symbolBefore } from './textPlaces';
+import { datasetsInUse } from './datasets/datasetsInUse';
 
 /** What the editor knows of a request besides its text. */
 export interface CompletionPlace {
@@ -34,6 +35,7 @@ interface Request {
     offset: number;
     fileType: FileTypeInfo | undefined;
     trigger: string | undefined;
+    nodes: NodesInUse;
     place: CompletionPlace;
 }
 
@@ -45,18 +47,20 @@ interface Family {
 
 /**
  * A placeholder's segments, after its `<` or a `.` in it, outside comments: just typed, or the
- * last symbol before the cursor when the user asks.
+ * last symbol before the cursor when the user asks. A case's values can be Nodes in use.
  */
 const placeholders: Family = {
     triggers: ['<', '.'],
-    offer({ text, offset, trigger }) {
+    offer({ text, offset, trigger, nodes }) {
         const row = rowAt(text, offset);
         const column = offset - rowStart(text, offset);
         if (isInComment(row, column)) {
             return undefined;
         }
         const symbol = symbolBefore(text, offset, trigger);
-        return ['<', '.'].includes(symbol) ? placeholderCompletionsAt(row, column) : undefined;
+        return ['<', '.'].includes(symbol)
+            ? datasetsInUse().placeholders.completionsAt(row, column, nodes)
+            : undefined;
     },
 };
 
@@ -66,14 +70,14 @@ const placeholders: Family = {
  */
 const rows: Family = {
     triggers: [...mechanicLineTriggerCharacters, '\n'],
-    offer({ text, offset, fileType, trigger, place }) {
-        const onLine = mechanicLineCompletionsAt(text, offset, fileType, trigger, place);
+    offer({ text, offset, fileType, trigger, nodes, place }) {
+        const onLine = mechanicLineCompletionsAt(text, offset, fileType, trigger, nodes, place);
         if (onLine) {
             return onLine;
         }
         const schema = fileType?.schema;
         return schema && (trigger === undefined || trigger === '\n')
-            ? schemaCompletionsAt(text, offset, schema, trigger, place)
+            ? schemaCompletionsAt(text, offset, schema, trigger, nodes, place)
             : undefined;
     },
 };
@@ -123,16 +127,18 @@ function withOutgoingLinks(item: CompletionItem): CompletionItem {
  * The completions at an offset of a text of a file type, on the character typed last (`trigger`),
  * or when the user asked for them (`undefined`): the items of each family that the character
  * asks, or of all of them when the user asked, with their links tagged (`withOutgoingLinks`).
- * `undefined` where no family answers.
+ * `nodes` are the Nodes in use: the metaskills and the Lambda Mechanics that a Mechanic line can
+ * name, the values of a Composed Enum, the variables of a mob. `undefined` where no family answers.
  */
 export function completionsAt(
     text: string,
     offset: number,
     fileType: FileTypeInfo | undefined,
     trigger: string | undefined,
+    nodes: NodesInUse,
     place: CompletionPlace = {}
 ): CompletionItem[] | undefined {
-    const request: Request = { text, offset, fileType, trigger, place };
+    const request: Request = { text, offset, fileType, trigger, nodes, place };
     let items: CompletionItem[] | undefined;
     for (const family of families) {
         if (trigger !== undefined && !family.triggers.includes(trigger)) {

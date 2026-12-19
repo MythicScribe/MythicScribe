@@ -2,19 +2,13 @@ import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
 import { assertQuick, blankRows } from '../quick';
-import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
-import { setConditionActions } from '../../../src/core/datasets/conditionActions';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import {
-    initializeMetaKeywords,
-    initializePlaceholders,
-} from '../../../src/core/datasets/ScribePlaceholder';
 import type { EnumValues } from '../../../src/core/datasets/types/Enum';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
+import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import type { Placeholder } from '../../../src/core/datasets/types/Placeholder';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
-import { setFileTypes } from '../../../src/core/fileType';
 import {
     findLinkAt,
     findLinks,
@@ -24,15 +18,12 @@ import {
     Link,
     LinkFileType,
 } from '../../../src/core/links';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { nodeFileType } from '../nodeFileType';
-import {
-    shippedBuiltInNames,
-    shippedDatasets,
-    useShippedComposedEnums,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../shippedDatasets';
+import { shippedBuiltInNames, shippedDatasets } from '../shippedDatasets';
+import { listing, useDatasets, useNodeDatasets } from '../useDatasets';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -46,7 +37,7 @@ function fileType(key: string, data: SchemaDataset = {}): LinkFileType {
         schema: convertSchema(key, data, {
             getSchema: () => ({}),
             getEnum: () => undefined,
-            getMobVariables: () => ({}),
+            objectTypes: new ObjectTypes(shippedDatasets().objectTypes),
         }),
         lineKeys: (lines) => lineKeys[lines] ?? [],
     };
@@ -58,16 +49,18 @@ function fileType(key: string, data: SchemaDataset = {}): LinkFileType {
  */
 function links(type: LinkFileType, ...lines: string[]): string[] {
     const text = lines.join('\n');
-    return findLinks(text, type).map(({ kind, nodeKinds, name, start, end }) => {
-        assert.strictEqual(text.substring(start, end), name);
-        return `${kind} ${nodeKinds.join('|')} ${name}`;
-    });
+    return findLinks(fileTextOf(text, type, new NodeStore())).map(
+        ({ kind, nodeKinds, name, start, end }) => {
+            assert.strictEqual(text.substring(start, end), name);
+            return `${kind} ${nodeKinds.join('|')} ${name}`;
+        }
+    );
 }
 
 /** The Link at the `|` in the text, as `<kinds of Node> <name>`. */
 function linkAt(type: LinkFileType, textWithCursor: string): string | undefined {
     const { text, offset } = splitCursor(textWithCursor);
-    const link = findLinkAt(text, offset, type);
+    const link = findLinkAt(text, offset, type, new NodeStore());
     if (link) {
         assert.strictEqual(text.substring(link.start, link.end), link.name);
     }
@@ -76,12 +69,8 @@ function linkAt(type: LinkFileType, textWithCursor: string): string | undefined 
 
 // The module reads plain text: no document, no editor.
 suite('Links', () => {
-    // A name is a kind of Node while the Datasets in use say so.
-    suiteSetup(() => useShippedFileTypes());
-    // So is a name an Object type, with a registry for its Mechanics.
-    suiteSetup(() => useShippedObjectTypes());
-    // An Enum draws from Nodes while the Datasets in use say so.
-    useShippedComposedEnums();
+    suiteSetup(() => useNodeDatasets());
+    suiteTeardown(() => useDatasets());
 
     suite('Options', () => {
         const mob = fileType('mob', {
@@ -222,23 +211,31 @@ suite('Links', () => {
         });
 
         test('a word names the kinds of the longest prefix it starts with, whatever the order of the parts', () => {
-            addEnumDataset(getScribeEnumHandler(), 'mountorstat', {
-                parts: [
-                    { source: 'nodes', fileType: 'mob' },
-                    { source: 'nodes', fileType: 'stat', prefix: 'stat.' },
-                ],
+            useNodeDatasets({
+                enums: {
+                    mountorstat: {
+                        parts: [
+                            { source: 'nodes', fileType: 'mob' },
+                            { source: 'nodes', fileType: 'stat', prefix: 'stat.' },
+                        ],
+                    },
+                },
             });
-            const rider = fileType('mob', {
-                Bound: { type: 'list', of: 'mountorstat', description },
-            });
-            assert.deepStrictEqual(links(rider, 'a:', '  Bound:', '  - stat.Power', '  - Zed'), [
-                'option stat Power',
-                'option mob Zed',
-            ]);
+            try {
+                const rider = fileType('mob', {
+                    Bound: { type: 'list', of: 'mountorstat', description },
+                });
+                assert.deepStrictEqual(
+                    links(rider, 'a:', '  Bound:', '  - stat.Power', '  - Zed'),
+                    ['option stat Power', 'option mob Zed']
+                );
+            } finally {
+                useNodeDatasets();
+            }
         });
 
         test('an Enum that no Dataset has names nothing, even with the name of a kind of Node', () => {
-            assert.strictEqual(getScribeEnumHandler().getEnum('talenttree'), undefined);
+            assert.strictEqual(datasetsInUse().enums.getEnum('talenttree'), undefined);
             const tree = fileType('mob', {
                 Tree: { type: 'enum', enum: 'talenttree', description },
             });
@@ -311,7 +308,9 @@ suite('Links', () => {
         function assertAttributeLinks(...marked: string[]) {
             const rows = ['a:', '  Skills:', ...marked].join('\n');
             const text = rows.replace(/[«»]/g, '');
-            const found = findLinks(text, skills).filter(({ kind }) => kind === 'attribute');
+            const found = findLinks(fileTextOf(text, skills, new NodeStore())).filter(
+                ({ kind }) => kind === 'attribute'
+            );
             assert.strictEqual(
                 found.reduceRight(
                     (read, { start, end }) =>
@@ -322,10 +321,7 @@ suite('Links', () => {
             );
         }
 
-        suiteSetup(async () => {
-            const enums = getScribeEnumHandler();
-            ['mob', 'reagent', 'spell', 'stat'].forEach((name) => enums.addLambdaEnum(name, []));
-            enums.addLambdaEnum('color', ['RED', 'BLUE']);
+        suiteSetup(() => {
             const attribute = (name: string, enumName?: string) => ({
                 name: [name],
                 description,
@@ -337,37 +333,46 @@ suite('Links', () => {
                 type: 'list' as const,
                 of,
             });
-            const mechanic = (name: string, attributes: Attribute[]) =>
-                ScribeMechanicHandler.registry.mechanic.addMechanic({
-                    plugin: 'MythicMobs',
-                    class: name,
-                    name: [name],
-                    description,
-                    link: '',
-                    attributes,
-                });
-            await mechanic('summon', [attribute('mob', 'mob'), attribute('amount')]);
-            await mechanic('modifyresource', [attribute('resource', 'reagent')]);
-            await mechanic('cast', [attribute('spell', 'spell')]);
-            await mechanic('skill', [attribute('s', 'metaskill')]);
-            await mechanic('aura', [attribute('ontick', 'metaskill')]);
-            await mechanic('rally', [
-                listAttribute('types', 'mob'),
-                listAttribute('color', 'color'),
-                attribute('radius'),
-            ]);
-            await mechanic('randomskill', [attribute('skills', 'metaskill')]);
-            await mechanic('dropitem', [attribute('items', 'drop')]);
-            setConditionActions({
-                cast: { description, argument: { type: 'enum', enum: 'metaskill' } },
-                power: { description, argument: { type: 'float' } },
-            } as unknown as EnumValues);
+            const mechanic = (name: string, attributes: Attribute[]): Mechanic => ({
+                plugin: 'MythicMobs',
+                class: name,
+                name: [name],
+                description,
+                link: '',
+                attributes,
+            });
+            useNodeDatasets({
+                enums: {
+                    color: listing('RED', 'BLUE'),
+                    conditionaction: {
+                        values: {
+                            cast: { description, argument: { type: 'enum', enum: 'metaskill' } },
+                            power: { description, argument: { type: 'float' } },
+                        } as unknown as EnumValues,
+                    },
+                },
+                objects: {
+                    mechanic: {
+                        MythicMobs: [
+                            mechanic('summon', [attribute('mob', 'mob'), attribute('amount')]),
+                            mechanic('modifyresource', [attribute('resource', 'reagent')]),
+                            mechanic('cast', [attribute('spell', 'spell')]),
+                            mechanic('skill', [attribute('s', 'metaskill')]),
+                            mechanic('aura', [attribute('ontick', 'metaskill')]),
+                            mechanic('rally', [
+                                listAttribute('types', 'mob'),
+                                listAttribute('color', 'color'),
+                                attribute('radius'),
+                            ]),
+                            mechanic('randomskill', [attribute('skills', 'metaskill')]),
+                            mechanic('dropitem', [attribute('items', 'drop')]),
+                        ],
+                    },
+                    targeter: { MythicMobs: [mechanic('mobsnear', [attribute('type', 'mob')])] },
+                },
+            });
         });
-        suiteTeardown(() => {
-            ScribeMechanicHandler.emptyDatasets();
-            getScribeEnumHandler().emptyDatasets();
-            setConditionActions({});
-        });
+        suiteTeardown(() => useNodeDatasets());
 
         test('the value of an attribute whose Enum names Nodes', () => {
             assert.deepStrictEqual(
@@ -471,11 +476,26 @@ suite('Links', () => {
             assert.deepStrictEqual(links(skills, 'a:', '  Skills:', '  # - summon{mob=Zed}'), []);
         });
 
+        // An object with a sign is of its Object type wherever it is: after a key on its row, or
+        // under a key that holds no Mechanic lines.
+        test('an attribute of an object with a sign is a Link outside the Mechanic lines too', () => {
+            assert.deepStrictEqual(
+                links(
+                    skills,
+                    'a:',
+                    '  Other: @mobsnear{type=Zed}',
+                    '  More:',
+                    '  - @mobsnear{type=Ann}'
+                ),
+                ['attribute mob Zed', 'attribute mob Ann']
+            );
+        });
+
         test('a list of thousands of lines, each with several attributes, is read at once', () => {
             const row = '  - summon{mob=Zed;mob=Ann;mob=Bo} @Self';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 9000);
         });
 
@@ -483,7 +503,7 @@ suite('Links', () => {
             const row = '  - rally{types=Zed,Ann 2, Bo;radius=1,2} @Self';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 9000);
         });
 
@@ -491,14 +511,16 @@ suite('Links', () => {
             const row = '  - rally{types=Zed, - Ann,-}';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 3000);
         });
 
         test('a comma before thousands of blank rows, or before 50,000 letters, is read at once', () => {
             const list = (after: string) => `a:\n  Skills:\n  - rally{types=Zed,${after}}`;
-            assertQuick(() => findLinks(list(blankRows), skills));
-            assertQuick(() => findLinks(list(`${'a'.repeat(50_000)}<`), skills));
+            assertQuick(() => findLinks(fileTextOf(list(blankRows), skills, new NodeStore())));
+            assertQuick(() =>
+                findLinks(fileTextOf(list(`${'a'.repeat(50_000)}<`), skills, new NodeStore()))
+            );
         });
 
         test('`skill:`', () => {
@@ -574,7 +596,7 @@ suite('Links', () => {
             const row = '  - incombat true cast Fire';
             const text = ['a:', '  Conditions:', ...Array<string>(5000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 5000);
         });
 
@@ -598,20 +620,24 @@ suite('Links', () => {
     });
 
     suite('Placeholders', () => {
-        suiteSetup(async () => {
-            // A stat that the Enum holds, as a file defined it.
-            addEnumDataset(getScribeEnumHandler(), 'stat', {
-                parts: [
-                    { source: 'nodes', fileType: 'stat' },
-                    { source: 'values', values: ['STR'] },
-                ],
-            });
-            await initializePlaceholders({
-                'caster.stat.[Stat]': { aliases: [], description, returnType: 'ALL' },
-                'caster.name': { aliases: [], description, returnType: 'ALL' },
-            });
-        });
-        suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
+        const placeholder: Placeholder = { aliases: [], description, returnType: 'ALL' };
+        // A stat that the Enum holds, as a file defined it.
+        const stat = {
+            parts: [
+                { source: 'nodes' as const, fileType: 'stat' },
+                { source: 'values' as const, values: ['STR'] },
+            ],
+        };
+
+        suiteSetup(() =>
+            useNodeDatasets({
+                enums: { stat },
+                placeholders: {
+                    MythicMobs: { 'caster.stat.[Stat]': placeholder, 'caster.name': placeholder },
+                },
+            })
+        );
+        suiteTeardown(() => useNodeDatasets());
 
         test('the segment of a placeholder whose case is an Enum of Nodes', () => {
             assert.deepStrictEqual(
@@ -639,28 +665,30 @@ suite('Links', () => {
         }
 
         suite('whether or not a file defines the name', () => {
-            // Each segment finds its Enum now: after the Composed Enums.
-            setup(() => {
-                getScribeEnumHandler().addLambdaEnum('side', ['LEFT']);
-                const placeholder = { aliases: [], description, returnType: 'ALL' };
-                initializePlaceholders({
+            /** Puts these placeholders in use, with the Enums and meta keywords of these tests. */
+            function usePlaceholders(placeholders: Record<string, Placeholder>): void {
+                useNodeDatasets({
+                    enums: { stat, side: listing('LEFT') },
+                    placeholders: { MythicMobs: placeholders },
+                    metaKeywords: ['abs', 'round', 'toDouble', 'uppercase'].map((keyword) => ({
+                        keyword,
+                        originType: 'ALL',
+                        returnType: 'ALL',
+                        returnValue: '',
+                    })),
+                });
+            }
+
+            setup(() =>
+                usePlaceholders({
                     'caster.stat.[Stat]': placeholder,
                     'caster.reagent.[Reagent]': placeholder,
                     'caster.reagent.[Side]': placeholder,
                     'caster.reagent.max': placeholder,
                     'skill.[Metaskill].charges': placeholder,
                     'mythicitem.[Item].lore': placeholder,
-                });
-                initializeMetaKeywords(
-                    ['abs', 'round', 'toDouble', 'uppercase'].map((keyword) => ({
-                        keyword,
-                        originType: 'ALL',
-                        returnType: 'ALL',
-                        returnValue: '',
-                    }))
-                );
-            });
-            suiteTeardown(() => initializeMetaKeywords([]));
+                })
+            );
 
             const named = (...placeholders: string[]) =>
                 links(fileType('mob'), 'a:', `  Display: ${placeholders.join(' ')}`);
@@ -684,14 +712,13 @@ suite('Links', () => {
             });
 
             test('a placeholder can end at a name whatever the order of the Placeholders', () => {
-                const placeholder = { aliases: [], description, returnType: 'ALL' };
                 const longer = { 'skill.[Metaskill].charges': placeholder };
                 const shorter = { 'skill.[Metaskill]': placeholder };
                 for (const placeholders of [
                     { ...shorter, ...longer },
                     { ...longer, ...shorter },
                 ]) {
-                    initializePlaceholders(placeholders);
+                    usePlaceholders(placeholders);
                     assert.deepStrictEqual(named('<skill.Foo>'), ['placeholder metaskill Foo']);
                 }
             });
@@ -780,8 +807,10 @@ suite('Links', () => {
         });
 
         test('a file of 50,000 blank rows, or of `@` and 50,000 letters, is read at once', () => {
-            assertQuick(() => findLinks(`# @mob${blankRows}`, mob));
-            assertQuick(() => findLinks(`# @${'a'.repeat(50_000)}`, mob));
+            assertQuick(() => findLinks(fileTextOf(`# @mob${blankRows}`, mob, new NodeStore())));
+            assertQuick(() =>
+                findLinks(fileTextOf(`# @${'a'.repeat(50_000)}`, mob, new NodeStore()))
+            );
         });
     });
 
@@ -801,11 +830,15 @@ suite('Links', () => {
     });
 
     suite('Built-in names', () => {
-        suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
+        teardown(() => useNodeDatasets());
 
         test('a name of a list of Built-in names, whatever its capital letters', () => {
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('item'), ['STONE']);
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('enchantment'), ['sharpness']);
+            useNodeDatasets({
+                enums: {
+                    [shippedBuiltInNames('item')]: listing('STONE'),
+                    [shippedBuiltInNames('enchantment')]: listing('sharpness'),
+                },
+            });
             assert.ok(isBuiltInName('item', 'stone'));
             assert.ok(!isBuiltInName('item', 'Sword'));
             assert.ok(isBuiltInName('enchantment', 'SHARPNESS'));
@@ -814,8 +847,9 @@ suite('Links', () => {
         });
 
         test('a word of `drop` names something when the Enum holds it: an item, a droptable, a material or a drop type', () => {
-            getScribeEnumHandler().addLambdaEnum('material', ['STONE']);
-            getScribeEnumHandler().addLambdaEnum('droptype', ['EXPERIENCE', 'EXP']);
+            useNodeDatasets({
+                enums: { material: listing('STONE'), droptype: listing('EXPERIENCE', 'EXP') },
+            });
             const mob = fileType('mob', shippedDatasets().schemas.mob);
             const store = new NodeStore();
             store.replaceDocument(
@@ -824,7 +858,9 @@ suite('Links', () => {
                 'MyTable:\n  A: 1\n'
             );
             const named = (word: string) =>
-                findLinks(`a:\n  Drops:\n  - ${word} 1\n`, mob).map((link) => isNamed(link, store));
+                findLinks(fileTextOf(`a:\n  Drops:\n  - ${word} 1\n`, mob, store)).map((link) =>
+                    isNamed(link, store)
+                );
             assert.deepStrictEqual(named('exp'), [true]);
             assert.deepStrictEqual(named('MyTable'), [true]);
             assert.deepStrictEqual(named('stone'), [true]);
@@ -833,14 +869,16 @@ suite('Links', () => {
 
         test('a kind whose list is not loaded gives no warnings (B17)', () => {
             assert.strictEqual(
-                getScribeEnumHandler().getEnum(shippedBuiltInNames('reagent')),
+                datasetsInUse().enums.getEnum(shippedBuiltInNames('reagent')),
                 undefined
             );
             assert.ok(isBuiltInName('reagent', 'HEALTH'));
         });
 
         test('a Built-in reagent or enchantment name is a Link only when a file defines it', () => {
-            getScribeEnumHandler().addLambdaEnum(shippedBuiltInNames('enchantment'), ['sharpness']);
+            useNodeDatasets({
+                enums: { [shippedBuiltInNames('enchantment')]: listing('sharpness') },
+            });
             const named = (kind: 'enchantment' | 'mob', name: string, defined = false) =>
                 isLink({ nodeKinds: [kind], name }, () => defined);
             assert.ok(!named('enchantment', 'SHARPNESS'));
@@ -850,18 +888,21 @@ suite('Links', () => {
         });
 
         test('any File type with Built-in names has them, by the same rule', () => {
-            setFileTypes({
-                ward: { title: 'Wards', plugin: 'MythicMobs', nodes: true, builtInNames: 'ward' },
+            useNodeDatasets({
+                fileTypes: {
+                    ward: {
+                        title: 'Wards',
+                        plugin: 'MythicMobs',
+                        nodes: true,
+                        builtInNames: 'ward',
+                    },
+                },
+                enums: { ward: listing('NORTH') },
             });
-            getScribeEnumHandler().addLambdaEnum('ward', ['NORTH']);
-            try {
-                assert.ok(isBuiltInName('ward', 'north'));
-                assert.ok(!isLink({ nodeKinds: ['ward'], name: 'NORTH' }, () => false));
-                assert.ok(isLink({ nodeKinds: ['ward'], name: 'NORTH' }, () => true));
-                assert.ok(isLink({ nodeKinds: ['ward'], name: 'SOUTH' }, () => false));
-            } finally {
-                useShippedFileTypes();
-            }
+            assert.ok(isBuiltInName('ward', 'north'));
+            assert.ok(!isLink({ nodeKinds: ['ward'], name: 'NORTH' }, () => false));
+            assert.ok(isLink({ nodeKinds: ['ward'], name: 'NORTH' }, () => true));
+            assert.ok(isLink({ nodeKinds: ['ward'], name: 'SOUTH' }, () => false));
         });
     });
 });

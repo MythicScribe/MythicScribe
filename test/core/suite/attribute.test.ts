@@ -1,15 +1,12 @@
 import * as assert from 'assert';
 
-import {
-    MythicAttribute,
-    MythicMechanic,
-    ScribeMechanicHandler,
-} from '../../../src/core/datasets/ScribeMechanic';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { MythicAttribute, MythicMechanic } from '../../../src/core/datasets/ScribeMechanic';
 import { readLegacyMechanics } from '../../../src/core/datasets/legacyDatasets';
 import { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
-import { useShippedObjectTypes } from '../shippedDatasets';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import { useDatasets } from '../useDatasets';
 
 function attribute(fields: Partial<Attribute>): MythicAttribute {
     const mechanic = new MythicMechanic(
@@ -21,25 +18,24 @@ function attribute(fields: Partial<Attribute>): MythicAttribute {
             link: '',
             attributes: [{ name: ['tested'], description: '', default_value: '', ...fields }],
         },
-        ScribeMechanicHandler.registry.mechanic
+        datasetsInUse().registries.of('mechanic')!
     );
     return mechanic.getMyAttributes()[0];
 }
 
 function completions(fields: Partial<Attribute>): string[] | undefined {
-    const dataset = attribute(fields).enum?.getDataset();
+    const dataset = attribute(fields).enum?.getDataset(noNodesInUse);
     return dataset && Array.from(dataset.keys());
 }
 
 suite('Attribute', () => {
-    suiteSetup(() => useShippedObjectTypes());
-
-    setup(() => {
-        const handler = getScribeEnumHandler();
-        handler.emptyDatasets();
-        handler.initializeFormatEnums();
-        handler.addLambdaEnum('material', ['STONE', 'DIRT']);
-    });
+    setup(() =>
+        useDatasets(
+            { enums: { material: { values: { STONE: {}, DIRT: {} } } } },
+            { shipped: ['objectTypes'] }
+        )
+    );
+    suiteTeardown(() => useDatasets());
 
     suite('Completions', () => {
         test('an enum gives the values of its Enum', () => {
@@ -178,8 +174,7 @@ suite('Attribute', () => {
         assert.strictEqual(attribute({}).displayType, undefined);
     });
 
-    test('a Mechanic inherits the Attributes of its parent, except those marked not inheritable', async () => {
-        const registry = ScribeMechanicHandler.registry.mechanic;
+    test('a Mechanic inherits the Attributes of its parent, except those marked not inheritable', () => {
         const mechanic = (name: string, fields: Partial<Mechanic>): Mechanic => ({
             plugin: 'MythicMobs',
             class: name,
@@ -189,23 +184,39 @@ suite('Attribute', () => {
             attributes: [],
             ...fields,
         });
-        await registry.addMechanic(
-            mechanic('InheritanceParent', {
-                attributes: [
-                    { name: ['unmarked'], description: '', default_value: '' },
-                    { name: ['inherited'], description: '', default_value: '', inheritable: true },
-                    {
-                        name: ['notinherited'],
-                        description: '',
-                        default_value: '',
-                        inheritable: false,
+        useDatasets(
+            {
+                enums: { material: { values: { STONE: {}, DIRT: {} } } },
+                objects: {
+                    mechanic: {
+                        MythicMobs: [
+                            mechanic('InheritanceParent', {
+                                attributes: [
+                                    { name: ['unmarked'], description: '', default_value: '' },
+                                    {
+                                        name: ['inherited'],
+                                        description: '',
+                                        default_value: '',
+                                        inheritable: true,
+                                    },
+                                    {
+                                        name: ['notinherited'],
+                                        description: '',
+                                        default_value: '',
+                                        inheritable: false,
+                                    },
+                                ],
+                            }),
+                            mechanic('InheritanceChild', { extends: 'InheritanceParent' }),
+                        ],
                     },
-                ],
-            }),
-            mechanic('InheritanceChild', { extends: 'InheritanceParent' })
+                },
+            },
+            { shipped: ['objectTypes'] }
         );
         assert.deepStrictEqual(
-            registry
+            datasetsInUse()
+                .registries.of('mechanic')!
                 .getMechanicByName('InheritanceChild')!
                 .getAttributes()
                 .map((attribute) => attribute.name[0]),

@@ -1,5 +1,5 @@
-import { onChosenWikiSource } from './datasets/wikiSources';
 import { lineStarts, rowsOf } from './textPlaces';
+import { datasetsInUse } from './datasets/datasetsInUse';
 
 /** Names and values, each escaped on its own when it goes into a URL. */
 type UrlParameters = Readonly<Record<string, string>>;
@@ -417,7 +417,7 @@ function taggedLinks(prose: string, content: ShownInMarkdown): string {
             links.lastIndex = link.index + 1;
             continue;
         }
-        const opened = outgoingUrl(onChosenWikiSource(unescaped(url)), {
+        const opened = outgoingUrl(datasetsInUse().wikiSources.onChosen(unescaped(url)), {
             campaign: 'wiki',
             content,
         });

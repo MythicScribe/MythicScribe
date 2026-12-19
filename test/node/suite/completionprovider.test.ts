@@ -5,14 +5,12 @@ import * as sinon from 'sinon';
 import { type CompletionItem, InsertTextFormat } from 'vscode-languageserver-types';
 
 import { extensionSettings } from '../../../src/common/providers/configProvider';
+import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
 import { registerProviders } from '../../../src/common/providers/registerProviders';
 import { editorIndent, fileTypeOf, fromVsUri } from '../../../src/common/utils/vscodeValues';
 import { completionsAt, completionTriggerCharacters } from '../../../src/core/completions';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { setSchemaDatasets } from '../../../src/core/datasets/schemaDatasets';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedFileTypes, useShippedObjectTypes } from '../../core/shippedDatasets';
-import { newFile } from '../editorProviders';
+import { newFile, useEditorDatasets, useShippedDatasets } from '../editorProviders';
 
 /*
  * The one completion provider hands VS Code what `completionsAt` gives: what each family offers
@@ -127,32 +125,36 @@ suite('The completion provider', () => {
     let provider: vscode.CompletionItemProvider;
     suiteSetup(() => {
         setSettings(extensionSettings);
-        useShippedFileTypes();
-        useShippedObjectTypes();
-        setSchemaDatasets([
-            {
-                name: 'mob',
-                data: {
+        useEditorDatasets({
+            schemas: {
+                mob: {
                     Flag: { type: 'boolean', description: '' },
                     Skills: { type: 'list', lines: 'mechanic', description: '' },
                 },
             },
-        ]);
-        ScribeMechanicHandler.replaceRegistries();
-        ScribeMechanicHandler.registry.mechanic.addMechanic({
-            plugin: 'CompletionProvider',
-            class: 'damage',
-            name: ['damage'],
-            description: 'the damage',
-            link: '',
-            attributes: [{ name: ['amount', 'a'], description: 'how much', default_value: '' }],
+            objects: {
+                mechanic: {
+                    CompletionProvider: [
+                        {
+                            class: 'damage',
+                            name: ['damage'],
+                            description: 'the damage',
+                            link: '',
+                            attributes: [
+                                {
+                                    name: ['amount', 'a'],
+                                    description: 'how much',
+                                    default_value: '',
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
         });
         provider = registeredCompletionProviders()[0].provider;
     });
-    suiteTeardown(() => {
-        ScribeMechanicHandler.replaceRegistries();
-        setSchemaDatasets([]);
-    });
+    suiteTeardown(() => useShippedDatasets());
 
     test('one is registered, with the trigger characters of every family', () => {
         const registered = registeredCompletionProviders();
@@ -177,6 +179,7 @@ suite('The completion provider', () => {
                 document.offsetAt(document.lineAt(document.lineCount - 1).range.end),
                 fileTypeOf(document),
                 trigger,
+                nodeStore,
                 { uri: fromVsUri(document.uri), indent: editorIndent() }
             );
             assert.ok(expected?.length, content);

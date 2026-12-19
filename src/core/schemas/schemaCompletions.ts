@@ -8,7 +8,7 @@
 import { type CompletionItem, CompletionItemKind, MarkupKind } from 'vscode-languageserver-types';
 
 import { snippet } from '../completionCommands';
-import { getScribeEnumHandler } from '../datasets/ScribeEnum';
+import type { NodesInUse } from '../mythicnodes/nodesInUse';
 import {
     getKeySchema,
     type ListSchemaElement,
@@ -20,9 +20,11 @@ import {
 } from '../objectInfos';
 import { rangesOf, rowAt, rowStart, spaceAfterDash } from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
+import { datasetsInUse } from '../datasets/datasetsInUse';
 
 /**
- * The completions at an offset of a text, by its Schema: on a blank row, when asked or on a new
+ * The completions at an offset of a text, by its Schema, with the Nodes in use, which the values
+ * of a Composed Enum and the variables of a mob come from: on a blank row, when asked or on a new
  * row (`\n`), what can go there; elsewhere, when asked, the values after the key or dash of the row.
  */
 export function schemaCompletionsAt(
@@ -30,20 +32,21 @@ export function schemaCompletionsAt(
     offset: number,
     schema: Schema,
     trigger: string | undefined,
+    nodes: NodesInUse,
     place: { uri?: string; indent?: number } = {}
 ): CompletionItem[] | undefined {
     const row = rowAt(text, offset);
     const { line } = rangesOf(text)(offset, offset).start;
     if (row.trim() === '') {
         return trigger === undefined || trigger === '\n'
-            ? newRowCompletions(text, line, row, schema, place)
+            ? newRowCompletions(text, line, row, schema, { ...place, nodes })
             : undefined;
     }
     if (trigger !== undefined) {
         return undefined;
     }
     const before = row.substring(0, offset - rowStart(text, offset));
-    return valueCompletions(text, line, { row, before, written: '' }, schema, place);
+    return valueCompletions(text, line, { row, before, written: '', nodes }, schema, place);
 }
 
 // --- A new row ---
@@ -53,10 +56,10 @@ function newRowCompletions(
     line: number,
     row: string,
     schema: Schema,
-    { uri, indent = 2 }: { uri?: string; indent?: number }
+    { uri, indent = 2, nodes }: { uri?: string; indent?: number; nodes: NodesInUse }
 ): CompletionItem[] | undefined {
     const column = row.length - row.trimStart().length;
-    const found = findOptions(text, line, column, schema, { indent, uri });
+    const found = findOptions(text, line, column, schema, { indent, uri, nodes });
     if (!found) {
         return undefined;
     }
@@ -65,17 +68,24 @@ function newRowCompletions(
         case 'list':
             return [
                 snippet('-', `${indentation}- $0`, CompletionItemKind.Snippet, true),
-                ...optionCompletions(found.siblings ?? {}, indentation),
+                ...optionCompletions(found.siblings ?? {}, indentation, nodes),
             ];
         case 'map':
             return [snippet('New Key', `${indentation}$1: $2`, CompletionItemKind.Snippet, true)];
         case 'options':
-            return optionCompletions(found.options, indentation);
+            return optionCompletions(found.options, indentation, nodes);
     }
 }
 
-/** An item of each option of a Schema: those of an `*ARRAY` key are the names of its Enum. */
-function optionCompletions(schema: Schema, indentation: string): CompletionItem[] {
+/**
+ * An item of each option of a Schema: those of an `*ARRAY` key are the names of its Enum, with the
+ * Nodes in use.
+ */
+function optionCompletions(
+    schema: Schema,
+    indentation: string,
+    nodes: NodesInUse
+): CompletionItem[] {
     const items: CompletionItem[] = [];
     for (const [key, element] of Object.entries(schema)) {
         if (key === SchemaElementSpecialKeys.WILDKEY) {
@@ -85,7 +95,7 @@ function optionCompletions(schema: Schema, indentation: string): CompletionItem[
         }
         const options =
             key === SchemaElementSpecialKeys.ARRAYKEY
-                ? [...element.possibleKeyValues!()].map(([name, value]) => ({
+                ? [...element.possibleKeyValues!(nodes)].map(([name, value]) => ({
                       key: name,
                       element: { ...element, description: value.description || '' },
                   }))
@@ -157,6 +167,8 @@ interface ValuePlace {
     before: string;
     /** The value written up to the cursor, after the key or the dash of the row. */
     written: string;
+    /** The Nodes in use, which the values of a Composed Enum come from. */
+    nodes: NodesInUse;
 }
 
 /** What an item of a value writes after it: the next part of a tuple asks for completions. */
@@ -175,7 +187,7 @@ function valueCompletions(
     schema: Schema,
     { uri }: { uri?: string }
 ): CompletionItem[] | undefined {
-    const found = findElement(text, line, schema, { uri });
+    const found = findElement(text, line, schema, { uri, nodes: place.nodes });
     if (!found?.element || !found.offered) {
         return undefined;
     }
@@ -195,10 +207,10 @@ function valuesOf(
         case SchemaElementTypes.BOOLEAN:
             return listedValues(['true', 'false'], '', next);
         case SchemaElementTypes.ENUM:
-            return element.dataset ? enumValues(element.dataset, '', next) : undefined;
+            return element.dataset ? enumValues(element.dataset, '', next, place.nodes) : undefined;
         case SchemaElementTypes.CSV: {
             const items = element.dataset
-                ? enumValues(element.dataset, '', next)
+                ? enumValues(element.dataset, '', next, place.nodes)
                 : listedValues(element.values, '', next);
             // The values before the last comma are written already.
             const written = place.written
@@ -232,7 +244,7 @@ function listValues(
         const space = spaceAfterDash(place.row, place.before);
         if (space !== undefined) {
             return element.dataset
-                ? enumValues(element.dataset, space, element.values ? ANOTHER : next)
+                ? enumValues(element.dataset, space, element.values ? ANOTHER : next, place.nodes)
                 : listedValues(element.values, space, next);
         }
         const afterFirst = /\s$/.test(place.before) && wordsWritten(place) === 1;
@@ -283,13 +295,18 @@ function partValues(
     return part && valuesOf(part, place, hasNext ? ANOTHER : LAST);
 }
 
-/** The values of an Enum, each with its description. */
-function enumValues(enumName: string, prefix: string, next: Next): CompletionItem[] | undefined {
-    const dataset = getScribeEnumHandler().getEnum(enumName);
+/** The values of an Enum, with the Nodes in use, each with its description. */
+function enumValues(
+    enumName: string,
+    prefix: string,
+    next: Next,
+    nodes: NodesInUse
+): CompletionItem[] | undefined {
+    const dataset = datasetsInUse().enums.getEnum(enumName);
     if (!dataset) {
         return undefined;
     }
-    return [...dataset.getDataset()].map(([value, { description }]) => {
+    return [...dataset.getDataset(nodes)].map(([value, { description }]) => {
         const kind = next.again ? CompletionItemKind.EnumMember : CompletionItemKind.Enum;
         const item = valueItem(value, kind, prefix + value, next);
         item.detail = description;

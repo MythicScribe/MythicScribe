@@ -10,10 +10,12 @@ import { URI } from 'vscode-uri';
 
 import packageJson from '../../package.json';
 import { type CoreFileSystem, type DatasetHost } from '../../src/core/datasets/datasetHost';
+import { type EnabledPlugins, pluginIsOn } from '../../src/core/enabledPlugins';
 import type {
     attributeAliasUsedInCompletions,
     Check,
     CheckLevel,
+    DecorationKind,
 } from '../../src/core/packageData';
 import { type CoreSettings } from '../../src/core/settings';
 
@@ -78,12 +80,13 @@ export function nodeDatasetHost({
 const settings = packageJson.contributes.configuration.properties;
 const fileRegex: Record<string, string | undefined> = settings['MythicScribe.fileRegex'].default;
 const fileParsingPolicy = settings['MythicScribe.fileParsingPolicy'].default;
-const enabledPlugins: Record<string, boolean | undefined> =
-    settings['MythicScribe.enabledPlugins'].default;
+const enabledPlugins: EnabledPlugins = settings['MythicScribe.enabledPlugins'].default;
 const checks: Record<Check, CheckLevel> = settings['MythicScribe.checks'].default as Record<
     Check,
     CheckLevel
 >;
+const decorationOptions: Record<DecorationKind, boolean> =
+    settings['MythicScribe.decorationOptions'].default;
 
 /**
  * The settings that the extension gives the core when the user set none, with `datasetSource`
@@ -92,8 +95,8 @@ const checks: Record<Check, CheckLevel> = settings['MythicScribe.checks'].defaul
 export function defaultSettings(more: Partial<CoreSettings> = {}): CoreSettings {
     return {
         datasetSource: () => 'Local',
-        minecraftVersion: (versions) => versions[0],
-        isPluginEnabled: (plugin) => plugin === undefined || enabledPlugins[plugin] !== false,
+        minecraftVersion: () => settings['MythicScribe.minecraftVersion'].default,
+        isPluginEnabled: (plugin) => pluginIsOn(enabledPlugins, plugin),
         fileRegex: (name) => fileRegex[name],
         alwaysEnabled: () => settings['MythicScribe.alwaysEnabled'].default,
         customDatasets: () => Promise.resolve([]),
@@ -108,6 +111,7 @@ export function defaultSettings(more: Partial<CoreSettings> = {}): CoreSettings 
                 attributeAliasUsedInCompletions | undefined,
         wikiSource: () => settings['MythicScribe.wikiSource'].default,
         toolHookShown: () => undefined,
+        decorationShown: (kind) => decorationOptions[kind],
         onDidChange: () => undefined,
         ...more,
     };

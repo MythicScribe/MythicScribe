@@ -2,6 +2,8 @@ import { Range } from 'vscode-languageserver-types';
 import type { Link } from '@core/links';
 import type { NodeKind } from '@core/fileType';
 
+import type { NodeInUse, NodesInUse } from './nodesInUse';
+
 /** The places of the templates of a Node, by name. */
 type NodeTemplates = Map<string, Range[]>;
 
@@ -11,11 +13,6 @@ export interface NodeLink {
     range: Range;
 }
 
-/** Finds a Node by its kind and name, such as the document store. */
-export interface NodeLookup {
-    getNode(type: NodeKind, name: string): MythicNode | undefined;
-}
-
 /** A part of a Node: its text and its place in the file. */
 interface NodePart {
     text: string;
@@ -23,7 +20,7 @@ interface NodePart {
 }
 
 /** A Node as `readNodes` reads it from the text of its file. */
-export class MythicNode {
+export class MythicNode implements NodeInUse {
     /** The templates it names, with their places. */
     templates: NodeTemplates = new Map();
     /** Its Links to other Nodes, in the order of the text. Templates are in `templates` instead. */
@@ -51,7 +48,7 @@ export class MythicNode {
     /** The value of one of its `options`, or else that of its nearest template that sets it. */
     public templatedOption(
         option: string,
-        nodes: NodeLookup,
+        nodes: NodesInUse,
         seen = new Set<MythicNode>()
     ): string | undefined {
         const own = this.options.get(option);
@@ -62,7 +59,7 @@ export class MythicNode {
         seen.add(this);
         for (const [name] of Array.from(this.templates).reverse()) {
             const template = nodes.getNode(this.type, name);
-            if (template && !seen.has(template)) {
+            if (template instanceof MythicNode && !seen.has(template)) {
                 const value = template.templatedOption(option, nodes, seen);
                 if (value !== undefined) {
                     return value;
@@ -75,12 +72,12 @@ export class MythicNode {
 
 export class MobMythicNode extends MythicNode {
     /** Its variables and those of its templates. */
-    variables(nodes: NodeLookup): Set<string> {
+    variables(nodes: NodesInUse): Set<string> {
         return this.fetchVariables(nodes, new Set());
     }
 
     /** `seen` has the mobs on the way here: two can be templates of each other. */
-    private fetchVariables(nodes: NodeLookup, seen: Set<MobMythicNode>): Set<string> {
+    private fetchVariables(nodes: NodesInUse, seen: Set<MobMythicNode>): Set<string> {
         const fetchedVariables = new Set<string>();
         if (seen.has(this)) {
             return fetchedVariables;
@@ -101,7 +98,7 @@ export class MobMythicNode extends MythicNode {
     }
 
     /** The variables of its templates that it does not set itself. */
-    missingVariables(nodes: NodeLookup): Set<string> {
+    missingVariables(nodes: NodesInUse): Set<string> {
         const variables = this.variables(nodes);
         (this.metadata.get('variables') as Set<string> | undefined)?.forEach((variable) =>
             variables.delete(variable)

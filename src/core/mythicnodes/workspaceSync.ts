@@ -5,11 +5,12 @@
  * which the extension makes over VS Code in `src/common/mythicnodes/utils/NodeEvents.ts`.
  */
 import pLimit from 'p-limit';
-import { getNodeFileType, isMythicFile, type NodeKind, nodeKinds } from '@core/fileType';
+import { type NodeKind } from '@core/fileType';
 import { getLogger } from '@core/log';
 import { getSettings } from '@core/settings';
 import { withLineFeeds } from '@core/textPlaces';
 import { timeCounter } from '@core/utils/timeUtils';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 import {
     type BatchWait,
@@ -210,7 +211,7 @@ export class WorkspaceSync {
             return true;
         }
 
-        this.kindsRead = new Set(nodeKinds());
+        this.kindsRead = new Set(datasetsInUse().fileTypes.nodeKinds());
         const { nodeFiles, failures } = nodeFilesOf(files);
         this.port.timings?.('filter', time.step(), nodeFiles.length);
 
@@ -272,7 +273,7 @@ export class WorkspaceSync {
         if (!getSettings().parseOnModification()) {
             return this.store.edited(uri, changes);
         }
-        if (getNodeFileType(uri)) {
+        if (datasetsInUse().fileTypes.getNodeFileType(uri)) {
             this.findings?.hold();
         }
         return this.readText(uri, text);
@@ -335,13 +336,14 @@ export class WorkspaceSync {
      */
     async datasetsPutInUse(): Promise<boolean> {
         const openDocuments = this.openDocumentsNow();
-        this.store.readAllAgain(getNodeFileType, (uri) =>
-            openDocuments.get(this.store.keyOf(uri))?.text()
+        this.store.readAllAgain(
+            (uri) => datasetsInUse().fileTypes.getNodeFileType(uri),
+            (uri) => openDocuments.get(this.store.keyOf(uri))?.text()
         );
         const added = this.kindsAdded();
         if (added.size > 0) {
             const files = await this.search();
-            const inUse = new Set(nodeKinds());
+            const inUse = new Set(datasetsInUse().fileTypes.nodeKinds());
             for (const kind of added) {
                 if (inUse.has(kind)) {
                     this.kindsRead?.add(kind);
@@ -361,7 +363,7 @@ export class WorkspaceSync {
         if (!this.kindsRead) {
             return new Set();
         }
-        const kinds = nodeKinds();
+        const kinds = datasetsInUse().fileTypes.nodeKinds();
         const added = new Set(kinds.filter((kind) => !this.kindsRead!.has(kind)));
         this.kindsRead = new Set(kinds.filter((kind) => !added.has(kind)));
         return added;
@@ -372,7 +374,7 @@ export class WorkspaceSync {
      * type is out of use, the store keeps the text for when it returns: no marks change.
      */
     private readText(uri: string, text: () => string): boolean {
-        const fileType = getNodeFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         if (!fileType) {
             this.store.keepText(uri, text);
             return false;
@@ -788,7 +790,7 @@ function nodeFilesOf(files: readonly string[], kinds?: ReadonlySet<NodeKind>): N
     const failures: unknown[] = [];
     for (const uri of files) {
         try {
-            const fileType = getNodeFileType(uri);
+            const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
             if (fileType && (!kinds || kinds.has(fileType.kind))) {
                 nodeFiles.push(uri);
             }
@@ -805,7 +807,7 @@ function nodeFilesOf(files: readonly string[], kinds?: ReadonlySet<NodeKind>): N
  */
 function nodeFileTypeNow(uri: string): NodeFile['fileType'] | undefined {
     try {
-        return getNodeFileType(uri);
+        return datasetsInUse().fileTypes.getNodeFileType(uri);
     } catch {
         return undefined;
     }
@@ -817,7 +819,7 @@ function nodeFileTypeNow(uri: string): NodeFile['fileType'] | undefined {
  */
 function isMythicFolderNow(uri: string): boolean {
     try {
-        return isMythicFile(`${uri}/`);
+        return datasetsInUse().fileTypes.isMythicFile(`${uri}/`);
     } catch {
         return false;
     }

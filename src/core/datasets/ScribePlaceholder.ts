@@ -6,11 +6,12 @@ import {
 } from 'vscode-languageserver-types';
 
 import { retriggerCompletionsCommand } from '../completionCommands';
+import type { NodesInUse } from '../mythicnodes/nodesInUse';
 import { getSettings } from '../settings';
 import { generateNumbersInRange } from '../utils/schemautils';
 import { drawsFromNodes } from './composedEnums';
-import { MythicAttribute } from './ScribeMechanic';
-import { getScribeEnumHandler } from './ScribeEnum';
+import type { MythicAttribute } from './ScribeMechanic';
+import type { ScribeEnumHandlerImpl } from './ScribeEnum';
 import { type BuiltInDatasets } from './publishedDatasets';
 import { MetaKeyword, PlaceholderDataset } from './types/Placeholder';
 
@@ -55,7 +56,8 @@ class PlaceholderSegment {
         }
         this.identifier = identifier.toLowerCase();
     }
-    get(): string[] {
+    /** What it can be written as, with the Nodes in use, which the values of a case can name. */
+    get(_inUse: NodesInUse): string[] {
         if (this.attributes.length === 0) {
             return [this.identifier];
         }
@@ -72,7 +74,11 @@ class PlaceholderSegment {
 }
 
 class ScriptedPlaceholderSegment extends PlaceholderSegment {
-    constructor(identifier: string, get: () => string[], isOwnValue?: (value: string) => boolean) {
+    constructor(
+        identifier: string,
+        get: (inUse: NodesInUse) => string[],
+        isOwnValue?: (value: string) => boolean
+    ) {
         super('[' + identifier.toLowerCase() + ']');
         this.get = get;
         if (isOwnValue) {
@@ -80,42 +86,33 @@ class ScriptedPlaceholderSegment extends PlaceholderSegment {
         }
     }
 
-    isOwnValue(value: string): boolean {
-        return this.get().includes(value);
+    /** Whether a written segment is one of its values, with the Nodes in use. */
+    isOwnValue(value: string, inUse: NodesInUse): boolean {
+        return this.get(inUse).includes(value);
     }
 }
 
-const ScriptedPlaceholderSegmentHandler = {
-    segments: new Map<string, ScriptedPlaceholderSegment>(),
-    addSegment(segment: ScriptedPlaceholderSegment) {
-        this.segments.set(segment.identifier.toLowerCase(), segment);
-    },
-    getSegment(identifier: string): ScriptedPlaceholderSegment | undefined {
-        return this.segments.get(identifier.toLowerCase());
-    },
-    clearSegments() {
-        this.segments.clear();
-    },
-};
+/** The scripted segments of a set of placeholders, such as `[Integer]`, by their identifiers. */
+type ScriptedSegments = Map<string, ScriptedPlaceholderSegment>;
 
 /** Builds a scripted segment, such as `[Integer]`, and registers it so placeholders can use it. */
 function addScriptedSegment(
+    segments: ScriptedSegments,
     identifier: string,
-    get: () => string[],
+    get: (inUse: NodesInUse) => string[],
     isOwnValue?: (value: string) => boolean
 ): void {
-    ScriptedPlaceholderSegmentHandler.addSegment(
-        new ScriptedPlaceholderSegment(identifier, get, isOwnValue)
-    );
+    const segment = new ScriptedPlaceholderSegment(identifier, get, isOwnValue);
+    segments.set(segment.identifier.toLowerCase(), segment);
 }
 
 class Placeholder {
     public args: PlaceholderSegment[] = [];
     public attributes: MythicAttribute[] = [];
 
-    constructor(...args: string[]) {
+    constructor(segments: ScriptedSegments, ...args: string[]) {
         args.forEach((arg) => {
-            const segment = ScriptedPlaceholderSegmentHandler.getSegment(arg);
+            const segment = segments.get(arg.toLowerCase());
             if (segment) {
                 this.args.push(segment);
             } else {
@@ -199,19 +196,12 @@ export class PlaceholderNode {
         return this.children.get(key);
     }
 
-    printTree(indent = 0): string {
-        let output = ' '.repeat(indent) + this.toString() + ' -> ' + this.value.get() + '\n';
-        this.children.forEach((child) => {
-            output += child.printTree(indent + 2);
-        });
-        return output;
-    }
-
-    generateCompletions(): CompletionItem[] {
+    /** The completions of its children, with the Nodes in use, which a case can name. */
+    generateCompletions(inUse: NodesInUse): CompletionItem[] {
         const completions: CompletionItem[] = [];
 
         this.children.forEach((child) => {
-            child.value.get().forEach((value) => {
+            child.value.get(inUse).forEach((value) => {
                 if (child.children.size > 0) {
                     if (child.isEnd) {
                         completions.push(child.newCompletion(value + '>'));
@@ -248,26 +238,28 @@ export class PlaceholderNode {
     }
 }
 
-const ScribePlaceholderRoot = new PlaceholderNode(new PlaceholderSegment('root'));
-
-function parsePlaceholder(placeholder: string): Placeholder {
+function parsePlaceholder(segments: ScriptedSegments, placeholder: string): Placeholder {
     const args = placeholder.split('.');
-    return new Placeholder(...args);
+    return new Placeholder(segments, ...args);
 }
 
 /** The child of a node that a written segment is, if it is one. */
 type FindChild = (node: PlaceholderNode, segment: string) => PlaceholderNode | undefined;
 
-/** Whether a node is a case that holds a written segment now. */
-function holdsNow({ value }: PlaceholderNode, segment: string): boolean {
-    return value instanceof ScriptedPlaceholderSegment && value.isOwnValue(segment);
+/** Whether a node is a case that holds a written segment now, with the Nodes in use. */
+function holdsNow({ value }: PlaceholderNode, segment: string, inUse: NodesInUse): boolean {
+    return value instanceof ScriptedPlaceholderSegment && value.isOwnValue(segment, inUse);
 }
 
-/** The child written out, else a case that holds the segment now. */
-function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode | undefined {
+/** The child written out, else a case that holds the segment now, with the Nodes in use. */
+function childThatHolds(
+    node: PlaceholderNode,
+    segment: string,
+    inUse: NodesInUse
+): PlaceholderNode | undefined {
     return (
         node.children.get(segment) ??
-        [...node.children.values()].find((child) => holdsNow(child, segment))
+        [...node.children.values()].find((child) => holdsNow(child, segment, inUse))
     );
 }
 
@@ -278,14 +270,18 @@ function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode
 function childThatCanName(
     node: PlaceholderNode,
     segment: string,
-    canBeNodeName: (segment: string) => boolean
+    canBeNodeName: (segment: string) => boolean,
+    inUse: NodesInUse,
+    enums: ScribeEnumHandlerImpl
 ): PlaceholderNode | undefined {
     const children = [...node.children.values()];
     return (
         node.children.get(segment) ??
-        children.find((child) => !drawsFromNodes(child.caseName) && holdsNow(child, segment)) ??
+        children.find(
+            (child) => !drawsFromNodes(enums, child.caseName) && holdsNow(child, segment, inUse)
+        ) ??
         (canBeNodeName(segment)
-            ? children.find((child) => drawsFromNodes(child.caseName))
+            ? children.find((child) => drawsFromNodes(enums, child.caseName))
             : undefined)
     );
 }
@@ -331,11 +327,12 @@ export interface PlaceholderSegmentAt {
 
 /** The segments of a written placeholder up to the first that is no child of the one before it. */
 function knownSegments(
+    root: PlaceholderNode,
     text: string,
     findChild: FindChild
 ): { segments: PlaceholderSegmentAt[]; parsed: boolean } {
     const segments: PlaceholderSegmentAt[] = [];
-    let currentNode = ScribePlaceholderRoot;
+    let currentNode = root;
     for (const { start, end } of writtenSegments(text)) {
         const name = withoutAttributes(text.slice(start, end));
         const node = findChild(currentNode, name);
@@ -348,218 +345,250 @@ function knownSegments(
     return { segments, parsed: true };
 }
 
-/**
- * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
- * with its node and place, up to the first that is not known; `parsed` says whether every segment
- * is known. A name of a Node is known once a file that defines it is read.
- */
-export function parseWrittenPlaceholder(text: string): {
-    segments: PlaceholderSegmentAt[];
-    parsed: boolean;
-} {
-    return knownSegments(text, childThatHolds);
-}
-
-/**
- * The segments of a written placeholder that name a Node, whether or not a file defines it: each
- * whose case is an Enum of Nodes and that `canBeNodeName` takes. Such a segment names one only where
- * a known segment follows it, or where a placeholder can end. So `<caster.stat.Name.round>`, with a
- * Meta keyword, names a stat, while `<mythicitem.Name>` is unfinished and names no item, whatever
- * unknown segment follows. MythicMobs reads the first segment that no placeholder goes on with as
- * a Meta keyword.
- */
-export function nodeNamesInPlaceholder(
-    text: string,
-    canBeNodeName: (segment: string) => boolean
-): PlaceholderSegmentAt[] {
-    const { segments } = knownSegments(text, (node, segment) =>
-        childThatCanName(node, segment, canBeNodeName)
-    );
-    const lastKnown = segments.at(-1);
-    return segments.filter(
-        (segment) =>
-            drawsFromNodes(segment.node.caseName) && (segment !== lastKnown || segment.node.isEnd)
-    );
-}
-
-/**
- * What completes at a column of a row inside a placeholder being written: after its `<`, the
- * first segments; after a `.`, the segments that follow the one before it, when every segment
- * before it is known. None outside a placeholder or in an argument group.
- */
-export function placeholderCompletionsAt(
-    row: string,
-    column: number
-): CompletionItem[] | undefined {
-    const before = row.slice(0, column);
-    const open = before.lastIndexOf('<');
-    if (open === -1) {
-        return undefined;
-    }
-    const written = before.slice(open + 1);
-    if (written.includes('>')) {
-        return undefined;
-    }
-    const segments = writtenSegments(written);
-    const typed = segments.pop()!;
-    const typedText = written.slice(typed.start);
-    if (typedText.lastIndexOf('{') > typedText.lastIndexOf('}')) {
-        return undefined;
-    }
-    if (segments.length === 0) {
-        return ScribePlaceholderRoot.generateCompletions();
-    }
-    const read = parseWrittenPlaceholder(written.slice(0, typed.start - 1));
-    return read.parsed
-        ? read.segments[read.segments.length - 1].node.generateCompletions()
-        : undefined;
-}
-
-/** Replaces the placeholders with those of the Placeholder Datasets, merged into one. */
-export function initializePlaceholders(placeholderDataset: PlaceholderDataset) {
-    ScriptedPlaceholderSegmentHandler.clearSegments();
-    ScribePlaceholderRoot.children.clear();
-
-    // Generate scripted placeholder segments from enums
-    getScribeEnumHandler().enums.forEach((enumNode) => {
-        addScriptedSegment(enumNode.identifier, () => Array.from(enumNode.getDataset().keys()));
-    });
-    // Generate scripted placeholder segments for common types
-    addScriptedSegment(
-        'Integer',
-        () => generateNumbersInRange(0, 10, 1).map((num) => num.toString()),
-        (value) => !Number.isNaN(Number.parseInt(value))
-    );
-    addScriptedSegment(
-        'Float',
-        () => generateNumbersInRange(0, 10, 0.5, true).map((num) => num.toString()),
-        (value) => !Number.isNaN(Number.parseFloat(value))
-    );
-    addScriptedSegment(
-        'Double',
-        () => generateNumbersInRange(0, 10, 0.5, true).map((num) => num.toString()),
-        (value) => !Number.isNaN(Number.parseFloat(value))
-    );
-    addScriptedSegment(
-        'IntegerRange',
-        () => ['1to2', '-1to2', '-2to-1'],
-        (value) => /^-?\d+to-?\d+$/.test(value)
-    );
-    addScriptedSegment(
-        'FloatRange',
-        () => ['1.0to2.0', '-1.0to2.0', '-2.0to-1.0'],
-        (value) => /^-?\d+(\.\d+)?to-?\d+(\.\d+)?$/.test(value)
-    );
-    addScriptedSegment(
-        'Map',
-        () => ['key1=value1', 'key2=value2', 'key1=value1;key2=value2'],
-        (value) => /^[^;=]+=/.test(value)
-    );
-    addScriptedSegment(
-        'List',
-        () => ['value1', 'value1,value2', 'value1,value2,value3'],
-        (value) => /^[^,]+(,[^,]+)*$/.test(value)
-    );
-    addScriptedSegment(
-        'Set',
-        () => ['value1', 'value1,value2', 'value1,value2,value3'],
-        (value) => /^[^,]+(,[^,]+)*$/.test(value)
-    );
-    addScriptedSegment(
-        'Vector',
-        () => ['1,2,3', '1.0,2.0,3.0'],
-        (value) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(value)
-    );
-
-    ['VariableName', 'Text', 'Value', 'Key', 'Namespace'].forEach((name) => {
-        addScriptedSegment(
-            name,
-            () => [],
-            () => true
-        );
-    });
-
-    // Generate placeholder nodes for all placeholder enums
-    for (const [name, value] of Object.entries(placeholderDataset)) {
-        for (const written of [name, ...value.aliases]) {
-            const placeholderNodes = parsePlaceholder(written).getPlaceholderNodes();
-            const lastNode = placeholderNodes[placeholderNodes.length - 1];
-            lastNode.returnType = value.returnType;
-            lastNode.description = value.description;
-
-            ScribePlaceholderRoot.addNodes(placeholderNodes);
-        }
-    }
-
-    // Add the Custom Placeholder placeholder. I wrote that right.
-    ScribePlaceholderRoot.addNodes(
-        parsePlaceholder('placeholder.[CustomPlaceholder]').getPlaceholderNodes()
-    );
-}
-
 interface MetaKeywordData {
     input: string;
     nodes: PlaceholderNode[];
     output: string;
 }
 
-const ScribePlaceholderMetaKeywordsRoot: MetaKeywordData[] = [];
-
 /**
- * Replaces the Meta keywords with those of the Meta keyword Dataset, and puts each after the
- * placeholders and keywords of its type. The placeholders are initialized first.
+ * The placeholders of a set of Datasets, as a tree of their segments, with each Meta keyword after
+ * the placeholders and keywords of its type, and the scripted segments, such as `[Integer]` and one
+ * for each Enum of the set, whose values a case takes.
  */
-export function initializeMetaKeywords(mkDataset: MetaKeyword[]) {
-    ScribePlaceholderMetaKeywordsRoot.length = 0;
-    for (const value of mkDataset) {
-        const nodes = parsePlaceholder(value.keyword).getPlaceholderNodes();
-        const lastNode = nodes[nodes.length - 1];
-        lastNode.returnType = value.returnType;
-        lastNode.description = value.returnValue;
-        ScribePlaceholderMetaKeywordsRoot.push({
-            input: value.originType,
-            nodes,
-            output: value.returnType,
+export class Placeholders {
+    private readonly root = new PlaceholderNode(new PlaceholderSegment('root'));
+    private readonly segments: ScriptedSegments = new Map();
+    private readonly metaKeywords: MetaKeywordData[] = [];
+
+    /** `placeholders`: the Placeholder Datasets, merged into one. */
+    constructor(
+        private readonly enums: ScribeEnumHandlerImpl,
+        placeholders: PlaceholderDataset = {},
+        metaKeywords: MetaKeyword[] = []
+    ) {
+        this.addScriptedSegments();
+        this.addPlaceholders(placeholders);
+        this.addMetaKeywords(metaKeywords);
+    }
+
+    /**
+     * Each segment of a written placeholder, the text between `<` and `>` such as
+     * `caster.stat.Name`, with its node and place, up to the first that is not known; `parsed` says
+     * whether every segment is known. A name of a Node is known once a file that defines it is
+     * read: one of the Nodes in use.
+     */
+    parseWritten(
+        text: string,
+        inUse: NodesInUse
+    ): {
+        segments: PlaceholderSegmentAt[];
+        parsed: boolean;
+    } {
+        return knownSegments(this.root, text, (node, segment) =>
+            childThatHolds(node, segment, inUse)
+        );
+    }
+
+    /**
+     * The segments of a written placeholder that name a Node, whether or not a file defines it:
+     * each whose case is an Enum of Nodes and that `canBeNodeName` takes. Such a segment names one
+     * only where a known segment follows it, or where a placeholder can end. So
+     * `<caster.stat.Name.round>`, with a Meta keyword, names a stat, while `<mythicitem.Name>` is
+     * unfinished and names no item, whatever unknown segment follows. MythicMobs reads the first
+     * segment that no placeholder goes on with as a Meta keyword.
+     */
+    nodeNamesIn(
+        text: string,
+        canBeNodeName: (segment: string) => boolean,
+        inUse: NodesInUse
+    ): PlaceholderSegmentAt[] {
+        const { segments } = knownSegments(this.root, text, (node, segment) =>
+            childThatCanName(node, segment, canBeNodeName, inUse, this.enums)
+        );
+        const lastKnown = segments.at(-1);
+        return segments.filter(
+            (segment) =>
+                drawsFromNodes(this.enums, segment.node.caseName) &&
+                (segment !== lastKnown || segment.node.isEnd)
+        );
+    }
+
+    /**
+     * What completes at a column of a row inside a placeholder being written, with the Nodes in
+     * use: after its `<`, the first segments; after a `.`, the segments that follow the one before
+     * it, when every segment before it is known. None outside a placeholder or in an argument
+     * group.
+     */
+    completionsAt(row: string, column: number, inUse: NodesInUse): CompletionItem[] | undefined {
+        const before = row.slice(0, column);
+        const open = before.lastIndexOf('<');
+        if (open === -1) {
+            return undefined;
+        }
+        const written = before.slice(open + 1);
+        if (written.includes('>')) {
+            return undefined;
+        }
+        const segments = writtenSegments(written);
+        const typed = segments.pop()!;
+        const typedText = written.slice(typed.start);
+        if (typedText.lastIndexOf('{') > typedText.lastIndexOf('}')) {
+            return undefined;
+        }
+        if (segments.length === 0) {
+            return this.root.generateCompletions(inUse);
+        }
+        const read = this.parseWritten(written.slice(0, typed.start - 1), inUse);
+        return read.parsed
+            ? read.segments[read.segments.length - 1].node.generateCompletions(inUse)
+            : undefined;
+    }
+
+    /** A placeholder's nodes, each below the one before it, its scripted segments known. */
+    private nodesOf(placeholder: string): PlaceholderNode[] {
+        return parsePlaceholder(this.segments, placeholder).getPlaceholderNodes();
+    }
+
+    private addScriptedSegments(): void {
+        const add = (
+            identifier: string,
+            get: (inUse: NodesInUse) => string[],
+            isOwnValue?: (value: string) => boolean
+        ) => addScriptedSegment(this.segments, identifier, get, isOwnValue);
+        // Generate scripted placeholder segments from enums
+        this.enums.enums.forEach((enumNode) => {
+            add(enumNode.identifier, (inUse) => [...enumNode.getDataset(inUse).keys()]);
+        });
+        // Generate scripted placeholder segments for common types
+        add(
+            'Integer',
+            () => generateNumbersInRange(0, 10, 1).map((num) => num.toString()),
+            (value) => !Number.isNaN(Number.parseInt(value))
+        );
+        add(
+            'Float',
+            () => generateNumbersInRange(0, 10, 0.5, true).map((num) => num.toString()),
+            (value) => !Number.isNaN(Number.parseFloat(value))
+        );
+        add(
+            'Double',
+            () => generateNumbersInRange(0, 10, 0.5, true).map((num) => num.toString()),
+            (value) => !Number.isNaN(Number.parseFloat(value))
+        );
+        add(
+            'IntegerRange',
+            () => ['1to2', '-1to2', '-2to-1'],
+            (value) => /^-?\d+to-?\d+$/.test(value)
+        );
+        add(
+            'FloatRange',
+            () => ['1.0to2.0', '-1.0to2.0', '-2.0to-1.0'],
+            (value) => /^-?\d+(\.\d+)?to-?\d+(\.\d+)?$/.test(value)
+        );
+        add(
+            'Map',
+            () => ['key1=value1', 'key2=value2', 'key1=value1;key2=value2'],
+            (value) => /^[^;=]+=/.test(value)
+        );
+        add(
+            'List',
+            () => ['value1', 'value1,value2', 'value1,value2,value3'],
+            (value) => /^[^,]+(,[^,]+)*$/.test(value)
+        );
+        add(
+            'Set',
+            () => ['value1', 'value1,value2', 'value1,value2,value3'],
+            (value) => /^[^,]+(,[^,]+)*$/.test(value)
+        );
+        add(
+            'Vector',
+            () => ['1,2,3', '1.0,2.0,3.0'],
+            (value) => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(value)
+        );
+
+        ['VariableName', 'Text', 'Value', 'Key', 'Namespace'].forEach((name) => {
+            add(
+                name,
+                () => [],
+                () => true
+            );
         });
     }
 
-    const universalNodes = ScribePlaceholderMetaKeywordsRoot.filter((mk) => mk.input === 'ALL');
-    universalNodes.forEach((mk) => {
-        ScribePlaceholderMetaKeywordsRoot.forEach((otherMk) => {
-            otherMk.nodes[otherMk.nodes.length - 1].addNodes(Array.from(mk.nodes));
-        });
-    });
+    /** Adds the placeholders of the Placeholder Datasets, merged into one. */
+    private addPlaceholders(placeholderDataset: PlaceholderDataset): void {
+        for (const [name, value] of Object.entries(placeholderDataset)) {
+            for (const written of [name, ...value.aliases]) {
+                const placeholderNodes = this.nodesOf(written);
+                const lastNode = placeholderNodes[placeholderNodes.length - 1];
+                lastNode.returnType = value.returnType;
+                lastNode.description = value.description;
 
-    const polymorphicNodes = ScribePlaceholderMetaKeywordsRoot.filter((mk) => mk.output === 'ALL');
-    polymorphicNodes.forEach((mk) => {
-        ScribePlaceholderMetaKeywordsRoot.forEach((otherMk) => {
-            mk.nodes[mk.nodes.length - 1].addNodes(Array.from(otherMk.nodes));
-        });
-    });
-
-    ScribePlaceholderMetaKeywordsRoot.forEach((mk) => {
-        ScribePlaceholderMetaKeywordsRoot.forEach((otherMk) => {
-            if (mk.input === otherMk.output) {
-                otherMk.nodes[otherMk.nodes.length - 1].addNodes(Array.from(mk.nodes));
+                this.root.addNodes(placeholderNodes);
             }
-        });
-    });
+        }
 
-    // A variable can hold any type, so every Meta keyword can follow its name.
-    variableNameNodes().forEach((variableName) => {
-        ScribePlaceholderMetaKeywordsRoot.forEach((mk) => {
-            variableName.addNodes(Array.from(mk.nodes));
-        });
-    });
+        // Add the Custom Placeholder placeholder. I wrote that right.
+        this.root.addNodes(this.nodesOf('placeholder.[CustomPlaceholder]'));
+    }
 
-    linkReturnTypesToMetaKeywords();
+    /**
+     * Adds the Meta keywords of the Meta keyword Dataset, each after the placeholders and keywords
+     * of its type. The placeholders are added first.
+     */
+    private addMetaKeywords(mkDataset: MetaKeyword[]): void {
+        const metaKeywords = this.metaKeywords;
+        for (const value of mkDataset) {
+            const nodes = this.nodesOf(value.keyword);
+            const lastNode = nodes[nodes.length - 1];
+            lastNode.returnType = value.returnType;
+            lastNode.description = value.returnValue;
+            metaKeywords.push({
+                input: value.originType,
+                nodes,
+                output: value.returnType,
+            });
+        }
+
+        const universalNodes = metaKeywords.filter((mk) => mk.input === 'ALL');
+        universalNodes.forEach((mk) => {
+            metaKeywords.forEach((otherMk) => {
+                otherMk.nodes[otherMk.nodes.length - 1].addNodes(Array.from(mk.nodes));
+            });
+        });
+
+        const polymorphicNodes = metaKeywords.filter((mk) => mk.output === 'ALL');
+        polymorphicNodes.forEach((mk) => {
+            metaKeywords.forEach((otherMk) => {
+                mk.nodes[mk.nodes.length - 1].addNodes(Array.from(otherMk.nodes));
+            });
+        });
+
+        metaKeywords.forEach((mk) => {
+            metaKeywords.forEach((otherMk) => {
+                if (mk.input === otherMk.output) {
+                    otherMk.nodes[otherMk.nodes.length - 1].addNodes(Array.from(mk.nodes));
+                }
+            });
+        });
+
+        // A variable can hold any type, so every Meta keyword can follow its name.
+        variableNameNodes(this.root).forEach((variableName) => {
+            metaKeywords.forEach((mk) => {
+                variableName.addNodes(Array.from(mk.nodes));
+            });
+        });
+
+        linkReturnTypesToMetaKeywords(this.root, metaKeywords);
+    }
 }
 
 /**
  * The `[VariableName]` node of each placeholder `<scope>.var.[VariableName]`, whatever the scope
  * and at any depth, as `caster.furniture.var.[VariableName]`.
  */
-function variableNameNodes(): PlaceholderNode[] {
+function variableNameNodes(root: PlaceholderNode): PlaceholderNode[] {
     const found: PlaceholderNode[] = [];
     const visited = new WeakSet<PlaceholderNode>();
 
@@ -577,11 +606,11 @@ function variableNameNodes(): PlaceholderNode[] {
         }
     }
 
-    visitScopes(ScribePlaceholderRoot);
+    visitScopes(root);
     return found;
 }
 
-function linkReturnTypesToMetaKeywords() {
+function linkReturnTypesToMetaKeywords(root: PlaceholderNode, metaKeywords: MetaKeywordData[]) {
     const visited = new WeakSet<PlaceholderNode>();
 
     function stampNode(node: PlaceholderNode) {
@@ -591,18 +620,21 @@ function linkReturnTypesToMetaKeywords() {
         visited.add(node);
 
         if (node.isEnd && node.returnType) {
-            ScribePlaceholderMetaKeywordsRoot.filter(
-                (mk) =>
-                    mk.input.toLowerCase() === node.returnType?.toLowerCase() || mk.input === 'ALL'
-            ).forEach((mk) => {
-                node.addNodes(Array.from(mk.nodes));
-            });
+            metaKeywords
+                .filter(
+                    (mk) =>
+                        mk.input.toLowerCase() === node.returnType?.toLowerCase() ||
+                        mk.input === 'ALL'
+                )
+                .forEach((mk) => {
+                    node.addNodes(Array.from(mk.nodes));
+                });
         }
 
         node.children.forEach(stampNode);
     }
 
-    stampNode(ScribePlaceholderRoot);
+    stampNode(root);
 }
 
 /**
@@ -631,18 +663,19 @@ export interface CustomPlaceholders {
 }
 
 /**
- * Puts the placeholders of a new set of Datasets in use, once its Enums are: their names are
- * segments of placeholders. Those of the Plugins that `MythicScribe.enabledPlugins` turns off are
+ * The placeholders of a set of Datasets, built once its Enums are: their names are segments of
+ * placeholders. Those of the Plugins that `MythicScribe.enabledPlugins` turns off are
  * left out. The built-in Placeholder Datasets, one per Plugin, are merged by
  * {@link mergePlaceholderDatasets}; then those of the Custom datasets, in the order they come, a
  * later one's Placeholder winning whatever their Plugin. The Custom Placeholders win over the
  * built-in ones, and the Custom Meta keywords over the built-in ones of their keyword, a later one
  * winning.
  */
-export function setPlaceholders(
+export function placeholdersOf(
     builtIn: Pick<BuiltInDatasets, 'placeholders' | 'metaKeywords' | 'plugins'>,
-    custom: CustomPlaceholders
-): void {
+    custom: CustomPlaceholders,
+    enums: ScribeEnumHandlerImpl
+): Placeholders {
     const enabled = ({ plugin }: { plugin: string }) => getSettings().isPluginEnabled(plugin);
     const builtInDatasets = Object.entries(builtIn.placeholders).map(([plugin, dataset]) => ({
         plugin,
@@ -653,8 +686,11 @@ export function setPlaceholders(
         {},
         ...custom.datasets.filter(enabled).map(({ dataset }) => dataset)
     );
-    initializePlaceholders(withCustomPlaceholders(merged, customMerged));
-    initializeMetaKeywords(withCustomMetaKeywords(builtIn.metaKeywords, custom.metaKeywords));
+    return new Placeholders(
+        enums,
+        withCustomPlaceholders(merged, customMerged),
+        withCustomMetaKeywords(builtIn.metaKeywords, custom.metaKeywords)
+    );
 }
 
 /**

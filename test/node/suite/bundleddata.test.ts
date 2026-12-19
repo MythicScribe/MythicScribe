@@ -48,19 +48,6 @@ suite('Attributes of the real data', () => {
             .filter((label) => label !== 'testskill' && label !== 'Skills');
     }
 
-    async function hoverOf(line: string, word: string): Promise<string> {
-        const position = await writeLine(line);
-        const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
-            'vscode.executeHoverProvider',
-            document.uri,
-            position.with({ character: line.indexOf(word) + 1 })
-        );
-        return hovers
-            .flatMap((hover) => hover.contents as vscode.MarkdownString[])
-            .map((content) => content.value)
-            .join('\n');
-    }
-
     test('an Attribute completes with the values of its Enum', async () => {
         const labels = await completionsOf('  - sound{audience=');
         assert.ok(labels.includes('world'), labels.join());
@@ -74,17 +61,6 @@ suite('Attributes of the real data', () => {
     test('a boolean completes with true and false', async () => {
         const labels = await completionsOf('  - damage{ignorearmor=');
         assert.ok(labels.includes('true') && labels.includes('false'), labels.join());
-    });
-
-    test('the hover of an Attribute shows the Java class', async () => {
-        assert.match(
-            await hoverOf('  - damage{ignorearmor=true}', 'ignorearmor'),
-            /Type `(Placeholder)?Boolean`/
-        );
-    });
-
-    test('the hover of a Mechanic shows the Java class of each Attribute', async () => {
-        assert.match(await hoverOf('  - damage{a=1}', 'damage'), /`(Placeholder)?Boolean` \|/);
     });
 
     /** The completions of a line once they include `label`: the placeholders load last. */

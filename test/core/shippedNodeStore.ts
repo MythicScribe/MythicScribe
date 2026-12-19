@@ -1,22 +1,18 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 
-import { setNodesInFiles } from '../../src/core/datasets/composedEnums';
-import { readAndUseDatasets } from '../../src/core/datasets/datasetLoader';
-import { getNodeFileType, type NodeKind } from '../../src/core/fileType';
+import { type NodeKind } from '../../src/core/fileType';
 import { type NodeFile, NodeStore } from '../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../src/core/settings';
 import { defaultSettings } from './defaultSettings';
-import { nodeDatasetHost } from './nodeDatasetHost';
+import { useDatasets } from './useDatasets';
+import { datasetsInUse } from '../../src/core/datasets/datasetsInUse';
 
 const uriOf = (name: string) => `file:///w/MythicMobs/${name}`;
 
 /** A document of a workspace, with the file type that its path has in the Datasets in use. */
 export function nodeFile(name: string, text: string): NodeFile {
     const uri = uriOf(name);
-    const fileType = getNodeFileType(uri);
+    const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
     assert.ok(fileType, `${name} has a file type of Nodes`);
     return { uri, fileType, text };
 }
@@ -31,34 +27,29 @@ interface ShippedNodeStore {
     /** The Findings of a file, each as `<check> <text at its range>: <message>`. */
     findings(name: string): string[];
     /** Puts the shipped Datasets in use again, for a suite that put others there. */
-    loadDatasets(): Promise<unknown>;
+    loadDatasets(): void;
 }
 
 /**
- * Call it in a suite: puts the Datasets that the extension ships in use, loaded as `activate()`
- * loads them, with every Check on. Each test has an empty store of plain text, whose Nodes the
- * Enums list, as the extension's.
+ * Call it in a suite: puts the Datasets that the extension ships in use, with every Check on. Each
+ * test has an empty store of plain text, which gives its reads the Nodes in use, as the
+ * extension's.
  */
 export function useShippedNodeStore(): ShippedNodeStore {
-    let storage: string;
     let store: NodeStore;
-    const loadDatasets = () => readAndUseDatasets(nodeDatasetHost(storage));
+    const loadDatasets = () => useDatasets({}, { shipped: 'all' });
 
-    suiteSetup(async function () {
-        this.timeout(60000);
-        storage = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
+    suiteSetup(() => {
         setSettings(defaultSettings({ checkLevel: () => 'warning' }));
-        await loadDatasets();
+        loadDatasets();
     });
     suiteTeardown(() => {
         setSettings(defaultSettings());
-        fs.rmSync(storage, { recursive: true });
+        useDatasets();
     });
     setup(() => {
         store = new NodeStore();
-        setNodesInFiles(store);
     });
-    teardown(() => setNodesInFiles(new NodeStore()));
 
     return {
         get store() {

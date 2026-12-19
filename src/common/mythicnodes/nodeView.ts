@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
 import { getLogger } from '@common/providers/loggerProvider';
 import { ConfigProvider } from '@common/providers/configProvider';
-import { composedEnumHolds } from '@core/datasets/composedEnums';
-import { lookedUpName, type NodeKind, nodeKinds } from '@core/fileType';
+import { type NodeKind } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { composedEnumHolds } from '@core/datasets/composedEnums';
 
 import { MythicNode } from '../../core/mythicnodes/MythicNode';
 import { NodeBucket, nodeGraph } from '../../core/mythicnodes/nodeGraph';
@@ -168,7 +169,7 @@ const imageOfComposedEnum: Record<string, NodeAdditionalData['image']> = {
 /** The look of a Node by the Composed Enums it is in: none if none has a look. */
 function composedLookOf(node: MythicNode): NodeAdditionalData | undefined {
     const found = Object.entries(imageOfComposedEnum).find(([name]) =>
-        composedEnumHolds(name, node, nodeStore)
+        composedEnumHolds(datasetsInUse().enums, name, node, nodeStore)
     );
     return found && { image: found[1] };
 }
@@ -221,10 +222,12 @@ enum selectedElementsType {
 
 /** A filter that hides each kind of Node of the Datasets in use. */
 function graphFilters(): { label: string; value: NodeKind }[] {
-    return nodeKinds().map((kind) => ({
-        label: `Hide ${kind.charAt(0).toUpperCase() + kind.slice(1)}`,
-        value: kind,
-    }));
+    return datasetsInUse()
+        .fileTypes.nodeKinds()
+        .map((kind) => ({
+            label: `Hide ${kind.charAt(0).toUpperCase() + kind.slice(1)}`,
+            value: kind,
+        }));
 }
 
 const GraphOptions = {
@@ -259,7 +262,11 @@ function drawnNode(type: NodeKind, name: string): MythicNode | undefined {
 
 /** Whether a name that a file writes names the drawn Node, as its kind looks names up. */
 function isSameName(drawn: { registry: NodeKind; name: string }, name: string): boolean {
-    return lookedUpName(drawn.registry, name) === lookedUpName(drawn.registry, drawn.name);
+    const { fileTypes } = datasetsInUse();
+    return (
+        fileTypes.lookedUpName(drawn.registry, name) ===
+        fileTypes.lookedUpName(drawn.registry, drawn.name)
+    );
 }
 
 /** The URIs of the documents that a scope of the graph starts from. */
@@ -285,7 +292,9 @@ function startingNodes(selectedElements: selectedElementsType): MythicNode[] {
         return [];
     }
     if (selectedElements === selectedElementsType.all) {
-        return nodeKinds().flatMap((type) => nodeStore.nodesOf(type));
+        return datasetsInUse()
+            .fileTypes.nodeKinds()
+            .flatMap((type) => nodeStore.nodesOf(type));
     }
     return nodeStore.nodesIn(fetchSelectedElements(selectedElements));
 }

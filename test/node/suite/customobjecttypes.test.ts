@@ -58,22 +58,6 @@ suite('A Custom Object type in the editor', () => {
         return document;
     }
 
-    test('a hover on an object of it has its title, its description and its attributes', async () => {
-        const document = await write('A:\n  Objectives:\n  - kill{mob=B} $mon|ey{a=50}\n');
-        const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
-            'vscode.executeHoverProvider',
-            document.uri,
-            vscode.window.activeTextEditor!.selection.active
-        );
-        const text = hovers
-            .flatMap(({ contents }) => contents as vscode.MarkdownString[])
-            .map(({ value }) => value)
-            .join('\n');
-        assert.match(text, /### \[Reward\]/);
-        assert.match(text, /Gives money/);
-        assert.match(text, /amount/);
-    });
-
     test('its sign opens the completions as it is typed', async () => {
         const document = await write('A:\n  Objectives:\n  - kill{mob=B} |\n');
         await vscode.commands.executeCommand('type', { text: '$' });

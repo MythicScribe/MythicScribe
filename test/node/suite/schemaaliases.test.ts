@@ -1,25 +1,21 @@
 import * as assert from 'assert';
 
-import * as vscode from 'vscode';
-
 import { aliasErrors, checkDatasetShape } from '../../../scripts/suite/checkJsons';
-import { getHoverForFileElement } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
-import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
-import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getKeySchema, Schema, SchemaElementTypes } from '../../../src/core/objectInfos';
 import { findOptions } from '../../../src/core/schemas/schemaElement';
-import { useShippedObjectTypes } from '../../core/shippedDatasets';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
+import { shippedDatasets } from '../../core/shippedDatasets';
 import { publishedText } from '../../core/testDatasets';
+import { useDatasets } from '../../core/useDatasets';
+import { useShippedDatasets } from '../editorProviders';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // An Alias is another name of an option in the same section: the same option, which
 // completion does not offer.
 suite('Aliases of a Schema option', () => {
-    // The lines of its list are of one of them.
-    useShippedObjectTypes();
-
     const data: SchemaDataset = {
         Armor: {
             type: 'section',
@@ -40,6 +36,8 @@ suite('Aliases of a Schema option', () => {
         getSchema: (name: string) => (name === 'test' ? schema : {}),
         getEnum: () => undefined,
         getMobVariables: () => ({}),
+        // The lines of its list are of one of them.
+        objectTypes: new ObjectTypes(shippedDatasets().objectTypes),
     };
     const schema: Schema = convertSchema('test', data, sources);
 
@@ -124,40 +122,28 @@ suite('Aliases of a Schema option', () => {
     });
 
     test('the Enum of the options of a file type leaves out Aliases', () => {
-        const mob = getSchema('mob');
-        mob.TestAlias = { ...schema.Armour };
-        addEnumDataset(getScribeEnumHandler(), 'testmoboptions', {
-            parts: [{ source: 'options', schema: 'mob' }],
-        });
+        useDatasets(
+            {
+                schemas: { mob: data },
+                enums: { testmoboptions: { parts: [{ source: 'options', schema: 'mob' }] } },
+            },
+            { shipped: ['objectTypes'] }
+        );
         try {
-            const options = getScribeEnumHandler().getEnum('testmoboptions')!.getDataset();
-            assert.ok(!options.has('TestAlias'));
+            const options = datasetsInUse()
+                .enums.getEnum('testmoboptions')!
+                .getDataset(noNodesInUse);
+            assert.ok(options.has('Armor'));
+            assert.ok(!options.has('Armour'));
         } finally {
-            delete mob.TestAlias;
+            useShippedDatasets();
         }
     });
 
     test('below an Alias go the options of its option', () => {
-        const found = findOptions('a:\n  Armour:\n    ', 2, 4, schema);
+        const found = findOptions('a:\n  Armour:\n    ', 2, 4, schema, { nodes: noNodesInUse });
         assert.ok(found?.kind === 'options');
         assert.deepStrictEqual(Object.keys(found.options), ['Helmet']);
-    });
-
-    function hover(key: string): string {
-        return getHoverForFileElement(key, schema[key])
-            .contents.map((content) => (content as vscode.MarkdownString).value)
-            .join('\n');
-    }
-
-    test('the hover of an Alias is that of its option, with its name', () => {
-        const text = hover('Armour');
-        assert.match(text, /Alias of `Armor`/);
-        assert.match(text, /What the mob wears/);
-    });
-
-    test('the hover of an option lists its Aliases, but not one that a key wins over', () => {
-        assert.match(hover('Skills'), /Aliases `Skill`\n/);
-        assert.doesNotMatch(hover('Health'), /Alias/);
     });
 
     suite('the data check', () => {

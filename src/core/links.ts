@@ -3,27 +3,12 @@
  * text of a file type. The scan, hover, Go to Definition, the graph and the warnings use it.
  * See "Link" in `GLOSSARY.md`.
  */
-import {
-    composedEnumHoldsWord,
-    drawsFromNodes,
-    type NodeLookup,
-    nodeSourcesOf,
-} from '@core/datasets/composedEnums';
-import { getArgumentEnum, getConditionActions } from '@core/datasets/conditionActions';
-import { nodeNamesInPlaceholder } from '@core/datasets/ScribePlaceholder';
-import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
-import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@core/fileType';
-import {
-    type LineObject,
-    linesOfKeys,
-    LinesOfKey,
-    objectsOfMechanicLines,
-    readMechanicLines,
-} from '@core/mechanicLine';
+import { type FileTypeInfo, type NodeKind } from '@core/fileType';
+import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
+import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 import { Schema, SchemaElement, SchemaElementTypes } from '@core/objectInfos';
 import { findKeys } from '@core/schemas/schemaElement';
 import {
-    blankComments,
     lineStarts,
     nodeKeys,
     opensCommentRow,
@@ -31,6 +16,8 @@ import {
     rowsOf,
     type Word,
 } from '@core/textPlaces';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { composedEnumHoldsWord, drawsFromNodes, nodeSourcesOf } from '@core/datasets/composedEnums';
 
 /** Where a Link is written. */
 type LinkKind =
@@ -97,7 +84,7 @@ type EnumName = Required<NamedWord>;
  * `reagentvalue` from stats after `stat.`.
  */
 function nameInEnum(identifier: string | undefined, word: Word): EnumName | undefined {
-    const sources = identifier ? nodeSourcesOf(identifier) : [];
+    const sources = identifier ? nodeSourcesOf(datasetsInUse().enums, identifier) : [];
     const prefix = sources
         .map((source) => source.prefix)
         .filter((before) => word.text.startsWith(before))
@@ -127,14 +114,18 @@ function enumLink(kind: LinkKind, { nodeKinds, word, fromEnum }: NamedWord): Lin
  * names count too.
  */
 export function isBuiltInName(kind: NodeKind, name: string): boolean {
-    const list = builtInNamesOf(kind);
+    const list = datasetsInUse().fileTypes.builtInNamesOf(kind);
     return list !== undefined && isInList(list, name);
 }
 
-/** Whether the name is in the list, whatever its capital letters, or the list is not loaded. */
+/**
+ * Whether the name is in the list, whatever its capital letters, or the list is not loaded. The
+ * list is an Enum that is not composed, so it holds no Node: a list of Built-in names, or the Enum
+ * of a word that `composedEnumHoldsWord` does not answer for.
+ */
 function isInList(list: string, name: string): boolean {
-    const names = getScribeEnumHandler().getEnum(list);
-    return !names || names.has(name, true);
+    const names = datasetsInUse().enums.getEnum(list);
+    return !names || names.has(name, noNodesInUse, true);
 }
 
 /**
@@ -160,10 +151,16 @@ export function isLink(
  */
 export function isNamed(
     link: Pick<Link, 'nodeKinds' | 'name' | 'fromEnum'>,
-    nodes: NodeLookup
+    nodes: NodesInUse
 ): boolean {
     const held =
-        link.fromEnum && composedEnumHoldsWord(link.fromEnum.identifier, link.fromEnum.word, nodes);
+        link.fromEnum &&
+        composedEnumHoldsWord(
+            datasetsInUse().enums,
+            link.fromEnum.identifier,
+            link.fromEnum.word,
+            nodes
+        );
     if (held !== undefined) {
         return held;
     }
@@ -178,34 +175,32 @@ export function isNamed(
 // --- Finding the Links ---
 
 /**
- * Each Link of a text of the file type, in the order of the rules. Whether a Built-in name is
- * one depends on the other files: see `isLink`. A caller that has read the objects of the text's
- * Mechanic lines (`objectsOfMechanicLines` of `blankComments(text)` and `linesOfKeys(fileType)`)
- * passes them, so they are not read twice. They must come from the comment-blanked text: an
- * inline comment before a value that goes on to another row hides that row's objects.
+ * Each Link of the text of a file, in the order of the rules, with the Nodes in use that it is
+ * read with, whose Lambda Mechanics a Mechanic line can call. Whether a Built-in name is one
+ * depends on the other files: see `isLink`.
  */
-export function findLinks(
-    text: string,
-    fileType: LinkFileType,
-    mechanicObjects?: LineObject[]
-): Link[] {
-    const code = blankComments(text);
-    const linesOf = linesOfKeys(fileType);
+export function findLinks(file: FileText<LinkFileType>): Link[] {
+    const { blanked, fileType, nodes } = file;
     return [
-        ...findOptionLinks(code, fileType),
-        ...findAttributeLinks(code, linesOf),
-        ...findSkillLinks(mechanicObjects ?? objectsOfMechanicLines(code, linesOf)),
-        ...findConditionActionLinks(code, linesOf),
-        ...findPlaceholderLinks(code),
-        ...findCommentLinks(text),
+        ...findOptionLinks(blanked, fileType, nodes),
+        ...findAttributeLinks(file),
+        ...findSkillLinks(file.objects),
+        ...findConditionActionLinks(file),
+        ...findPlaceholderLinks(blanked, nodes),
+        ...findCommentLinks(file.text),
     ];
 }
 
 /**
  * The Link at an offset of a text, as the user sees it now. Only the Node around the offset is
- * read: from its top-level key to the next one.
+ * read: from its top-level key to the next one, with the Nodes in use, as {@link findLinks}.
  */
-export function findLinkAt(text: string, offset: number, fileType: LinkFileType): Link | undefined {
+export function findLinkAt(
+    text: string,
+    offset: number,
+    fileType: LinkFileType,
+    nodes: NodesInUse
+): Link | undefined {
     let start = 0;
     let end = text.length;
     for (const key of nodeKeys(text)) {
@@ -217,7 +212,7 @@ export function findLinkAt(text: string, offset: number, fileType: LinkFileType)
             break;
         }
     }
-    const link = findLinks(text.substring(start, end), fileType).find(
+    const link = findLinks(fileTextOf(text.substring(start, end), fileType, nodes)).find(
         (found) => found.start + start <= offset && offset <= found.end + start
     );
     return link && { ...link, start: link.start + start, end: link.end + start };
@@ -232,13 +227,13 @@ function newLink(kind: LinkKind, nodeKinds: NodeKind[], name: string, start: num
 
 // --- Options ---
 
-function findOptionLinks(text: string, fileType: LinkFileType): Link[] {
+function findOptionLinks(text: string, fileType: LinkFileType, nodes: NodesInUse): Link[] {
     if (!fileType.schema) {
         return [];
     }
     const starts = lineStarts(text);
-    const ownKind = isNodeKind(fileType.key) ? fileType.key : undefined;
-    return findSchemaLinks(text, fileType.schema, ownKind).map(
+    const ownKind = datasetsInUse().fileTypes.isNodeKind(fileType.key) ? fileType.key : undefined;
+    return findSchemaLinks(text, fileType.schema, ownKind, nodes).map(
         ({ named, option, line, element }) => ({
             ...enumLink(element.template ? 'template' : 'option', {
                 ...named,
@@ -266,11 +261,12 @@ interface SchemaLink {
 function findSchemaLinks(
     text: string,
     schema: Schema,
-    ownKind: NodeKind | undefined
+    ownKind: NodeKind | undefined,
+    nodes: NodesInUse
 ): SchemaLink[] {
     const lines = rowsOf(text);
     const links: SchemaLink[] = [];
-    for (const { name: option, line, element } of findKeys(text, schema)) {
+    for (const { name: option, line, element } of findKeys(text, schema, { nodes })) {
         if (!element) {
             continue;
         }
@@ -408,26 +404,15 @@ function wordsOf(identifier: string | undefined, words: Word[]): EnumWord[] {
  * of an attribute whose Enum names Nodes, not the weight or amount after it. A word that is no name,
  * such as `Boss_<caster.var.x>` or a lone `-`, gives none.
  */
-function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
-    // The regex finds the words after a `=` or a `,`, where an entry starts. The reader says which
-    // of them are words of a value: none is a part of a longer word, or in quotes. A lone `-` is
-    // not asked: the reader reads its list from the start again for each one.
-    const values = [...text.matchAll(/[=,]\s*(?!-[\s,;}])([\w-]+)(?=[\s,;}])/g)].map((match) => ({
-        name: match[1],
-        start: match.index + match[0].length - match[1].length,
-    }));
-    const places = readMechanicLines(
-        text,
-        values.map(({ start }) => start),
-        linesOf
-    );
-    return values.flatMap(({ name, start }, index) => {
-        const here = places[index];
-        const named = nameInEnum(here?.attribute?.attribute?.enum?.identifier, {
-            text: name,
-            start,
-        });
-        return here?.valueWordStart === start && named ? [enumLink('attribute', named)] : [];
+function findAttributeLinks({ valueWords }: FileText): Link[] {
+    // Of the words that start an entry, those of word characters and `-`: no sign is made of
+    // them, so none names an object.
+    return valueWords.flatMap(({ text, start, startsEntry, attribute }) => {
+        if (!startsEntry || text === '-' || !/^[\w-]+$/.test(text)) {
+            return [];
+        }
+        const named = nameInEnum(attribute?.enum?.identifier, { text, start });
+        return named ? [enumLink('attribute', named)] : [];
     });
 }
 
@@ -436,7 +421,7 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
  * inline skill list. A metaskill that is a Lambda Mechanic is a Link too. Read from the objects
  * of the text's Mechanic lines.
  */
-function findSkillLinks(objects: LineObject[]): Link[] {
+function findSkillLinks(objects: readonly LineObject[]): Link[] {
     return objects.flatMap(({ metaskill, end }) => {
         return metaskill
             ? [newLink('skill', ['metaskill'], metaskill, end - metaskill.length)]
@@ -445,43 +430,45 @@ function findSkillLinks(objects: LineObject[]): Link[] {
 }
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
-function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
-    const actions = getConditionActions().filter((action) =>
-        drawsFromNodes(getArgumentEnum(action))
-    );
+function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Link[] {
+    const { conditionActions, enums } = datasetsInUse();
+    const actions = conditionActions
+        .names()
+        .filter((action) => drawsFromNodes(enums, conditionActions.argumentEnum(action)));
     if (actions.length === 0) {
         return [];
     }
     const escaped = actions.map((action) => action.replace(/[^\w]/g, '\\$&'));
     const regex = new RegExp(`(?<=\\s)(${escaped.join('|')})[ \\t]+([\\w-]+)`, 'gi');
-    const matches = [...text.matchAll(regex)];
-    const places = readMechanicLines(
-        text,
-        matches.map((match) => match.index),
-        linesOf
-    );
-    return matches.flatMap((match, index) => {
-        if (places[index]?.lines !== 'condition') {
+    const conditions = listsOfLines.filter(({ lines }) => lines === 'condition');
+    return [...text.matchAll(regex)].flatMap((match) => {
+        if (!conditions.some(({ start, end }) => start <= match.index && match.index < end)) {
             return [];
         }
         const start = match.index + match[0].length - match[2].length;
-        const named = nameInEnum(getArgumentEnum(match[1]), { text: match[2], start });
+        const named = nameInEnum(conditionActions.argumentEnum(match[1]), {
+            text: match[2],
+            start,
+        });
         return named ? [enumLink('conditionAction', named)] : [];
     });
 }
 
 // --- Placeholders and comments ---
 
-/** `<caster.stat.Name>`: each segment that names a Node, whether or not a file defines it. */
-function findPlaceholderLinks(text: string): Link[] {
+/**
+ * `<caster.stat.Name>`: each segment that names a Node, whether or not a file defines it, with the
+ * Nodes in use, whose Lambda Mechanics a segment's Enum can list.
+ */
+function findPlaceholderLinks(text: string, nodes: NodesInUse): Link[] {
     return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
-        nodeNamesInPlaceholder(match[1], (name) => NAME.test(name)).flatMap(
-            ({ node, name, start }) => {
+        datasetsInUse()
+            .placeholders.nodeNamesIn(match[1], (name) => NAME.test(name), nodes)
+            .flatMap(({ node, name, start }) => {
                 const word = { text: name, start: match.index + 1 + start };
                 const named = nameInEnum(node.caseName, word);
                 return named ? [enumLink('placeholder', named)] : [];
-            }
-        )
+            })
     );
 }
 
@@ -496,7 +483,7 @@ function findCommentLinks(text: string): Link[] {
     // twice: a long run of blank rows or letters takes no longer than its length.
     for (const match of text.matchAll(/@(\w+)(?:-[\w-]*\s*|\s+(?:[\w-]+\s*)?)?:(.+)/g)) {
         const kind = match[1];
-        if (!isNodeKind(kind) || !opensCommentRow(text, match.index)) {
+        if (!datasetsInUse().fileTypes.isNodeKind(kind) || !opensCommentRow(text, match.index)) {
             continue;
         }
         const namesStart = match.index + match[0].length - match[2].length;

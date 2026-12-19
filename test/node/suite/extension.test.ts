@@ -5,11 +5,11 @@ import * as path from 'path';
 
 import * as vscode from 'vscode';
 
-import { getFileType } from '../../../src/core/fileType';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { waitForMythicScript } from '..';
-import { useShippedFileTypes } from '../../core/shippedDatasets';
+import { useShippedDatasets } from '../editorProviders';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 suite('Extension Test Suite', () => {
     vscode.window.showInformationMessage('Start all tests.');
@@ -37,10 +37,10 @@ suite('Extension Test Suite', () => {
             'mythicscript',
             'Document language should be MythicScript'
         );
-        useShippedFileTypes();
+        useShippedDatasets();
         setSettings(extensionSettings);
         assert.strictEqual(
-            getFileType(document.uri.toString())?.key,
+            datasetsInUse().fileTypes.getFileType(document.uri.toString())?.key,
             'metaskill',
             'The opened file should be recognized as a skill file'
         );
