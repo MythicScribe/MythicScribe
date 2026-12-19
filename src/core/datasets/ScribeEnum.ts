@@ -110,7 +110,12 @@ class DatasetScribeEnum extends AbstractScribeEnum {
         this.setDataset(values);
     }
 }
-class LambdaScribeEnum extends AbstractScribeEnum {
+
+/**
+ * An Enum of values listed where it is made: those that an Attribute lists itself, named by them
+ * (`getListedValuesKey` in `attributeValues.ts`) in lower case, or the code's `boolean`.
+ */
+export class LambdaScribeEnum extends AbstractScribeEnum {
     constructor(key: string, values: string[]) {
         super(key);
         this.dataset = new Map(values.map((value) => [value, { description: '' }]));
@@ -204,7 +209,7 @@ export class ScribeEnumHandlerImpl {
         getLogger().debug(`Registered Enum ${identifier}`);
     }
 
-    addLambdaEnum(key: string, values: string[]) {
+    private addLambdaEnum(key: string, values: string[]) {
         const maybeEnum = this.enums.get(key.toLowerCase());
         if (maybeEnum) {
             getLogger().debug(`Lambda Enum ${key} already exists`);

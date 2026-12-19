@@ -117,6 +117,27 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         );
     });
 
+    test('a mechanic whose parameter lists its values offers them, and leaves the Enums in use as they were', () => {
+        const before = datasetsInUse().enums.getEnumList();
+        read(
+            skills,
+            [
+                '# @mechanic',
+                '# @param {zzzfire,zzzice} element What it strikes with',
+                'ElementStrike:',
+                '  Skills:',
+                '  - delay 1',
+                '',
+            ].join('\n')
+        );
+
+        const element = mechanics()
+            .mechanicNamed('skill:ElementStrike', store)
+            ?.getAttributeByName('element');
+        assert.deepStrictEqual([...element!.enum!.getDataset(store).keys()], ['zzzfire', 'zzzice']);
+        assert.deepStrictEqual(datasetsInUse().enums.getEnumList(), before);
+    });
+
     // MythicMobs reads `meta:Name`, in any case, as `skill:Name`. The plain `skill` mechanic has
     // an attribute `power` too, with many others: only the Lambda Mechanic has `power` alone.
     test('a line names it with `skill:` or `meta:`, in any case', () => {

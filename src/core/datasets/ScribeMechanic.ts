@@ -3,7 +3,11 @@ import {
     CompletionItemKind,
     InsertTextFormat,
 } from 'vscode-languageserver-types';
-import type { AbstractScribeEnum, ScribeEnumHandlerImpl } from '@core/datasets/ScribeEnum';
+import {
+    type AbstractScribeEnum,
+    LambdaScribeEnum,
+    type ScribeEnumHandlerImpl,
+} from '@core/datasets/ScribeEnum';
 import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 
 import { getListedValues, getListedValuesKey, isBoolean } from './attributeValues';
@@ -666,7 +670,7 @@ export class MythicAttribute {
             return handler.getEnum(enumName);
         }
         if (attribute.values) {
-            return handler.addLambdaEnum(getListedValuesKey(attribute), getListedValues(attribute));
+            return this.mechanic.registry.registries.listedValuesEnum(attribute);
         }
         if (isBoolean(attribute)) {
             return handler.getEnum(formatEnums.Boolean);
@@ -703,6 +707,12 @@ export class MythicAttribute {
  */
 export class Registries {
     private readonly byType: ReadonlyMap<ObjectTypeId, ScribeMechanicRegistry>;
+    /**
+     * The Enum of each list of values that an Attribute writes itself, by its name, made the first
+     * time a Mechanic is built with it: those of the Mechanics built from a Lambda Mechanic, or
+     * named by an Enum, come after the set is in use, whose Enums they leave as they are.
+     */
+    private readonly listed = new Map<string, LambdaScribeEnum>();
 
     constructor(
         readonly objectTypes: ObjectTypes,
@@ -716,6 +726,17 @@ export class Registries {
     /** The registry of an Object type: none for a name that is no Object type of the set. */
     of(objectType: string): ScribeMechanicRegistry | undefined {
         return this.byType.get(objectType);
+    }
+
+    /** The Enum of the values that an Attribute lists itself, the same for each that lists them. */
+    listedValuesEnum(attribute: Attribute): LambdaScribeEnum {
+        const key = getListedValuesKey(attribute).toLowerCase();
+        let found = this.listed.get(key);
+        if (!found) {
+            found = new LambdaScribeEnum(key, getListedValues(attribute));
+            this.listed.set(key, found);
+        }
+        return found;
     }
 
     /**
