@@ -255,10 +255,10 @@ export interface NodeSource {
     prefix: string;
 }
 
-/** A kind of Node that an Enum draws from, and whether it holds every Node of the kind. */
+/** A kind of Node that an Enum draws from, and the option its Nodes need, if any. */
 interface DrawnKind extends NodeSource {
-    /** Its `nodes` part has no `where`. */
-    every: boolean;
+    /** The `where` of its `nodes` part: none when the part holds every Node of the kind. */
+    where: NodesWhere | undefined;
 }
 
 /**
@@ -286,7 +286,7 @@ function drawnKindsOf(enums: ScribeEnumHandlerImpl, identifier: string): DrawnKi
             for (const part of found.parts) {
                 const before = prefix + (part.prefix ?? '');
                 if (part.source === 'nodes' && enums.sources.isNodeKind(part.fileType)) {
-                    drawn.push({ kind: part.fileType, prefix: before, every: !part.where });
+                    drawn.push({ kind: part.fileType, prefix: before, where: part.where });
                 } else if (part.source === 'enum') {
                     visit(part.enum, before);
                 }
@@ -329,7 +329,7 @@ export function drawsFromEveryNodeOf(
     kind: NodeKind
 ): boolean {
     return drawnKindsOf(enums, identifier).some(
-        (drawn) => drawn.kind === kind && drawn.prefix === '' && drawn.every
+        (drawn) => drawn.kind === kind && drawn.prefix === '' && !drawn.where
     );
 }
 
@@ -358,16 +358,19 @@ export function optionsAskedOf(enums: ScribeEnumHandlerImpl, kind: NodeKind): st
     ];
 }
 
-/** Whether the Composed Enum of the name, of these, holds the Node by one of its `nodes` parts. */
+/**
+ * Whether the Composed Enum of the name, of these, holds the Node, after any prefix: by one of its
+ * `nodes` parts, or by one of the Enums its `enum` parts name (see {@link drawnKindsOf}), as
+ * {@link nodeSourcesOf} reads them.
+ */
 export function composedEnumHolds(
     enums: ScribeEnumHandlerImpl,
     enumName: string,
     node: NodeInUse,
     nodes: NodesInUse
 ): boolean {
-    return nodesParts(enums).some(
-        ({ enumName: name, part }) =>
-            name === enumName.toLowerCase() && partHoldsNode(part, node, nodes)
+    return drawnKindsOf(enums, enumName).some(
+        ({ kind, where }) => kind === node.type && (!where || meets(node, where, nodes))
     );
 }
 

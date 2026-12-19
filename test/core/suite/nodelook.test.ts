@@ -170,6 +170,24 @@ suite('The look of a Node', () => {
         assert.match(svgOf(image), /<path d='M3 3'\/>/);
     });
 
+    test('an Enum that holds the Node through the Enum its part names gives its picture', () => {
+        useDatasets({
+            fileTypes: { thing: { ...thing, icon: { image: picture('M1 1'), color: blue } } },
+            enums: {
+                inner: holdsThings,
+                outer: {
+                    parts: [{ source: 'enum', enum: 'inner', prefix: 'a:' }],
+                    icon: { image: picture('M2 2') },
+                },
+            },
+        });
+
+        const { key, looks } = drawn();
+
+        assert.strictEqual(key, 'thing/outer');
+        assert.match(svgOf(looks[key].ink.image), /<path d='M2 2'\/>/);
+    });
+
     test('an Enum’s colour takes the place of the File type’s', () => {
         useDatasets({
             fileTypes: { thing: { ...thing, icon: { image: picture('M1 1'), color: blue } } },
