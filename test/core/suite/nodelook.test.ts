@@ -14,6 +14,7 @@ import {
     readableColor,
 } from '../../../src/core/mythicnodes/nodeLook';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import type { Icon } from '../../../src/core/datasets/types/generated';
 import { nodeFileType } from '../nodeFileType';
 import { checkoutRoot, shippedDatasets } from '../shippedDatasets';
 import { useDatasets } from '../useDatasets';
@@ -251,6 +252,62 @@ suite('The look of a Node', () => {
 
         assert.ok(!datasetsInUse().fileTypes.isNodeKind('thing'), JSON.stringify(report));
         assert.deepStrictEqual(datasetsInUse().enums.iconsByName(), []);
+    });
+
+    test('a Custom dataset with an icon the Dataset shape refuses is left out', () => {
+        const credits = { author: 'Lorc', source: 'https://game-icons.net', license: 'CC BY 3.0' };
+        // Each as a Custom dataset could write it, not as the types say.
+        const refused: Record<string, unknown> = {
+            'a field the shape does not have': { image: picture('M2 2'), size: 3 },
+            'credits with a field the shape does not have': {
+                image: picture('M2 2'),
+                credits: { ...credits, year: 2020 },
+            },
+            'credits without a licence': {
+                image: picture('M2 2'),
+                credits: { author: 'Lorc', source: 'https://game-icons.net' },
+            },
+            'an image of another type that starts the same': {
+                image: 'data:image/svg+xmlfoo,' + encodeURIComponent('<svg/>'),
+            },
+        };
+        for (const [why, icon] of Object.entries(refused)) {
+            const report = useDatasets(
+                {},
+                {
+                    custom: [
+                        {
+                            enums: {
+                                picked: {
+                                    ...holdsThings,
+                                    icon: icon as Icon,
+                                },
+                            },
+                        },
+                    ],
+                }
+            );
+
+            assert.deepStrictEqual(
+                datasetsInUse().enums.iconsByName(),
+                [],
+                `${why}: ${JSON.stringify(report)}`
+            );
+        }
+
+        useDatasets(
+            {},
+            {
+                custom: [
+                    {
+                        enums: {
+                            picked: { ...holdsThings, icon: { image: picture('M2 2'), credits } },
+                        },
+                    },
+                ],
+            }
+        );
+        assert.strictEqual(datasetsInUse().enums.iconsByName().length, 1, 'with credits');
     });
 
     test('an Enum that does not hold the Node gives it nothing', () => {

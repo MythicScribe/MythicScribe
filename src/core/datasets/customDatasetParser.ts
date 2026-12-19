@@ -569,20 +569,43 @@ function isText(value: unknown): value is string {
     return typeof value === 'string';
 }
 
+/** An object with no key but these, as the shape's `additionalProperties: false` says. */
+function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+    return Object.keys(value).every((key) => keys.includes(key));
+}
+
 /**
- * An `icon` as the Node graph reads it: an SVG `image` as a `data:` URI, never a URL, and a
- * `#RRGGBB` `color`, if any.
+ * An `icon` as the Dataset shape writes it (`Icon`): an SVG `image` as a `data:` URI, never a URL,
+ * a `#RRGGBB` `color` and `credits`, if any, and nothing else.
  */
 function isIcon(value: unknown): boolean {
     return (
         isObject(value) &&
+        hasOnlyKeys(value, ['image', 'color', 'credits']) &&
         isSvgUri(value.image) &&
-        (value.color === undefined || isHexColor(value.color))
+        (value.color === undefined || isHexColor(value.color)) &&
+        (value.credits === undefined || isIconCredits(value.credits))
     );
 }
 
+/** The `credits` of an `icon` (`IconCredits`): a non-empty `author` and `license`, a web `source`. */
+function isIconCredits(value: unknown): boolean {
+    return (
+        isObject(value) &&
+        hasOnlyKeys(value, ['author', 'source', 'license']) &&
+        isFilledText(value.author) &&
+        isWebUrl(value.source) &&
+        isFilledText(value.license)
+    );
+}
+
+function isFilledText(value: unknown): boolean {
+    return isText(value) && value !== '';
+}
+
+/** A `data:image/svg+xml` URI: its media type ends at `;` or `,`. */
 function isSvgUri(value: unknown): boolean {
-    return isText(value) && value.startsWith('data:image/svg+xml');
+    return isText(value) && /^data:image\/svg\+xml[;,]/.test(value);
 }
 
 /** `#RRGGBB`. */
@@ -592,7 +615,7 @@ function isHexColor(value: unknown): boolean {
 
 const ICON_RULE: FieldRule = [
     isIcon,
-    'an SVG `image` as a data: URI, with a #RRGGBB `color` or none',
+    'an SVG `image` as a data: URI, with a #RRGGBB `color` and `credits` (author, source, license) or none, and no other field',
 ];
 
 function isTrueOrFalse(value: unknown): boolean {
