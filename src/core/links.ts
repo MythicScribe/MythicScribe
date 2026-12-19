@@ -3,12 +3,7 @@
  * text of a file type. The scan, hover, Go to Definition, the graph and the warnings use it.
  * See "Link" in `GLOSSARY.md`.
  */
-import {
-    composedEnumHoldsWord,
-    drawsFromNodes,
-    type NodeLookup,
-    nodeSourcesOf,
-} from '@core/datasets/composedEnums';
+import { composedEnumHoldsWord, drawsFromNodes, nodeSourcesOf } from '@core/datasets/composedEnums';
 import { getArgumentEnum, getConditionActions } from '@core/datasets/conditionActions';
 import { nodeNamesInPlaceholder } from '@core/datasets/ScribePlaceholder';
 import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
@@ -20,7 +15,7 @@ import {
     objectsOfMechanicLines,
     readMechanicLines,
 } from '@core/mechanicLine';
-import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
+import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 import { Schema, SchemaElement, SchemaElementTypes } from '@core/objectInfos';
 import { findKeys } from '@core/schemas/schemaElement';
 import {
@@ -132,10 +127,14 @@ export function isBuiltInName(kind: NodeKind, name: string): boolean {
     return list !== undefined && isInList(list, name);
 }
 
-/** Whether the name is in the list, whatever its capital letters, or the list is not loaded. */
+/**
+ * Whether the name is in the list, whatever its capital letters, or the list is not loaded. The
+ * list is an Enum that is not composed, so it holds no Node: a list of Built-in names, or the Enum
+ * of a word that `composedEnumHoldsWord` does not answer for.
+ */
 function isInList(list: string, name: string): boolean {
     const names = getScribeEnumHandler().getEnum(list);
-    return !names || names.has(name, true);
+    return !names || names.has(name, noNodesInUse, true);
 }
 
 /**
@@ -161,7 +160,7 @@ export function isLink(
  */
 export function isNamed(
     link: Pick<Link, 'nodeKinds' | 'name' | 'fromEnum'>,
-    nodes: NodeLookup
+    nodes: NodesInUse
 ): boolean {
     const held =
         link.fromEnum && composedEnumHoldsWord(link.fromEnum.identifier, link.fromEnum.word, nodes);
@@ -195,11 +194,11 @@ export function findLinks(
     const code = blankComments(text);
     const linesOf = linesOfKeys(fileType);
     return [
-        ...findOptionLinks(code, fileType),
+        ...findOptionLinks(code, fileType, nodes),
         ...findAttributeLinks(code, linesOf, nodes),
         ...findSkillLinks(mechanicObjects ?? objectsOfMechanicLines(code, linesOf, nodes)),
         ...findConditionActionLinks(code, linesOf, nodes),
-        ...findPlaceholderLinks(code),
+        ...findPlaceholderLinks(code, nodes),
         ...findCommentLinks(text),
     ];
 }
@@ -240,13 +239,13 @@ function newLink(kind: LinkKind, nodeKinds: NodeKind[], name: string, start: num
 
 // --- Options ---
 
-function findOptionLinks(text: string, fileType: LinkFileType): Link[] {
+function findOptionLinks(text: string, fileType: LinkFileType, nodes: NodesInUse): Link[] {
     if (!fileType.schema) {
         return [];
     }
     const starts = lineStarts(text);
     const ownKind = isNodeKind(fileType.key) ? fileType.key : undefined;
-    return findSchemaLinks(text, fileType.schema, ownKind).map(
+    return findSchemaLinks(text, fileType.schema, ownKind, nodes).map(
         ({ named, option, line, element }) => ({
             ...enumLink(element.template ? 'template' : 'option', {
                 ...named,
@@ -274,11 +273,12 @@ interface SchemaLink {
 function findSchemaLinks(
     text: string,
     schema: Schema,
-    ownKind: NodeKind | undefined
+    ownKind: NodeKind | undefined,
+    nodes: NodesInUse
 ): SchemaLink[] {
     const lines = rowsOf(text);
     const links: SchemaLink[] = [];
-    for (const { name: option, line, element } of findKeys(text, schema)) {
+    for (const { name: option, line, element } of findKeys(text, schema, { nodes })) {
         if (!element) {
             continue;
         }
@@ -482,10 +482,13 @@ function findConditionActionLinks(text: string, linesOf: LinesOfKey, nodes: Node
 
 // --- Placeholders and comments ---
 
-/** `<caster.stat.Name>`: each segment that names a Node, whether or not a file defines it. */
-function findPlaceholderLinks(text: string): Link[] {
+/**
+ * `<caster.stat.Name>`: each segment that names a Node, whether or not a file defines it, with the
+ * Nodes in use, whose Lambda Mechanics a segment's Enum can list.
+ */
+function findPlaceholderLinks(text: string, nodes: NodesInUse): Link[] {
     return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
-        nodeNamesInPlaceholder(match[1], (name) => NAME.test(name)).flatMap(
+        nodeNamesInPlaceholder(match[1], (name) => NAME.test(name), nodes).flatMap(
             ({ node, name, start }) => {
                 const word = { text: name, start: match.index + 1 + start };
                 const named = nameInEnum(node.caseName, word);

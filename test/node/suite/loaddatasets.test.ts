@@ -20,7 +20,7 @@ import {
 import { datasetHostOf } from '../../../src/common/datasets/extensionDatasetHost';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { registryOf } from '../../../src/core/datasets/ScribeMechanic';
-import { getSchema, mobVariables } from '../../../src/core/datasets/schemaDatasets';
+import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import {
     type Datasets,
     PUBLISHED_DATASETS_FILE,
@@ -30,8 +30,7 @@ import { getFileType } from '../../../src/core/fileType';
 import { ConfigProvider, extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { getLogger } from '../../../src/core/log';
-import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
-import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { readShippedFile, shippedDatasets } from '../../core/shippedDatasets';
 import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
@@ -74,7 +73,6 @@ suite('Loading the Datasets', () => {
             extensionUri: vscode.extensions.getExtension('Lxlp.mythicscribe')!.extensionUri,
             globalStorageUri: vscode.Uri.file(path.join(folder, 'storage')),
         } as vscode.ExtensionContext;
-        mobVariables.value = (context) => getMobVariables(context, nodeStore);
         setSettings(extensionSettings);
     });
 
@@ -148,7 +146,9 @@ suite('Loading the Datasets', () => {
     }
 
     function valuesOf(name: string) {
-        return Array.from(getScribeEnumHandler().getEnum(name)?.getDataset().keys() ?? []);
+        return Array.from(
+            getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse).keys() ?? []
+        );
     }
 
     test('no reader sees Mechanics without the Enums of their attributes', async function () {
@@ -175,7 +175,7 @@ suite('Loading the Datasets', () => {
         const look = () => {
             const attribute = getMechanic('readersmechanic')?.getAttributeByName('value');
             if (attribute) {
-                seen.push(Array.from(attribute.enum?.getDataset().keys() ?? []).join());
+                seen.push(Array.from(attribute.enum?.getDataset(noNodesInUse).keys() ?? []).join());
             }
         };
         const looking = setInterval(look, 1);
@@ -220,7 +220,7 @@ suite('Loading the Datasets', () => {
                 customDataset('Mechanic', source, `${source}/message.json`),
             ];
             await loadDatasetsAndScan(context);
-            const material = getScribeEnumHandler().getEnum('material')!.getDataset();
+            const material = getScribeEnumHandler().getEnum('material')!.getDataset(noNodesInUse);
             assert.strictEqual(material.get('STONE')?.description, 'the Custom STONE');
             assert.ok(material.has('DIRT'), 'the built-in values are gone');
             assert.strictEqual(getMechanic('message')?.description, 'the Custom message');

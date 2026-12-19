@@ -14,6 +14,7 @@ import { getScribeEnumHandler, setColorInserter } from '../../../src/core/datase
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { customDatasetFile, publishedText } from '../testDatasets';
@@ -57,7 +58,7 @@ suite('The values of an Enum', () => {
 
     /** Each value of the Enum in use of this name, with its description. */
     function valuesOf(name: string): Record<string, string | undefined> {
-        const values = getScribeEnumHandler().getEnum(name)?.getDataset() ?? new Map();
+        const values = getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse) ?? new Map();
         return Object.fromEntries([...values].map(([key, about]) => [key, about.description]));
     }
 
@@ -235,7 +236,7 @@ suite('The values of an Enum', () => {
         await load(ofEnum({ values }), '3');
 
         assert.deepStrictEqual(
-            [...getScribeEnumHandler().getEnum('zzzenum')!.getDataset().keys()],
+            [...getScribeEnumHandler().getEnum('zzzenum')!.getDataset(noNodesInUse).keys()],
             names
         );
     });

@@ -5,7 +5,7 @@
  * "Composed Enum" in `GLOSSARY.md`.
  */
 import { isNodeKind, type NodeKind } from '@core/fileType';
-import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
+import { type NodeInUse, type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 
 import { getListedValues } from './attributeValues';
 import { valuesInVersion } from './enumSources';
@@ -20,46 +20,6 @@ import {
 import { registryOf } from './ScribeMechanic';
 import type { Attribute } from './types/Attribute';
 import type { ComposedEnumPart, Enum, EnumDatasetValue, NodesPart, NodesWhere } from './types/Enum';
-
-/**
- * What the parts of `nodes` read of a Node, a `MythicNode`: named so here, as the Nodes import
- * the Links, which import this module.
- */
-interface NodeOfFile {
-    type: NodeKind;
-    description: { text: string };
-    /** The value of a top-level option, its own or that of its nearest template that sets it. */
-    templatedOption(option: string, nodes: NodeLookup): string | undefined;
-}
-
-/** Finds a Node by its kind and name, such as the document store. */
-export interface NodeLookup {
-    getNode(type: NodeKind, name: string): NodeOfFile | undefined;
-}
-
-/**
- * The Nodes found in files, as the parts of `nodes` read them, and the Lambda Mechanics, as the
- * part `objects` lists them: the document store.
- */
-export interface NodesInFiles extends NodeLookup, NodesInUse {
-    /** The Nodes of the kind by name: the first of each name. */
-    namedNodesOf(type: NodeKind): Map<string, NodeOfFile>;
-}
-
-const noNodes: NodesInFiles = {
-    getNode: () => undefined,
-    namedNodesOf: () => new Map(),
-    lambdaMechanic: () => undefined,
-    lambdaMechanics: () => [],
-};
-
-/** The store whose Nodes the parts of `nodes` list. Until it is set, none. */
-let nodesInFiles: NodesInFiles = noNodes;
-
-/** Sets the store whose Nodes the parts of `nodes` list: the extension's. */
-export function setNodesInFiles(store: NodesInFiles): void {
-    nodesInFiles = store;
-}
 
 /**
  * What `read` gives, with the item on the path while it reads; `onLoop` if the item is already
@@ -107,12 +67,19 @@ class ComposedScribeEnum extends AbstractScribeEnum {
         super(identifier);
     }
 
-    /** Its values now: the Nodes change as the files do. A later part wins over an earlier one. */
-    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
+    /**
+     * Its values now, with the Nodes in use: they change as the files do. A later part wins over an
+     * earlier one.
+     */
+    override getDataset(
+        nodes: NodesInUse,
+        opensColourPicker = true
+    ): Map<string, EnumDatasetValue> {
         return unlessOnPath(gathering, this, new Map<string, EnumDatasetValue>(), () => {
             const values = new Map<string, EnumDatasetValue>();
             for (const part of this.parts) {
-                for (const [value, about] of valuesOf(part, this.handler, opensColourPicker)) {
+                const given = valuesOf(part, this.handler, nodes, opensColourPicker);
+                for (const [value, about] of given) {
                     values.set((part.prefix ?? '') + value, about);
                 }
             }
@@ -129,8 +96,10 @@ class ComposedScribeEnum extends AbstractScribeEnum {
     }
 
     /**
-     * Those of its values that its Datasets list, where no later part has replaced them: no other
-     * part has values with Attributes. A part of a colour Enum opens no colour picker here.
+     * Those of its values that its Datasets list, where no later part of the Datasets has replaced
+     * them: no other part has values with Attributes. A Mechanic takes them once, as it is built, so
+     * they do not hang on the Nodes that the files define. A part of a colour Enum opens no colour
+     * picker here.
      */
     override getAttributes(): Attribute[] {
         const listed = new Set(
@@ -142,7 +111,7 @@ class ComposedScribeEnum extends AbstractScribeEnum {
             return [];
         }
         return attributesOfValues(
-            [...this.getDataset(false).values()].filter((value) => listed.has(value))
+            [...this.getDataset(noNodesInUse, false).values()].filter((value) => listed.has(value))
         );
     }
 }
@@ -161,7 +130,10 @@ function addParts(handler: ScribeEnumHandlerImpl, name: string, parts: ComposedE
     if (existing instanceof FormatEnum) {
         throw new Error(`The Enum ${name} opens the colour picker, and takes no parts`);
     }
-    const listed: Part[] = existing ? [{ source: 'listed', values: existing.getDataset() }] : [];
+    // An Enum that is not composed holds no Node.
+    const listed: Part[] = existing
+        ? [{ source: 'listed', values: existing.getDataset(noNodesInUse) }]
+        : [];
     handler.enums.set(
         identifier,
         new ComposedScribeEnum(identifier, [...listed, ...parts], handler)
@@ -186,19 +158,23 @@ export function addEnumDataset(
     }
 }
 
-/** The values that a part gives, before its prefix: see {@link AbstractScribeEnum.getDataset}. */
+/**
+ * The values that a part gives with the Nodes in use, before its prefix: see
+ * {@link AbstractScribeEnum.getDataset}.
+ */
 function valuesOf(
     part: Part,
     handler: ScribeEnumHandlerImpl,
+    nodes: NodesInUse,
     opensColourPicker = true
 ): Map<string, EnumDatasetValue> {
     switch (part.source) {
         case 'nodes':
-            return nodesOf(part.fileType, part.where);
+            return nodesOf(part.fileType, part.where, nodes);
         case 'enum':
-            return handler.getEnum(part.enum)?.getDataset(opensColourPicker) ?? new Map();
+            return handler.getEnum(part.enum)?.getDataset(nodes, opensColourPicker) ?? new Map();
         case 'objects':
-            return mechanicNamesOf(part.objectType);
+            return mechanicNamesOf(part.objectType, nodes);
         case 'options':
             return optionsOf(part.schema);
         case 'values':
@@ -215,13 +191,18 @@ function valuesOf(
     }
 }
 
-function nodesOf(fileType: string, where: NodesWhere | undefined): Map<string, EnumDatasetValue> {
+/** The Nodes in use of a File type, each by its name, those with the option's value if asked. */
+function nodesOf(
+    fileType: string,
+    where: NodesWhere | undefined,
+    nodes: NodesInUse
+): Map<string, EnumDatasetValue> {
     const values = new Map<string, EnumDatasetValue>();
     if (!isNodeKind(fileType)) {
         return values;
     }
-    for (const [name, node] of nodesInFiles.namedNodesOf(fileType)) {
-        if (!where || meets(node, where, nodesInFiles)) {
+    for (const [name, node] of nodes.namedNodesOf(fileType)) {
+        if (!where || meets(node, where, nodes)) {
             values.set(name, { description: node.description.text || '' });
         }
     }
@@ -229,7 +210,7 @@ function nodesOf(fileType: string, where: NodesWhere | undefined): Map<string, E
 }
 
 /** Whether a Node, or the nearest of its templates that sets the option, has its value. */
-function meets(node: NodeOfFile, where: NodesWhere, nodes: NodeLookup): boolean {
+function meets(node: NodeInUse, where: NodesWhere, nodes: NodesInUse): boolean {
     const value = node.templatedOption(where.option, nodes);
     return value !== undefined && value.toLowerCase() === String(where.value).toLowerCase();
 }
@@ -238,9 +219,9 @@ function meets(node: NodeOfFile, where: NodesWhere, nodes: NodeLookup): boolean 
  * Every name of every Mechanic of the Object type, the Lambda Mechanics in use included: none when
  * no registry is of it.
  */
-function mechanicNamesOf(objectType: string): Map<string, EnumDatasetValue> {
+function mechanicNamesOf(objectType: string, nodes: NodesInUse): Map<string, EnumDatasetValue> {
     const values = new Map<string, EnumDatasetValue>();
-    for (const mechanic of registryOf(objectType)?.mechanicsWith(nodesInFiles) ?? []) {
+    for (const mechanic of registryOf(objectType)?.mechanicsWith(nodes) ?? []) {
         for (const name of mechanic.name) {
             values.set(name, { description: mechanic.description ?? undefined });
         }
@@ -364,7 +345,7 @@ export function optionsAskedOf(kind: NodeKind): string[] {
 }
 
 /** Whether the Composed Enum of the name, in use, holds the Node by one of its `nodes` parts. */
-export function composedEnumHolds(enumName: string, node: NodeOfFile, nodes: NodeLookup): boolean {
+export function composedEnumHolds(enumName: string, node: NodeInUse, nodes: NodesInUse): boolean {
     return nodesParts().some(
         ({ enumName: name, part }) =>
             name === enumName.toLowerCase() && partHoldsNode(part, node, nodes)
@@ -372,7 +353,7 @@ export function composedEnumHolds(enumName: string, node: NodeOfFile, nodes: Nod
 }
 
 /** Whether a `nodes` part holds the Node: one of its File type, with the option it asks for. */
-function partHoldsNode(part: NodesPart, node: NodeOfFile, nodes: NodeLookup): boolean {
+function partHoldsNode(part: NodesPart, node: NodeInUse, nodes: NodesInUse): boolean {
     return part.fileType === node.type && (!part.where || meets(node, part.where, nodes));
 }
 
@@ -387,7 +368,7 @@ function partHoldsNode(part: NodesPart, node: NodeOfFile, nodes: NodeLookup): bo
 export function composedEnumHoldsWord(
     identifier: string,
     word: string,
-    nodes: NodeLookup
+    nodes: NodesInUse
 ): boolean | undefined {
     const found = getScribeEnumHandler().getEnum(identifier);
     return found instanceof ComposedScribeEnum
@@ -403,7 +384,7 @@ export function composedEnumHoldsWord(
 function holdsWord(
     composed: ComposedScribeEnum,
     word: string,
-    nodes: NodeLookup,
+    nodes: NodesInUse,
     asked: Set<string>
 ): boolean {
     const pair = `${composed.identifier}\n${word}`;
@@ -427,9 +408,9 @@ function holdsWord(
             const other = composed.handler.getEnum(part.enum);
             return other instanceof ComposedScribeEnum
                 ? holdsWord(other, value, nodes, asked)
-                : !!other?.has(value, true);
+                : !!other?.has(value, nodes, true);
         }
-        return holdsInAnyCase(valuesOf(part, composed.handler), value);
+        return holdsInAnyCase(valuesOf(part, composed.handler, nodes), value);
     });
 }
 

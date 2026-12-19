@@ -13,7 +13,6 @@ export function nodeFileType(kind: NodeKind, data: SchemaDataset = {}): NodeFile
         schema: convertSchema(kind, data, {
             getSchema: () => ({}),
             getEnum: () => undefined,
-            getMobVariables: () => ({}),
         }),
         lineKeys: (lines) => (lines === 'mechanic' ? ['Skills'] : []),
     };

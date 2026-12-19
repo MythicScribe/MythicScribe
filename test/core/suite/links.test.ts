@@ -46,7 +46,6 @@ function fileType(key: string, data: SchemaDataset = {}): LinkFileType {
         schema: convertSchema(key, data, {
             getSchema: () => ({}),
             getEnum: () => undefined,
-            getMobVariables: () => ({}),
         }),
         lineKeys: (lines) => lineKeys[lines] ?? [],
     };

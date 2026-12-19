@@ -32,6 +32,7 @@ import { findLinks } from '../../../src/core/links';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setLogger } from '../../../src/core/log';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 
 const description = '';
 
@@ -217,7 +218,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
     suite('Composed Enums', () => {
         /** The values of the Enum in use of this name, in order. */
         function valuesOf(name: string): string[] {
-            return [...(getScribeEnumHandler().getEnum(name)?.getDataset().keys() ?? [])];
+            return [
+                ...(getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse).keys() ?? []),
+            ];
         }
 
         test('a Custom Composed Enum `item` adds its parts after those of the built-in one', async function () {

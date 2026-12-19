@@ -1,6 +1,7 @@
 import { setFileTypes } from '../fileType';
 import { getLogger } from '../log';
 import { getSettings } from '../settings';
+import { noNodesInUse } from '../mythicnodes/nodesInUse';
 import { timeCounter } from '../utils/timeUtils';
 import { addEnumDataset } from './composedEnums';
 import { CONDITION_ACTIONS_ENUM, setConditionActions } from './conditionActions';
@@ -194,7 +195,8 @@ function putInUse({ builtIn, custom }: DatasetFiles): void {
     ScribeMechanicHandler.finalize();
 
     setSchemaDatasets(withCustomSchemas(datasets.schemas, customSchemas(custom)));
-    const actions = enums.getEnum(CONDITION_ACTIONS_ENUM)?.getDataset();
+    // The condition actions are a Dataset's, which no file adds to.
+    const actions = enums.getEnum(CONDITION_ACTIONS_ENUM)?.getDataset(noNodesInUse);
     setConditionActions(Object.fromEntries(actions ?? []));
     try {
         setPlaceholders(datasets, customPlaceholders(custom));

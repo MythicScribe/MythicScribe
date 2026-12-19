@@ -10,13 +10,11 @@ import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { getLogger, setLogger } from '../../../src/core/log';
 import { findLinks } from '../../../src/core/links';
 import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { readNodes } from '../../../src/core/mythicnodes/readNodes';
-import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
@@ -68,7 +66,6 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
                 checkLevel: () => 'warning',
             })
         );
-        mobVariables.value = (context) => getMobVariables(context, store);
         await reload();
     });
 

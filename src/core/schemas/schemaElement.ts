@@ -9,6 +9,7 @@
 import { isScalar, isSeq, parseDocument } from 'yaml';
 
 import { isWholeFile } from '../datasets/schemaDatasets';
+import { type NodesInUse, noNodesInUse } from '../mythicnodes/nodesInUse';
 import {
     getKeySchema,
     Schema,
@@ -39,6 +40,11 @@ export interface SearchOptions {
      * the variables of a mob, is read from this text.
      */
     uri?: string;
+    /**
+     * The Nodes in use: a Schema takes the variables of a mob from them, and the names of the keys
+     * of a Composed Enum.
+     */
+    nodes: NodesInUse;
 }
 
 /** One key of a text, and its Schema element. */
@@ -188,17 +194,22 @@ function rootFrame(schema: Schema, options: SearchOptions, text: string): Frame 
         scope: wholeFile ? { kind: 'options', schema: () => schema } : { kind: 'names', schema },
         childColumn: 0,
         offered: true,
-        context: options.uri ? { document: { uri: options.uri, text } } : {},
+        context: options.uri
+            ? { document: { uri: options.uri, text }, nodes: options.nodes }
+            : { nodes: options.nodes },
     };
 }
 
-/** The element of a name in a Schema. Asking never changes the Schema. */
-function lookup(schema: Schema, name: string): SchemaElement | undefined {
+/**
+ * The element of a name in a Schema, with the Nodes in use, which the names of its keys can come
+ * from. Asking never changes the Schema.
+ */
+function lookup(schema: Schema, name: string, nodes: NodesInUse): SchemaElement | undefined {
     if (Object.hasOwn(schema, name)) {
         return schema[name];
     }
     const arrayKey = schema[SchemaElementSpecialKeys.ARRAYKEY];
-    const value = arrayKey?.possibleKeyValues().get(name);
+    const value = arrayKey?.possibleKeyValues(nodes).get(name);
     if (arrayKey && value) {
         return { ...arrayKey, description: value.description || '' };
     }
@@ -235,7 +246,8 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
             context,
         };
     }
-    const element = scope?.kind === 'options' ? lookup(scope.schema(), name) : undefined;
+    const element =
+        scope?.kind === 'options' ? lookup(scope.schema(), name, parent.context.nodes) : undefined;
     return {
         name,
         column,
@@ -324,7 +336,7 @@ export function findElement(
     text: string,
     line: number,
     schema: Schema,
-    options: SearchOptions = {}
+    options: SearchOptions
 ): SchemaHere | undefined {
     let found: SchemaHere | undefined;
     walk(rowsOf(text), rootFrame(schema, options, text), line + 1, (at, read, stack) => {
@@ -345,7 +357,7 @@ export function findElement(
 }
 
 /** Each key of a text, with its element. */
-export function findKeys(text: string, schema: Schema, options: SearchOptions = {}): SchemaKey[] {
+export function findKeys(text: string, schema: Schema, options: SearchOptions): SchemaKey[] {
     const keys: SchemaKey[] = [];
     walk(rowsOf(text), rootFrame(schema, options, text), Infinity, (at, read, stack) => {
         if (read.key) {
@@ -378,7 +390,7 @@ export interface OptionValues {
 export function findOptionValues(
     text: string,
     schema: Schema,
-    options: SearchOptions = {}
+    options: SearchOptions
 ): OptionValues[] {
     const rows = rowsOf(text);
     const starts = lineStarts(text);
@@ -486,7 +498,13 @@ export function findRepeatedKeys(text: string): RepeatedKey[] {
         }
         names.add(key.name);
     };
-    walk(lines, rootFrame({}, { wholeFile: true }, text), Infinity, visit, readLineOfAnyKey);
+    walk(
+        lines,
+        rootFrame({}, { wholeFile: true, nodes: noNodesInUse }, text),
+        Infinity,
+        visit,
+        readLineOfAnyKey
+    );
     return repeated;
 }
 
@@ -517,7 +535,7 @@ export function findOptions(
     line: number,
     column: number,
     schema: Schema,
-    options: SearchOptions & { indent?: number } = {}
+    options: SearchOptions & { indent?: number }
 ): SchemaOptions | undefined {
     const lines = rowsOf(text);
     // Left of the row after it, a new line would take that row from what holds it: it goes in the

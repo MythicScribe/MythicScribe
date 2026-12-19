@@ -27,6 +27,7 @@ import { type Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { getLogger, type LogOptions } from '../../../src/core/log';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { useShippedComposedEnums, useShippedObjectTypes } from '../../core/shippedDatasets';
 import { customDatasetFile } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
@@ -109,7 +110,7 @@ function enumValues(attributes: unknown[]) {
 }
 
 function seenBy(attribute: MythicAttribute) {
-    const dataset = attribute.enum?.getDataset();
+    const dataset = attribute.enum?.getDataset(noNodesInUse);
     return {
         name: attribute.name,
         shown: attribute.displayType,
@@ -264,7 +265,7 @@ suite('Custom Datasets', () => {
                     pathOrUrl: pathOrUrl(source, `${name}enum.json`),
                 });
                 const found = getScribeEnumHandler().getEnum(`${name}enum`)!;
-                const dataset = found.getDataset();
+                const dataset = found.getDataset(noNodesInUse);
                 assert.deepStrictEqual(Array.from(dataset.keys()), ['FIRST', 'SECOND', 'ALIAS']);
                 const fieldsOf = ({ name, type, of, lines, codeType }: Partial<Attribute>) => ({
                     name,
@@ -775,7 +776,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'versions.json'),
         });
-        const dataset = getScribeEnumHandler().getEnum('versions')!.getDataset();
+        const dataset = getScribeEnumHandler().getEnum('versions')!.getDataset(noNodesInUse);
         assert.deepStrictEqual(Array.from(dataset.keys()), ['version', 'data']);
         sinon.assert.notCalled(errors);
     });
@@ -855,7 +856,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'material.json'),
         });
-        const dataset = getScribeEnumHandler().getEnum('material')!.getDataset();
+        const dataset = getScribeEnumHandler().getEnum('material')!.getDataset(noNodesInUse);
         assert.deepStrictEqual(Array.from(dataset.keys()), ['STONE', 'DIRT', 'GRASS']);
         sinon.assert.notCalled(errors);
     });
@@ -880,7 +881,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'material.json'),
         });
-        const dataset = getScribeEnumHandler().getEnum('material')!.getDataset();
+        const dataset = getScribeEnumHandler().getEnum('material')!.getDataset(noNodesInUse);
         assert.deepStrictEqual(Array.from(dataset.keys()), ['STONE', 'DIRT']);
         sinon.assert.calledOnce(errors);
         assert.match(String(errors.firstCall.args[1]), /material\.json/);
@@ -891,7 +892,7 @@ suite('Custom Datasets', () => {
 
         /** The values of the Composed Enum `item` now, the built-in ones before a load. */
         function itemValues() {
-            return getScribeEnumHandler().getEnum('item')!.getDataset();
+            return getScribeEnumHandler().getEnum('item')!.getDataset(noNodesInUse);
         }
 
         for (const [shape, inShape] of [
@@ -908,10 +909,7 @@ suite('Custom Datasets', () => {
                 });
                 assert.deepStrictEqual([...itemValues().keys()], [...builtIn, 'MY_ITEM']);
                 assert.strictEqual(itemValues().get('MY_ITEM')?.description, 'my item');
-                assert.strictEqual(
-                    composedEnumHoldsWord('item', 'MY_ITEM', { getNode: () => undefined }),
-                    true
-                );
+                assert.strictEqual(composedEnumHoldsWord('item', 'MY_ITEM', noNodesInUse), true);
                 sinon.assert.notCalled(errors);
             });
         }

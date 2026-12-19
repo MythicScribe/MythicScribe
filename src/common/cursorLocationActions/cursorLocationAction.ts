@@ -27,6 +27,7 @@ export namespace CursorLocationAction {
     ) {
         const here = findElement(document.getText(), position.line, schema, {
             uri: fromVsUri(document.uri),
+            nodes: nodeStore,
         });
         const key = here?.key;
         if (key && position.character >= key.start && position.character < key.end) {

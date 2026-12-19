@@ -4,7 +4,7 @@ import {
     InsertTextFormat,
 } from 'vscode-languageserver-types';
 import { getScribeEnumHandler, AbstractScribeEnum } from '@core/datasets/ScribeEnum';
-import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
+import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 
 import { getListedValues, getListedValuesKey, isBoolean } from './attributeValues';
 import { formatEnums } from './enumSources';
@@ -38,12 +38,14 @@ class MechanicContainer {
     }
 }
 
-/** The values of the Enum that gives a mechanic its names. */
+/**
+ * The values of the Enum that gives a mechanic its names: one of the Datasets, which names no Node.
+ */
 function getNamesOf(mechanic: Mechanic): Map<string, EnumDatasetValue> {
     return (
         getScribeEnumHandler()
             .getEnum(mechanic.names ?? '')
-            ?.getDataset() ?? new Map()
+            ?.getDataset(noNodesInUse) ?? new Map()
     );
 }
 

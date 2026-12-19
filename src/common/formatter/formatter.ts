@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { parseDocument } from 'yaml';
 import { editorIndent, fileTypeOf } from '@common/utils/vscodeValues';
+import { nodeStore } from '@common/providers/nodeStoreProvider';
 
 import { getLogger } from '../providers/loggerProvider';
 import { SchemaElementTypes } from '../../core/objectInfos';
@@ -122,7 +123,7 @@ class KeyList extends ArrayListNode<SchemaKey> {
 
 function restoreComments(par: FormatterParameters): string {
     const schema = fileTypeOf(par.document)?.schema;
-    const yamlTree = new KeyList(schema ? findKeys(par.text, schema) : []);
+    const yamlTree = new KeyList(schema ? findKeys(par.text, schema, { nodes: nodeStore }) : []);
     const lines = par.text.split('\n');
 
     for (let i = 0; i < lines.length; i++) {

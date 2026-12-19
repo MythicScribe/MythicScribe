@@ -15,7 +15,6 @@ suite("A Schema option's default", () => {
     const schema = convertSchema('test', data, {
         getSchema: () => ({}),
         getEnum: () => undefined,
-        getMobVariables: () => ({}),
     });
 
     function hover(key: string): string {

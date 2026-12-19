@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { setNodesInFiles } from '../../src/core/datasets/composedEnums';
 import { readAndUseDatasets } from '../../src/core/datasets/datasetLoader';
 import { getNodeFileType, type NodeKind } from '../../src/core/fileType';
 import { type NodeFile, NodeStore } from '../../src/core/mythicnodes/nodeStore';
@@ -36,8 +35,8 @@ interface ShippedNodeStore {
 
 /**
  * Call it in a suite: puts the Datasets that the extension ships in use, loaded as `activate()`
- * loads them, with every Check on. Each test has an empty store of plain text, whose Nodes the
- * Enums list, as the extension's.
+ * loads them, with every Check on. Each test has an empty store of plain text, which gives its
+ * reads the Nodes in use, as the extension's.
  */
 export function useShippedNodeStore(): ShippedNodeStore {
     let storage: string;
@@ -56,9 +55,7 @@ export function useShippedNodeStore(): ShippedNodeStore {
     });
     setup(() => {
         store = new NodeStore();
-        setNodesInFiles(store);
     });
-    teardown(() => setNodesInFiles(new NodeStore()));
 
     return {
         get store() {

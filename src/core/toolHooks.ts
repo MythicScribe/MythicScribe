@@ -75,7 +75,10 @@ function toolHookValues(
 ): ToolHookValue[] {
     const values: ToolHookValue[] = [];
     if (type.schema) {
-        for (const { key, values: written } of findOptionValues(text, type.schema, { uri })) {
+        for (const { key, values: written } of findOptionValues(text, type.schema, {
+            uri,
+            nodes,
+        })) {
             const element = key.element;
             const enumName = element && 'dataset' in element ? element.dataset : undefined;
             if (!enumName && !element?.text) {

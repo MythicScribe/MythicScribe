@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { addEnumDataset, setNodesInFiles } from '../../../src/core/datasets/composedEnums';
+import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
@@ -47,14 +47,12 @@ suite('Composed Enums', () => {
     });
     suiteTeardown(async function () {
         this.timeout(60000);
-        setNodesInFiles(new NodeStore());
         // Leaves the shipped Composed Enums in use for the next suite, as a test adds parts.
         await readAndUseDatasets(nodeDatasetHost(storage));
         fs.rmSync(storage, { recursive: true });
     });
     setup(() => {
         store = new NodeStore();
-        setNodesInFiles(store);
     });
 
     /** Writes a document at the path into the store, with the file type of its path. */
@@ -64,7 +62,7 @@ suite('Composed Enums', () => {
     }
 
     function values(name: string): string[] {
-        return [...getScribeEnumHandler().getEnum(name)!.getDataset().keys()];
+        return [...getScribeEnumHandler().getEnum(name)!.getDataset(store).keys()];
     }
 
     test('every Enum that the code composed before comes from the data, with `drop`', () => {
@@ -91,10 +89,25 @@ suite('Composed Enums', () => {
             write('MythicMobs/placeholders.yml', 'greeting:\n  Value: hi\n');
             assert.deepStrictEqual(values('mob'), ['Zed', 'Yan']);
             assert.strictEqual(
-                getScribeEnumHandler().getEnum('mob')!.getDataset().get('Zed')?.description?.trim(),
+                getScribeEnumHandler()
+                    .getEnum('mob')!
+                    .getDataset(store)
+                    .get('Zed')
+                    ?.description?.trim(),
                 'The first'
             );
             assert.deepStrictEqual(values('customplaceholder'), ['greeting']);
+        });
+
+        test("a placeholder's case completes the Nodes in use that the completions are given", () => {
+            write('MythicMobs/Skills/a.yml', 'Fireball:\n  Skills:\n  - delay 1\n');
+            const text = '<caster.skill.';
+            const labels = (nodes: NodeStore) =>
+                (completionsAt(text, text.length, undefined, '.', nodes) ?? []).map(
+                    ({ label }) => label
+                );
+            assert.ok(labels(store).includes('Fireball'), labels(store).join());
+            assert.ok(!labels(new NodeStore()).includes('Fireball'));
         });
 
         test('`achievement` holds the achievement Nodes', () => {

@@ -103,7 +103,7 @@ suite('Hovers do not trust the Datasets', () => {
         const schema = convertSchema(
             PLUGIN,
             { Interval: { type: 'integer', description: `Opens ${LINK}` } },
-            { getSchema: () => ({}), getEnum: () => undefined, getMobVariables: () => ({}) }
+            { getSchema: () => ({}), getEnum: () => undefined }
         );
         const markdown = markdownOf(getHoverForFileElement('Interval', schema.Interval));
         assert.ok(markdown.value.includes(LINK), markdown.value);

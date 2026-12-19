@@ -6,6 +6,7 @@ import {
 } from 'vscode-languageserver-types';
 
 import { retriggerCompletionsCommand } from '../completionCommands';
+import type { NodesInUse } from '../mythicnodes/nodesInUse';
 import { getSettings } from '../settings';
 import { generateNumbersInRange } from '../utils/schemautils';
 import { drawsFromNodes } from './composedEnums';
@@ -55,7 +56,8 @@ class PlaceholderSegment {
         }
         this.identifier = identifier.toLowerCase();
     }
-    get(): string[] {
+    /** What it can be written as, with the Nodes in use, which the values of a case can name. */
+    get(_inUse: NodesInUse): string[] {
         if (this.attributes.length === 0) {
             return [this.identifier];
         }
@@ -72,7 +74,11 @@ class PlaceholderSegment {
 }
 
 class ScriptedPlaceholderSegment extends PlaceholderSegment {
-    constructor(identifier: string, get: () => string[], isOwnValue?: (value: string) => boolean) {
+    constructor(
+        identifier: string,
+        get: (inUse: NodesInUse) => string[],
+        isOwnValue?: (value: string) => boolean
+    ) {
         super('[' + identifier.toLowerCase() + ']');
         this.get = get;
         if (isOwnValue) {
@@ -80,8 +86,9 @@ class ScriptedPlaceholderSegment extends PlaceholderSegment {
         }
     }
 
-    isOwnValue(value: string): boolean {
-        return this.get().includes(value);
+    /** Whether a written segment is one of its values, with the Nodes in use. */
+    isOwnValue(value: string, inUse: NodesInUse): boolean {
+        return this.get(inUse).includes(value);
     }
 }
 
@@ -101,7 +108,7 @@ const ScriptedPlaceholderSegmentHandler = {
 /** Builds a scripted segment, such as `[Integer]`, and registers it so placeholders can use it. */
 function addScriptedSegment(
     identifier: string,
-    get: () => string[],
+    get: (inUse: NodesInUse) => string[],
     isOwnValue?: (value: string) => boolean
 ): void {
     ScriptedPlaceholderSegmentHandler.addSegment(
@@ -199,19 +206,12 @@ export class PlaceholderNode {
         return this.children.get(key);
     }
 
-    printTree(indent = 0): string {
-        let output = ' '.repeat(indent) + this.toString() + ' -> ' + this.value.get() + '\n';
-        this.children.forEach((child) => {
-            output += child.printTree(indent + 2);
-        });
-        return output;
-    }
-
-    generateCompletions(): CompletionItem[] {
+    /** The completions of its children, with the Nodes in use, which a case can name. */
+    generateCompletions(inUse: NodesInUse): CompletionItem[] {
         const completions: CompletionItem[] = [];
 
         this.children.forEach((child) => {
-            child.value.get().forEach((value) => {
+            child.value.get(inUse).forEach((value) => {
                 if (child.children.size > 0) {
                     if (child.isEnd) {
                         completions.push(child.newCompletion(value + '>'));
@@ -258,16 +258,20 @@ function parsePlaceholder(placeholder: string): Placeholder {
 /** The child of a node that a written segment is, if it is one. */
 type FindChild = (node: PlaceholderNode, segment: string) => PlaceholderNode | undefined;
 
-/** Whether a node is a case that holds a written segment now. */
-function holdsNow({ value }: PlaceholderNode, segment: string): boolean {
-    return value instanceof ScriptedPlaceholderSegment && value.isOwnValue(segment);
+/** Whether a node is a case that holds a written segment now, with the Nodes in use. */
+function holdsNow({ value }: PlaceholderNode, segment: string, inUse: NodesInUse): boolean {
+    return value instanceof ScriptedPlaceholderSegment && value.isOwnValue(segment, inUse);
 }
 
-/** The child written out, else a case that holds the segment now. */
-function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode | undefined {
+/** The child written out, else a case that holds the segment now, with the Nodes in use. */
+function childThatHolds(
+    node: PlaceholderNode,
+    segment: string,
+    inUse: NodesInUse
+): PlaceholderNode | undefined {
     return (
         node.children.get(segment) ??
-        [...node.children.values()].find((child) => holdsNow(child, segment))
+        [...node.children.values()].find((child) => holdsNow(child, segment, inUse))
     );
 }
 
@@ -278,12 +282,15 @@ function childThatHolds(node: PlaceholderNode, segment: string): PlaceholderNode
 function childThatCanName(
     node: PlaceholderNode,
     segment: string,
-    canBeNodeName: (segment: string) => boolean
+    canBeNodeName: (segment: string) => boolean,
+    inUse: NodesInUse
 ): PlaceholderNode | undefined {
     const children = [...node.children.values()];
     return (
         node.children.get(segment) ??
-        children.find((child) => !drawsFromNodes(child.caseName) && holdsNow(child, segment)) ??
+        children.find(
+            (child) => !drawsFromNodes(child.caseName) && holdsNow(child, segment, inUse)
+        ) ??
         (canBeNodeName(segment)
             ? children.find((child) => drawsFromNodes(child.caseName))
             : undefined)
@@ -351,13 +358,17 @@ function knownSegments(
 /**
  * Each segment of a written placeholder, the text between `<` and `>` such as `caster.stat.Name`,
  * with its node and place, up to the first that is not known; `parsed` says whether every segment
- * is known. A name of a Node is known once a file that defines it is read.
+ * is known. A name of a Node is known once a file that defines it is read: one of the Nodes in
+ * use.
  */
-export function parseWrittenPlaceholder(text: string): {
+export function parseWrittenPlaceholder(
+    text: string,
+    inUse: NodesInUse
+): {
     segments: PlaceholderSegmentAt[];
     parsed: boolean;
 } {
-    return knownSegments(text, childThatHolds);
+    return knownSegments(text, (node, segment) => childThatHolds(node, segment, inUse));
 }
 
 /**
@@ -370,10 +381,11 @@ export function parseWrittenPlaceholder(text: string): {
  */
 export function nodeNamesInPlaceholder(
     text: string,
-    canBeNodeName: (segment: string) => boolean
+    canBeNodeName: (segment: string) => boolean,
+    inUse: NodesInUse
 ): PlaceholderSegmentAt[] {
     const { segments } = knownSegments(text, (node, segment) =>
-        childThatCanName(node, segment, canBeNodeName)
+        childThatCanName(node, segment, canBeNodeName, inUse)
     );
     const lastKnown = segments.at(-1);
     return segments.filter(
@@ -383,13 +395,14 @@ export function nodeNamesInPlaceholder(
 }
 
 /**
- * What completes at a column of a row inside a placeholder being written: after its `<`, the
- * first segments; after a `.`, the segments that follow the one before it, when every segment
- * before it is known. None outside a placeholder or in an argument group.
+ * What completes at a column of a row inside a placeholder being written, with the Nodes in use:
+ * after its `<`, the first segments; after a `.`, the segments that follow the one before it, when
+ * every segment before it is known. None outside a placeholder or in an argument group.
  */
 export function placeholderCompletionsAt(
     row: string,
-    column: number
+    column: number,
+    inUse: NodesInUse
 ): CompletionItem[] | undefined {
     const before = row.slice(0, column);
     const open = before.lastIndexOf('<');
@@ -407,11 +420,11 @@ export function placeholderCompletionsAt(
         return undefined;
     }
     if (segments.length === 0) {
-        return ScribePlaceholderRoot.generateCompletions();
+        return ScribePlaceholderRoot.generateCompletions(inUse);
     }
-    const read = parseWrittenPlaceholder(written.slice(0, typed.start - 1));
+    const read = parseWrittenPlaceholder(written.slice(0, typed.start - 1), inUse);
     return read.parsed
-        ? read.segments[read.segments.length - 1].node.generateCompletions()
+        ? read.segments[read.segments.length - 1].node.generateCompletions(inUse)
         : undefined;
 }
 
@@ -422,7 +435,7 @@ export function initializePlaceholders(placeholderDataset: PlaceholderDataset) {
 
     // Generate scripted placeholder segments from enums
     getScribeEnumHandler().enums.forEach((enumNode) => {
-        addScriptedSegment(enumNode.identifier, () => Array.from(enumNode.getDataset().keys()));
+        addScriptedSegment(enumNode.identifier, (inUse) => [...enumNode.getDataset(inUse).keys()]);
     });
     // Generate scripted placeholder segments for common types
     addScriptedSegment(

@@ -11,6 +11,7 @@ import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getKeySchema, Schema, SchemaElementTypes } from '../../../src/core/objectInfos';
 import { findOptions } from '../../../src/core/schemas/schemaElement';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { useShippedObjectTypes } from '../../core/shippedDatasets';
 import { publishedText } from '../../core/testDatasets';
 
@@ -130,7 +131,9 @@ suite('Aliases of a Schema option', () => {
             parts: [{ source: 'options', schema: 'mob' }],
         });
         try {
-            const options = getScribeEnumHandler().getEnum('testmoboptions')!.getDataset();
+            const options = getScribeEnumHandler()
+                .getEnum('testmoboptions')!
+                .getDataset(noNodesInUse);
             assert.ok(!options.has('TestAlias'));
         } finally {
             delete mob.TestAlias;
@@ -138,7 +141,7 @@ suite('Aliases of a Schema option', () => {
     });
 
     test('below an Alias go the options of its option', () => {
-        const found = findOptions('a:\n  Armour:\n    ', 2, 4, schema);
+        const found = findOptions('a:\n  Armour:\n    ', 2, 4, schema, { nodes: noNodesInUse });
         assert.ok(found?.kind === 'options');
         assert.deepStrictEqual(Object.keys(found.options), ['Helmet']);
     });

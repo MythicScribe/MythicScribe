@@ -1,4 +1,5 @@
 import { getLogger, logRejection } from '../log';
+import { type NodesInUse, noNodesInUse } from '../mythicnodes/nodesInUse';
 import { formatEnums } from './enumSources';
 import { Attribute } from './types/Attribute';
 import { EnumDatasetValue, EnumValues } from './types/Enum';
@@ -44,15 +45,19 @@ export abstract class AbstractScribeEnum {
         return this.commalist;
     }
     /**
-     * Its values now. Asking an Enum that opens the colour picker for them opens it, unless
-     * `opensColourPicker` is false: then it gives none.
+     * Its values now, with the Nodes in use, which a Composed Enum gathers some of them from.
+     * Asking an Enum that opens the colour picker for them opens it, unless `opensColourPicker` is
+     * false: then it gives none.
      */
-    getDataset(_opensColourPicker = true): Map<string, EnumDatasetValue> {
+    getDataset(_nodes: NodesInUse, _opensColourPicker = true): Map<string, EnumDatasetValue> {
         return this.dataset;
     }
-    /** Whether it holds the value now: an Enum whose values change, such as a Composed one, too. */
-    has(key: string, caseInsensitive = false): boolean {
-        const dataset = this.getDataset();
+    /**
+     * Whether it holds the value now, with the Nodes in use: an Enum whose values change, such as a
+     * Composed one, too.
+     */
+    has(key: string, nodes: NodesInUse, caseInsensitive = false): boolean {
+        const dataset = this.getDataset(nodes);
         return (
             dataset.has(key) ||
             (caseInsensitive &&
@@ -91,7 +96,7 @@ export abstract class AbstractScribeEnum {
         getLogger().debug(
             `Mapped Enum ${this.identifier.toLowerCase()}`,
             'with',
-            this.getDataset().size.toString(),
+            this.dataset.size.toString(),
             'entries'
         );
     }
@@ -125,7 +130,10 @@ export class FormatEnum extends AbstractScribeEnum {
         super(identifier);
         this.callback = callback;
     }
-    override getDataset(opensColourPicker = true): Map<string, EnumDatasetValue> {
+    override getDataset(
+        _nodes: NodesInUse,
+        opensColourPicker = true
+    ): Map<string, EnumDatasetValue> {
         if (!opensColourPicker) {
             return new Map();
         }
@@ -158,7 +166,8 @@ export class ScribeEnumHandlerImpl {
         const existing = this.enums.get(identifier.toLowerCase());
         if (existing) {
             getLogger().debug(`Enum ${identifier} already exists, adding new values to it instead`);
-            existing.expandDataset(enumObject.getDataset());
+            // An Enum of a Dataset holds no Node.
+            existing.expandDataset(enumObject.getDataset(noNodesInUse));
             return;
         }
         this.enums.set(identifier.toLowerCase(), enumObject);

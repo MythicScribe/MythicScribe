@@ -1,10 +1,7 @@
-import { HangingObject } from '@core/utils/HangingObject';
-
 import { type FileType } from '../fileTypes';
 import {
     getKeySchema,
     Schema,
-    SchemaContext,
     SchemaElement,
     SchemaElementSpecialKeys,
     SchemaElementTypes,
@@ -16,9 +13,6 @@ import { getScribeEnumHandler } from './ScribeEnum';
 import { type ObjectTypeId, objectTypeIds } from './objectTypes';
 import { SchemaDataset } from './types/Schema';
 
-/** Set when the extension starts: the nodes it needs use the Schemas themselves. */
-export const mobVariables = new HangingObject<(context?: SchemaContext) => Schema>();
-
 const schemas = new Map<string, Schema>();
 const lineKeys = new Map<string, string[]>();
 const triggerTypes = new Map<string, Map<string, string[]>>();
@@ -26,8 +20,7 @@ const wholeFileSchemas = new WeakSet<Schema>();
 
 const sources: SchemaSources = {
     getSchema,
-    getEnum: (name) => getScribeEnumHandler().getEnum(name)?.getDataset(),
-    getMobVariables: (context) => mobVariables.value(context),
+    getEnum: (name, nodes) => getScribeEnumHandler().getEnum(name)?.getDataset(nodes),
 };
 
 /**

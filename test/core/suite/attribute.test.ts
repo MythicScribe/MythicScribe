@@ -9,6 +9,7 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { readLegacyMechanics } from '../../../src/core/datasets/legacyDatasets';
 import { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { useShippedObjectTypes } from '../shippedDatasets';
 
 function attribute(fields: Partial<Attribute>): MythicAttribute {
@@ -27,7 +28,7 @@ function attribute(fields: Partial<Attribute>): MythicAttribute {
 }
 
 function completions(fields: Partial<Attribute>): string[] | undefined {
-    const dataset = attribute(fields).enum?.getDataset();
+    const dataset = attribute(fields).enum?.getDataset(noNodesInUse);
     return dataset && Array.from(dataset.keys());
 }
 

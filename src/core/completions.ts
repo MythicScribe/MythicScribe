@@ -47,18 +47,20 @@ interface Family {
 
 /**
  * A placeholder's segments, after its `<` or a `.` in it, outside comments: just typed, or the
- * last symbol before the cursor when the user asks.
+ * last symbol before the cursor when the user asks. A case's values can be Nodes in use.
  */
 const placeholders: Family = {
     triggers: ['<', '.'],
-    offer({ text, offset, trigger }) {
+    offer({ text, offset, trigger, nodes }) {
         const row = rowAt(text, offset);
         const column = offset - rowStart(text, offset);
         if (isInComment(row, column)) {
             return undefined;
         }
         const symbol = symbolBefore(text, offset, trigger);
-        return ['<', '.'].includes(symbol) ? placeholderCompletionsAt(row, column) : undefined;
+        return ['<', '.'].includes(symbol)
+            ? placeholderCompletionsAt(row, column, nodes)
+            : undefined;
     },
 };
 
@@ -75,7 +77,7 @@ const rows: Family = {
         }
         const schema = fileType?.schema;
         return schema && (trigger === undefined || trigger === '\n')
-            ? schemaCompletionsAt(text, offset, schema, trigger, place)
+            ? schemaCompletionsAt(text, offset, schema, trigger, nodes, place)
             : undefined;
     },
 };
@@ -125,8 +127,8 @@ function withOutgoingLinks(item: CompletionItem): CompletionItem {
  * The completions at an offset of a text of a file type, on the character typed last (`trigger`),
  * or when the user asked for them (`undefined`): the items of each family that the character
  * asks, or of all of them when the user asked, with their links tagged (`withOutgoingLinks`).
- * `nodes` are the Nodes in use, whose Lambda Mechanics a Mechanic line can name. `undefined` where
- * no family answers.
+ * `nodes` are the Nodes in use: the metaskills and the Lambda Mechanics that a Mechanic line can
+ * name, the values of a Composed Enum, the variables of a mob. `undefined` where no family answers.
  */
 export function completionsAt(
     text: string,

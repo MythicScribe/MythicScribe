@@ -16,10 +16,11 @@ import { isLink, isNamed, kindsInWords } from '@core/links';
 import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
 import { lookedUpName, type NodeKind } from '@core/fileType';
 import { getLogger } from '@core/log';
+import { getMobVariables } from '@core/schemas/actions/getMobVariables';
 import { isToolHookShown } from '@core/toolHooks';
 
-import { MythicNode, NodeLink, NodeLookup } from './MythicNode';
-import type { NodesInUse } from './nodesInUse';
+import { MythicNode, NodeLink } from './MythicNode';
+import type { NodeInUse, NodesInUse } from './nodesInUse';
 import {
     type DecorationKind,
     type FileReading,
@@ -174,10 +175,26 @@ function extendedClassOf({ extends: parent }: Mechanic): string | undefined {
 
 /**
  * The Nodes in use of a store, with the Lambda Mechanics that a read sees: those of the documents
- * it reads in place of those that the store holds of them ({@link NodeStore.withLambdasOf}).
+ * it reads in place of those that the store holds of them ({@link NodeStore.withLambdasOf}). Every
+ * other lookup is the store's.
  */
 class ReadView implements NodesInUse {
-    constructor(private readonly lambdas: LambdasByName) {}
+    constructor(
+        private readonly store: NodesInUse,
+        private readonly lambdas: LambdasByName
+    ) {}
+
+    getNode(type: string, name: string): NodeInUse | undefined {
+        return this.store.getNode(type, name);
+    }
+
+    namedNodesOf(type: string): Map<string, NodeInUse> {
+        return this.store.namedNodesOf(type);
+    }
+
+    variablesOfMob(mob: string, document?: { uri: string; text: string }): Set<string> {
+        return getMobVariables(mob, document, this);
+    }
 
     lambdaMechanic(name: string): Mechanic | undefined {
         return firstLambdaOf(this.lambdas, name);
@@ -246,7 +263,7 @@ export function atOrUnder(key: string, folders: ReadonlySet<string>): boolean {
     return withFolders(key).some((at) => folders.has(at));
 }
 
-export class NodeStore implements NodeLookup, NodesInUse {
+export class NodeStore implements NodesInUse {
     /** The documents, by {@link keyOf} their URI. */
     private documents = new Map<string, StoredDocument>();
     /**
@@ -447,6 +464,15 @@ export class NodeStore implements NodeLookup, NodesInUse {
         return this.named.get(nameKey(type, name))?.[0];
     }
 
+    /**
+     * The variables that the mob of the name takes from its templates and does not set: the mob of
+     * the document asked in, read from its text as it is now, else the store's
+     * (`getMobVariables`).
+     */
+    variablesOfMob(mob: string, document?: { uri: string; text: string }): Set<string> {
+        return getMobVariables(mob, document, this);
+    }
+
     /** Each Node of the kind with the name, one per file that defines it. */
     getNodes(type: NodeKind, name: string): MythicNode[] {
         return this.named.get(nameKey(type, name)) ?? [];
@@ -596,7 +622,7 @@ export class NodeStore implements NodeLookup, NodesInUse {
         }
         const seen = new Map(this.lambdas);
         putInPlaceOf(seen, old, lambdas, lambdaKeysOf);
-        return new ReadView(seen);
+        return new ReadView(this, seen);
     }
 
     /** The Nodes that the store holds of a document: none for one it does not hold. */

@@ -2,7 +2,6 @@ import * as assert from 'assert';
 
 import { URI } from 'vscode-uri';
 
-import { setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { initializePlaceholders } from '../../../src/core/datasets/ScribePlaceholder';
@@ -521,21 +520,15 @@ suite('The document store', () => {
                     (_, index) => `Item${index}:\n  Id: STONE\n`
                 );
                 const drops = Array.from({ length: count }, (_, index) => `  - Nope${index} 1\n`);
-                // The Composed Enums list the Nodes of this store, as of the extension's.
-                setNodesInFiles(store);
-                try {
-                    store.replaceDocument(b, nodeFileType('item'), items.join(''));
-                    assertQuick(() =>
-                        store.replaceDocument(
-                            a,
-                            shipped('mob'),
-                            `Dropper:\n  Drops:\n${drops.join('')}`
-                        )
-                    );
-                    assert.strictEqual(warnings(a).length, count);
-                } finally {
-                    setNodesInFiles(new NodeStore());
-                }
+                store.replaceDocument(b, nodeFileType('item'), items.join(''));
+                assertQuick(() =>
+                    store.replaceDocument(
+                        a,
+                        shipped('mob'),
+                        `Dropper:\n  Drops:\n${drops.join('')}`
+                    )
+                );
+                assert.strictEqual(warnings(a).length, count);
             });
         });
     });

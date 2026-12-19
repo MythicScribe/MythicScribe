@@ -15,6 +15,7 @@ import {
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { changedText } from '../../core/testDatasets';
 
 /** Where VS Code for the Web keeps the storage of each extension. */
@@ -78,7 +79,9 @@ suite('Newer data from GitHub, in the browser', () => {
     }
 
     function valuesOf(name: string) {
-        return Array.from(getScribeEnumHandler().getEnum(name)?.getDataset().keys() ?? []);
+        return Array.from(
+            getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse).keys() ?? []
+        );
     }
 
     test('the check for newer data sends no If-None-Match', async function () {

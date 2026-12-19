@@ -56,7 +56,6 @@ function schemaOf(
     return convertSchema('mob', data, {
         getSchema: () => ({}),
         getEnum,
-        getMobVariables: () => ({}),
     });
 }
 

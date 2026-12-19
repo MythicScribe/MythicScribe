@@ -252,7 +252,6 @@ suite('The text of a hover', () => {
         const schema = convertSchema('test', data, {
             getSchema: () => ({}),
             getEnum: () => undefined,
-            getMobVariables: () => ({}),
         });
 
         test('with a default: its name, its default, description and plugin', () => {

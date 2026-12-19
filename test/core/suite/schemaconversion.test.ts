@@ -8,6 +8,7 @@ import {
 } from '../../../src/core/objectInfos';
 import { convertSchema, SchemaSources } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset, SchemaOption } from '../../../src/core/datasets/types/Schema';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { useShippedObjectTypes } from '../shippedDatasets';
 
 suite('Schema conversion', () => {
@@ -18,7 +19,6 @@ suite('Schema conversion', () => {
     const sources: SchemaSources = {
         getSchema: (name) => others[name] ?? {},
         getEnum: (name) => new Map(name === 'colors' ? [['RED', { description: 'r' }]] : []),
-        getMobVariables: () => ({ health: element({ type: 'string' }) }),
     };
 
     function convert(data: Record<string, Partial<SchemaOption>>, name = 'test'): Schema {
@@ -112,7 +112,10 @@ suite('Schema conversion', () => {
         const any = convert({ '<name>': { type: 'section', keys: {}, display: 'Icon' } });
         assert.strictEqual(any['*KEY']!.display, 'Icon');
         const listed = convert({ '<name>': { type: 'tuple', names: 'colors' } });
-        assert.deepStrictEqual([...listed['*ARRAY']!.possibleKeyValues().keys()], ['RED']);
+        assert.deepStrictEqual(
+            [...listed['*ARRAY']!.possibleKeyValues(noNodesInUse).keys()],
+            ['RED']
+        );
         assert.strictEqual(listed['*KEY'], undefined);
     });
 
@@ -148,7 +151,15 @@ suite('Schema conversion', () => {
             element({ type: 'section', extends: 'mobvariables', maxDepth: true }),
             SchemaElementTypes.KEY
         );
-        assert.deepStrictEqual(Object.keys(getKeySchema(variables.keys)), ['health']);
+        // The Nodes in use give the variables of the mob that the context names.
+        const nodes = {
+            ...noNodesInUse,
+            variablesOfMob: (mob: string) => new Set(mob === 'Zed' ? ['health'] : []),
+        };
+        assert.deepStrictEqual(Object.keys(getKeySchema(variables.keys, { node: 'Zed', nodes })), [
+            'health',
+        ]);
+        assert.deepStrictEqual(Object.keys(getKeySchema(variables.keys, { nodes })), []);
         assert.strictEqual(variables.maxDepth, true);
 
         const broken = ofType(

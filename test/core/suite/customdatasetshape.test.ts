@@ -24,6 +24,7 @@ import { getKeySchema, type SchemaKeys } from '../../../src/core/objectInfos';
 import { setLogger } from '../../../src/core/log';
 import { quiet } from '../quietLogger';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { checkoutRoot, shippedDatasets } from '../shippedDatasets';
@@ -46,7 +47,7 @@ function metaKeyword(keyword: string, originType: string, returnValue: string) {
 
 /** The completions at the end of `<` and the text of a placeholder being written. */
 function placeholderCompletions(written: string): CompletionItem[] {
-    return placeholderCompletionsAt(`<${written}`, written.length + 1) ?? [];
+    return placeholderCompletionsAt(`<${written}`, written.length + 1, noNodesInUse) ?? [];
 }
 
 /** What a completion shows: its description and the type it returns. */
@@ -103,7 +104,7 @@ function isOfEachVersion(values: NonNullable<Enum['values']>): boolean {
 /** The names of the values of the Enum in use of this name, in order: none without the Enum. */
 function enumKeys(name: string): string[] | undefined {
     const found = getScribeEnumHandler().getEnum(name);
-    return found && [...found.getDataset().keys()];
+    return found && [...found.getDataset(noNodesInUse).keys()];
 }
 
 // Custom datasets written in the Dataset shape, `{ "shape": …, "datasets": { … } }`, read by the
@@ -412,7 +413,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const inUse = getScribeEnumHandler().getEnum(identifier)!.getDataset();
+        const inUse = getScribeEnumHandler().getEnum(identifier)!.getDataset(noNodesInUse);
         assert.strictEqual(inUse.get(replaced)?.description, 'the custom one');
         for (const kept of builtIn) {
             assert.ok(inUse.has(kept), kept);
@@ -442,7 +443,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const sounds = getScribeEnumHandler().getEnum('sound')!.getDataset();
+        const sounds = getScribeEnumHandler().getEnum('sound')!.getDataset(noNodesInUse);
         assert.ok(sounds.has('zzz.custom.sound'));
         assert.ok(!sounds.has('zzz.other.sound'));
         assert.deepStrictEqual(enumKeys('zzzotherversion'), []);

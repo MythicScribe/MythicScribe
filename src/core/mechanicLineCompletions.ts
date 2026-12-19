@@ -36,7 +36,6 @@ import {
     readMechanicLine,
     type MechanicLineHere,
 } from '@core/mechanicLine';
-import type { NodeStore } from '@core/mythicnodes/nodeStore';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
@@ -62,7 +61,7 @@ class Request {
         readonly fileType: FileTypeInfo | undefined,
         /** The character typed last; undefined when the user asked for completions. */
         readonly trigger: string | undefined,
-        /** The Nodes in use, whose Lambda Mechanics a line can name. */
+        /** The Nodes in use: the metaskills and Lambda Mechanics that a line can name. */
         readonly nodes: NodesInUse,
         /** The columns of one indent in the editor. */
         readonly indent = 2
@@ -215,19 +214,8 @@ const nextOfLine: Part = {
     },
 };
 
-/** What gives the metaskills by their names: the extension's store. */
-type MetaskillLookup = Pick<NodeStore, 'namedNodesOf'>;
-
-/** The store whose metaskills complete. Until it is set, none. */
-let nodes: MetaskillLookup = { namedNodesOf: () => new Map() };
-
-/** Sets the store whose metaskills the completions offer: the extension's. */
-export function setNodesForCompletions(store: MetaskillLookup): void {
-    nodes = store;
-}
-
-/** The metaskills of the store, each with the snippet text after its name. */
-function metaskills(after: string): CompletionItem[] {
+/** The metaskills of the Nodes in use, each with the snippet text after its name. */
+function metaskills(after: string, nodes: NodesInUse): CompletionItem[] {
     return [...nodes.namedNodesOf('metaskill').keys()].map((name) => snippet(name, name + after));
 }
 
@@ -250,7 +238,7 @@ const conditionsOfLine: Part = {
         if (isConditionAction(word)) {
             const argument = getArgumentEnum(word);
             const castsMetaskill = !!argument && drawsFromEveryNodeOf(argument, 'metaskill');
-            return castsMetaskill ? metaskills(' $0') : operators();
+            return castsMetaskill ? metaskills(' $0', request.nodes) : operators();
         }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
             return [...brackets(request.row), ...objectsOf('condition', request.nodes)];
@@ -420,7 +408,9 @@ const metaskillsOfSkill: Part = {
         const name = here?.on === 'object' ? here.object?.name : undefined;
         // The whole name before the `:` is the prefix: it names a metaskill yet to be written.
         const afterPrefix = name !== undefined && metaskillOf(`${name}:`) === '';
-        return here?.lines === 'mechanic' && afterPrefix ? metaskills('{$0}') : undefined;
+        return here?.lines === 'mechanic' && afterPrefix
+            ? metaskills('{$0}', request.nodes)
+            : undefined;
     },
 };
 
@@ -497,7 +487,7 @@ const attributeValues: Part = {
         if (!values) {
             return undefined;
         }
-        return [...values.getDataset()].map(([value, { description }]) => ({
+        return [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
             label: value,
             kind: CompletionItemKind.Enum,
             detail: description,
