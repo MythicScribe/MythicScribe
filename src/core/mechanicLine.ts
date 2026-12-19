@@ -661,36 +661,29 @@ class Reader {
 
     private readValue(frame: ValueFrame, char: string) {
         if (char === ';' || char === '}') {
-            this.endValueWord(frame);
-            this.stack.pop();
-            const args = this.top as ArgsFrame;
-            if (this.listeners.braces) {
-                this.keepValue(args);
-            }
-            this.readArgs(args, char);
-            return;
-        }
-        if (char === '[' && !frame.started) {
-            const args = this.stack[this.stack.length - 2] as ArgsFrame;
-            const attribute = args.attribute?.attribute;
-            this.stack.push({
-                kind: 'list',
-                type: this.listType(attribute),
-                expectName: false,
-                nested: true,
-                attribute,
-                objects: [],
-            });
-        } else if (char === '{' && frame.word) {
-            const object = this.objectOf(frame.word);
-            this.stack.push(
-                object ? { kind: 'args', object, written: [] } : { kind: 'skip', closer: '}' }
-            );
+            this.closeValue(frame, char);
         } else if (isSpace(char) || char === ',') {
             this.endValueWord(frame);
             frame.entryNext ||= char === ',';
-            return;
-        } else if (!this.skipOpened(char)) {
+        } else {
+            this.readValueChar(frame, char);
+        }
+    }
+
+    /** Ends the value at a `;` or a `}`, which the attributes around it then read. */
+    private closeValue(frame: ValueFrame, char: string) {
+        this.endValueWord(frame);
+        this.stack.pop();
+        const args = this.top as ArgsFrame;
+        if (this.listeners.braces) {
+            this.keepValue(args);
+        }
+        this.readArgs(args, char);
+    }
+
+    /** Reads a character of the value that neither ends it nor is a space or a `,`. */
+    private readValueChar(frame: ValueFrame, char: string) {
+        if (!this.openInValue(frame, char) && !this.skipOpened(char)) {
             if (frame.word) {
                 frame.word.text += char;
             } else {
@@ -704,6 +697,34 @@ class Reader {
         if (!isBlank(char)) {
             frame.entryNext = char === '=';
         }
+    }
+
+    /**
+     * Opens a list at a `[` that starts the value, or the attributes of an object at a `{` after
+     * its name; says whether it opened one.
+     */
+    private openInValue(frame: ValueFrame, char: string): boolean {
+        if (char === '[' && !frame.started) {
+            const args = this.stack[this.stack.length - 2] as ArgsFrame;
+            const attribute = args.attribute?.attribute;
+            this.stack.push({
+                kind: 'list',
+                type: this.listType(attribute),
+                expectName: false,
+                nested: true,
+                attribute,
+                objects: [],
+            });
+            return true;
+        }
+        if (char === '{' && frame.word) {
+            const object = this.objectOf(frame.word);
+            this.stack.push(
+                object ? { kind: 'args', object, written: [] } : { kind: 'skip', closer: '}' }
+            );
+            return true;
+        }
+        return false;
     }
 
     /**
