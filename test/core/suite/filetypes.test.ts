@@ -7,7 +7,7 @@ import { defaultSettings } from '../defaultSettings';
 import { quiet } from '../quietLogger';
 import { shippedFileTypes } from '../shippedDatasets';
 import { useDatasets } from '../useDatasets';
-import { getFileType, isMythicFile } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 suite('File types', () => {
     /** The types whose regex a path matches. */
@@ -75,8 +75,8 @@ suite('File types', () => {
         test('a file type has the pattern of the data, and the others theirs, and the log names it once', () => {
             usePattern('Mob', 'Mobs(');
 
-            assert.strictEqual(getFileType(mobs)?.key, 'mob');
-            assert.strictEqual(getFileType(skills)?.key, 'metaskill');
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(mobs)?.key, 'mob');
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(skills)?.key, 'metaskill');
             assert.strictEqual(warnings.length, 1, warnings.join('\n'));
             assert.ok(warnings[0].includes('`Mob`'), warnings[0]);
             assert.ok(warnings[0].includes('Mobs('), warnings[0]);
@@ -85,8 +85,8 @@ suite('File types', () => {
         test('no folder is the MythicMobs folder, and the log says so', () => {
             usePattern('MythicMobs', 'Mythic(');
 
-            assert.strictEqual(isMythicFile(mobs), false);
-            assert.strictEqual(isMythicFile(skills), false);
+            assert.strictEqual(datasetsInUse().fileTypes.isMythicFile(mobs), false);
+            assert.strictEqual(datasetsInUse().fileTypes.isMythicFile(skills), false);
             assert.strictEqual(warnings.length, 1, warnings.join('\n'));
         });
     });

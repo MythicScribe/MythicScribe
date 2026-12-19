@@ -20,7 +20,7 @@ import {
     startsComment,
     symbolBefore,
 } from '@core/textPlaces';
-import { registryOf, datasetsInUse } from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 /** What the completions say of a tag, and write for it. */
 interface CommentTag {
@@ -72,7 +72,7 @@ const commentTags: Record<CommentTags, CommentTag> = {
         values: {
             before: /^@extend\s+([^\s{},]*)$/,
             kind: CompletionItemKind.Class,
-            names: () => registryOf('mechanic')?.mechanicClasses ?? [],
+            names: () => datasetsInUse().registries.of('mechanic')?.mechanicClasses ?? [],
         },
     },
     author: {

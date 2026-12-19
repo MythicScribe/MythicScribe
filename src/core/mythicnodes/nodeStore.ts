@@ -17,7 +17,8 @@ import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
 import { type NodeKind } from '@core/fileType';
 import { getLogger } from '@core/log';
 import { getMobVariables } from '@core/schemas/actions/getMobVariables';
-import { lookedUpName, optionsAskedOf } from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { optionsAskedOf } from '@core/datasets/composedEnums';
 
 import { MythicNode, NodeLink } from './MythicNode';
 import type { NodeInUse, NodesInUse } from './nodesInUse';
@@ -94,7 +95,7 @@ type AskedValues = Map<string, (string | undefined)[]>;
 
 /** A kind of Node and a name, as one key: equal for the names that the Plugin takes for one. */
 function nameKey(type: NodeKind, name: string): string {
-    return `${type}:${lookedUpName(type, name)}`;
+    return `${type}:${datasetsInUse().fileTypes.lookedUpName(type, name)}`;
 }
 
 /** Adds a value to the list of a key. */
@@ -853,7 +854,7 @@ export class NodeStore implements NodesInUse {
     private namesBuiltOn(nodes: readonly MythicNode[]): Map<string, AskedName> {
         const askedOf = new Map<NodeKind, string[]>();
         const optionsOf = (type: NodeKind): string[] => {
-            const options = askedOf.get(type) ?? optionsAskedOf(type);
+            const options = askedOf.get(type) ?? optionsAskedOf(datasetsInUse().enums, type);
             askedOf.set(type, options);
             return options;
         };

@@ -15,7 +15,7 @@ import {
     useEditorDatasets,
     useShippedDatasets,
 } from '../editorProviders';
-import { getNodeFileType, registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // Plugins of these tests only, so that new data cannot change what they check.
 const PLUGIN_A = 'SharedNamesA';
@@ -39,7 +39,7 @@ function mechanic(plugin: string, names: string[], attributes: string[] = []): M
     };
 }
 
-const registry = () => registryOf('mechanic')!;
+const registry = () => datasetsInUse().registries.of('mechanic')!;
 
 /** The completions of Mechanics, each as `<label>` or `<label> (<description of the label>)`. */
 function offered(): string[] {
@@ -67,7 +67,7 @@ async function attributesAtEnd(content: string): Promise<string[]> {
 function findingsOf(text: string): string[] {
     const uri = URI.file('/srv/MythicMobs/Mobs/sharednames.yml').toString();
     const store = new NodeStore();
-    store.replaceAll([{ uri, fileType: getNodeFileType(uri)!, text }]);
+    store.replaceAll([{ uri, fileType: datasetsInUse().fileTypes.getNodeFileType(uri)!, text }]);
     return store.findingsOf(uri).map(({ message }) => message);
 }
 

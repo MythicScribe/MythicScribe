@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { builtInNamesOf } from '../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../src/core/datasets/datasetsInUse';
 import {
     type BuiltInDatasets,
     parsePublishedDatasets,
@@ -79,7 +79,7 @@ export function shippedSigns(type: ObjectTypeId): string[] {
  * shipped File types are in use. A test names that Enum through this, as the data can rename it.
  */
 export function shippedBuiltInNames(kind: NodeKind): string {
-    const names = builtInNamesOf(kind);
+    const names = datasetsInUse().fileTypes.builtInNamesOf(kind);
     assert.ok(names, `the shipped File type ${kind} has Built-in names`);
     return names;
 }

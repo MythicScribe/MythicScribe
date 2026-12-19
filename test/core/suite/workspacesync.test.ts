@@ -16,7 +16,7 @@ import { nodeDatasetHost } from '../nodeDatasetHost';
 import { shippedFileTypes, shippedNodeFileTypeOfOtherPlugin } from '../shippedDatasets';
 import { customDatasetFile } from '../testDatasets';
 import { useDatasets } from '../useDatasets';
-import { getFileType } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const mobs = 'file:///w/MythicMobs/Mobs';
 
@@ -1586,7 +1586,7 @@ suite('The sync of the store with the workspace', () => {
 
             await sync.scan();
 
-            assert.strictEqual(getFileType(config)?.key, 'config-mobs');
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(config)?.key, 'config-mobs');
             assert.strictEqual(store.nodeCount(), 0);
         });
     });

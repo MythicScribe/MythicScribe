@@ -15,7 +15,7 @@ import type { NodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { whatIsAt } from '../../../src/core/whatIsAt';
-import { getFileType, getNodeFileType } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 /*
  * What is at an offset of a text (`whatIsAt`), and what the hover there says (`hoverAt`), on the
@@ -30,7 +30,7 @@ const lambdaFile = URI.file('/srv/MythicMobs/Skills/hover.yml').toString();
 /** The text without its `|`, the offset of the `|`, and the file type of the document. */
 function at(textWithCursor: string, uri: string) {
     const { text, offset } = splitCursor(textWithCursor);
-    return { text, offset, fileType: getFileType(uri) };
+    return { text, offset, fileType: datasetsInUse().fileTypes.getFileType(uri) };
 }
 
 /** The hover at the `|` of the text of a document, a mob file if not given. */
@@ -271,7 +271,7 @@ suite('What is at an offset, and its hover', () => {
             const store = new NodeStore();
             store.replaceDocument(
                 lambdaFile,
-                getNodeFileType(lambdaFile)!,
+                datasetsInUse().fileTypes.getNodeFileType(lambdaFile)!,
                 [
                     '# @mechanic',
                     `# Opens ${LINK}`,
@@ -338,7 +338,7 @@ suite('What is at an offset, and its hover', () => {
 
         test('a file with no file type has no hover', () => {
             const none = URI.file('/srv/MythicMobs/notype.yml').toString();
-            assert.strictEqual(getFileType(none), undefined);
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(none), undefined);
             assert.strictEqual(
                 hoverOf('a:\n  Skills:\n  - dam|age{a=1}', undefined, none),
                 undefined
@@ -385,7 +385,11 @@ suite('What is at an offset, and its hover', () => {
 
         test("the links of the Tool hooks come after a Link's hover, with no range of their own", () => {
             const store = new NodeStore();
-            store.replaceDocument(mobFile, getNodeFileType(mobFile)!, 'Zed:\n  Health: 1\n');
+            store.replaceDocument(
+                mobFile,
+                datasetsInUse().fileTypes.getNodeFileType(mobFile)!,
+                'Zed:\n  Health: 1\n'
+            );
             assert.deepStrictEqual(hoverOf('Rider:\n  Mount: Z|ed', store), {
                 contents: [
                     'Type: mob\n\n',
@@ -400,7 +404,7 @@ suite('What is at an offset, and its hover', () => {
         /** A store where two files define the mob `Zed`, the first with a description. */
         function twoZeds(): NodeStore {
             const store = new NodeStore();
-            const type = getNodeFileType(mobFile)!;
+            const type = datasetsInUse().fileTypes.getNodeFileType(mobFile)!;
             store.replaceDocument(mobFile, type, '# The first\nZed:\n  Health: 1\n');
             store.replaceDocument(otherMobFile, type, 'Zed:\n  Health: 2\n');
             return store;

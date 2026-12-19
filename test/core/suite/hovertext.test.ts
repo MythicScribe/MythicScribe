@@ -17,7 +17,7 @@ import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
 import { byPlugin, useDatasets } from '../useDatasets';
-import { headingOf, registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const nowhere = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
@@ -337,10 +337,10 @@ suite('The text of a hover', () => {
 const HOVER_TAGS =
     '?utm_source=mythicscribe&utm_medium=referral&utm_campaign=wiki&utm_content=hover';
 
-const registry = () => registryOf('mechanic')!;
+const registry = () => datasetsInUse().registries.of('mechanic')!;
 
 /** The heading of the Mechanics' Object type, as the shipped data names it. */
-const heading = () => headingOf(registry().objectType);
+const heading = () => datasetsInUse().objectTypes.headingOf(registry().objectType);
 
 /** Puts in use the shipped Object types with these Mechanics, in their order. */
 function useMechanics(...mechanics: Mechanic[]): void {

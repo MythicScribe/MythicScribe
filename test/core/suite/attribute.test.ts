@@ -5,7 +5,7 @@ import { readLegacyMechanics } from '../../../src/core/datasets/legacyDatasets';
 import { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
-import { registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { useDatasets } from '../useDatasets';
 
 function attribute(fields: Partial<Attribute>): MythicAttribute {
@@ -18,7 +18,7 @@ function attribute(fields: Partial<Attribute>): MythicAttribute {
             link: '',
             attributes: [{ name: ['tested'], description: '', default_value: '', ...fields }],
         },
-        registryOf('mechanic')!
+        datasetsInUse().registries.of('mechanic')!
     );
     return mechanic.getMyAttributes()[0];
 }
@@ -215,7 +215,8 @@ suite('Attribute', () => {
             { shipped: ['objectTypes'] }
         );
         assert.deepStrictEqual(
-            registryOf('mechanic')!
+            datasetsInUse()
+                .registries.of('mechanic')!
                 .getMechanicByName('InheritanceChild')!
                 .getAttributes()
                 .map((attribute) => attribute.name[0]),

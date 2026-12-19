@@ -16,16 +16,8 @@ import {
     rowsOf,
     type Word,
 } from '@core/textPlaces';
-import {
-    builtInNamesOf,
-    composedEnumHoldsWord,
-    drawsFromNodes,
-    getArgumentEnum,
-    isNodeKind,
-    nodeNamesInPlaceholder,
-    nodeSourcesOf,
-    datasetsInUse,
-} from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { composedEnumHoldsWord, drawsFromNodes, nodeSourcesOf } from '@core/datasets/composedEnums';
 
 /** Where a Link is written. */
 type LinkKind =
@@ -92,7 +84,7 @@ type EnumName = Required<NamedWord>;
  * `reagentvalue` from stats after `stat.`.
  */
 function nameInEnum(identifier: string | undefined, word: Word): EnumName | undefined {
-    const sources = identifier ? nodeSourcesOf(identifier) : [];
+    const sources = identifier ? nodeSourcesOf(datasetsInUse().enums, identifier) : [];
     const prefix = sources
         .map((source) => source.prefix)
         .filter((before) => word.text.startsWith(before))
@@ -122,7 +114,7 @@ function enumLink(kind: LinkKind, { nodeKinds, word, fromEnum }: NamedWord): Lin
  * names count too.
  */
 export function isBuiltInName(kind: NodeKind, name: string): boolean {
-    const list = builtInNamesOf(kind);
+    const list = datasetsInUse().fileTypes.builtInNamesOf(kind);
     return list !== undefined && isInList(list, name);
 }
 
@@ -162,7 +154,13 @@ export function isNamed(
     nodes: NodesInUse
 ): boolean {
     const held =
-        link.fromEnum && composedEnumHoldsWord(link.fromEnum.identifier, link.fromEnum.word, nodes);
+        link.fromEnum &&
+        composedEnumHoldsWord(
+            datasetsInUse().enums,
+            link.fromEnum.identifier,
+            link.fromEnum.word,
+            nodes
+        );
     if (held !== undefined) {
         return held;
     }
@@ -234,7 +232,7 @@ function findOptionLinks(text: string, fileType: LinkFileType, nodes: NodesInUse
         return [];
     }
     const starts = lineStarts(text);
-    const ownKind = isNodeKind(fileType.key) ? fileType.key : undefined;
+    const ownKind = datasetsInUse().fileTypes.isNodeKind(fileType.key) ? fileType.key : undefined;
     return findSchemaLinks(text, fileType.schema, ownKind, nodes).map(
         ({ named, option, line, element }) => ({
             ...enumLink(element.template ? 'template' : 'option', {
@@ -433,9 +431,10 @@ function findSkillLinks(objects: readonly LineObject[]): Link[] {
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
 function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Link[] {
-    const actions = datasetsInUse()
-        .conditionActions.names()
-        .filter((action) => drawsFromNodes(getArgumentEnum(action)));
+    const { conditionActions, enums } = datasetsInUse();
+    const actions = conditionActions
+        .names()
+        .filter((action) => drawsFromNodes(enums, conditionActions.argumentEnum(action)));
     if (actions.length === 0) {
         return [];
     }
@@ -447,7 +446,10 @@ function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Li
             return [];
         }
         const start = match.index + match[0].length - match[2].length;
-        const named = nameInEnum(getArgumentEnum(match[1]), { text: match[2], start });
+        const named = nameInEnum(conditionActions.argumentEnum(match[1]), {
+            text: match[2],
+            start,
+        });
         return named ? [enumLink('conditionAction', named)] : [];
     });
 }
@@ -460,13 +462,13 @@ function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Li
  */
 function findPlaceholderLinks(text: string, nodes: NodesInUse): Link[] {
     return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
-        nodeNamesInPlaceholder(match[1], (name) => NAME.test(name), nodes).flatMap(
-            ({ node, name, start }) => {
+        datasetsInUse()
+            .placeholders.nodeNamesIn(match[1], (name) => NAME.test(name), nodes)
+            .flatMap(({ node, name, start }) => {
                 const word = { text: name, start: match.index + 1 + start };
                 const named = nameInEnum(node.caseName, word);
                 return named ? [enumLink('placeholder', named)] : [];
-            }
-        )
+            })
     );
 }
 
@@ -481,7 +483,7 @@ function findCommentLinks(text: string): Link[] {
     // twice: a long run of blank rows or letters takes no longer than its length.
     for (const match of text.matchAll(/@(\w+)(?:-[\w-]*\s*|\s+(?:[\w-]+\s*)?)?:(.+)/g)) {
         const kind = match[1];
-        if (!isNodeKind(kind) || !opensCommentRow(text, match.index)) {
+        if (!datasetsInUse().fileTypes.isNodeKind(kind) || !opensCommentRow(text, match.index)) {
             continue;
         }
         const namesStart = match.index + match[0].length - match[2].length;

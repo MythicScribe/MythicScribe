@@ -13,7 +13,7 @@ import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick } from '../quick';
 import { shippedBuiltInNames, shippedDatasets, shippedFileTypes } from '../shippedDatasets';
 import { listing, useDatasets, useNodeDatasets } from '../useDatasets';
-import { builtInNamesOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const a = 'untitled:a.yml';
 const b = 'untitled:b.yml';
@@ -810,7 +810,9 @@ suite('The document store', () => {
             const item = nodeFileType('item', {
                 Template: { type: 'csv', of: 'item', template: true, description: '' },
             });
-            useCases(true, { enums: { [builtInNamesOf('item')!]: listing('DIAMOND') } });
+            useCases(true, {
+                enums: { [datasetsInUse().fileTypes.builtInNamesOf('item')!]: listing('DIAMOND') },
+            });
             store.replaceDocument(a, item, 'Sword:\n  Template: DIAMOND\n');
 
             assert.deepStrictEqual(findings(a), [
@@ -821,7 +823,7 @@ suite('The document store', () => {
         for (const kind of ['mob', 'stat', 'item', 'metaskill']) {
             test(`the exact name of a ${kind} counts: in another case it is a missing Node`, () => {
                 // A kind has missing Nodes only once its list of Built-in names, if any, is loaded.
-                const builtInNames = builtInNamesOf(kind);
+                const builtInNames = datasetsInUse().fileTypes.builtInNamesOf(kind);
                 if (builtInNames) {
                     useCases(true, { enums: { [builtInNames]: listing() } });
                 }

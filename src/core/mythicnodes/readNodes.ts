@@ -26,7 +26,8 @@ import {
     unquoted,
 } from '@core/textPlaces';
 import { disabledPluginMessage, unknownNameMessage } from '@core/unknownNames';
-import { optionsAskedOf, registryOf } from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { optionsAskedOf } from '@core/datasets/composedEnums';
 
 import { getMechanicFromComment } from './comment-parser/comment-parser';
 import { MobMythicNode, MythicNode } from './MythicNode';
@@ -159,7 +160,7 @@ export function readNodes(
     readUnknownNames(file.objects, range, reading, nodes);
     readRepeatedKeys(text, fileType, range, reading);
     const links = findLinks(file);
-    const askedOptions = optionsAskedOf(fileType.kind);
+    const askedOptions = optionsAskedOf(datasetsInUse().enums, fileType.kind);
     readToolHookMarks(file, uri, range, reading);
     for (const { start, keyRow, key, end } of file.nodePlaces) {
         const keyEnd = key.start + key.text.length;
@@ -265,7 +266,8 @@ function readUnknownNames(
 ): void {
     const known = new Map<ObjectTypeId, string[]>();
     const namesOf = (type: ObjectTypeId) => {
-        const names = known.get(type) ?? registryOf(type)?.namesWith(nodes) ?? [];
+        const names =
+            known.get(type) ?? datasetsInUse().registries.of(type)?.namesWith(nodes) ?? [];
         known.set(type, names);
         return names;
     };
@@ -273,7 +275,7 @@ function readUnknownNames(
         if (!type || mechanic || name === '' || name.includes('<')) {
             continue;
         }
-        const plugins = registryOf(type)?.disabledPluginsOf(name) ?? [];
+        const plugins = datasetsInUse().registries.of(type)?.disabledPluginsOf(name) ?? [];
         if (plugins.length > 0) {
             reading.findings.push({
                 check: 'disabled-plugin-name',

@@ -13,10 +13,7 @@ import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { listing, useDatasets } from '../useDatasets';
-import {
-    parseWrittenPlaceholder,
-    placeholderCompletionsAt,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 function placeholder(fields: Partial<Placeholder> = {}): Placeholder {
     return { aliases: [], description: '', returnType: 'ALL', ...fields };
@@ -33,9 +30,9 @@ function usePlaceholders(
 
 /** Each segment that a written placeholder reads to, as `node name start-end`. */
 function segmentsOf(written: string): string[] {
-    return parseWrittenPlaceholder(written, noNodesInUse).segments.map(
-        ({ node, name, start, end }) => `${node} ${name} ${start}-${end}`
-    );
+    return datasetsInUse()
+        .placeholders.parseWritten(written, noNodesInUse)
+        .segments.map(({ node, name, start, end }) => `${node} ${name} ${start}-${end}`);
 }
 
 suite('A written placeholder', () => {
@@ -60,7 +57,7 @@ suite('A written placeholder', () => {
 
     test('each segment, with its place', () => {
         assert.deepStrictEqual(
-            parseWrittenPlaceholder('caster.stat.STR', noNodesInUse).parsed,
+            datasetsInUse().placeholders.parseWritten('caster.stat.STR', noNodesInUse).parsed,
             true
         );
         assert.deepStrictEqual(segmentsOf('caster.stat.STR'), [
@@ -80,7 +77,10 @@ suite('A written placeholder', () => {
     });
 
     test('a `.` in an argument group does not end the segment', () => {
-        const parsed = parseWrittenPlaceholder('caster.var.x.clamp{min=1.5;max=2.5}', noNodesInUse);
+        const parsed = datasetsInUse().placeholders.parseWritten(
+            'caster.var.x.clamp{min=1.5;max=2.5}',
+            noNodesInUse
+        );
         assert.strictEqual(parsed.parsed, true);
         assert.deepStrictEqual(segmentsOf('caster.var.x.clamp{min=1.5;max=2.5}'), [
             'caster caster 0-6',
@@ -91,7 +91,10 @@ suite('A written placeholder', () => {
     });
 
     test('the segments up to the first unknown one, and that it did not parse', () => {
-        const parsed = parseWrittenPlaceholder('caster.nothing.STR', noNodesInUse);
+        const parsed = datasetsInUse().placeholders.parseWritten(
+            'caster.nothing.STR',
+            noNodesInUse
+        );
         assert.strictEqual(parsed.parsed, false);
         assert.deepStrictEqual(segmentsOf('caster.nothing.STR'), ['caster caster 0-6']);
     });
@@ -100,7 +103,9 @@ suite('A written placeholder', () => {
 /** The labels that complete at the `|` of a row. */
 function labelsAt(rowWithCursor: string): string[] | undefined {
     const { text, offset } = splitCursor(rowWithCursor);
-    return placeholderCompletionsAt(text, offset, noNodesInUse)?.map(({ label }) => label);
+    return datasetsInUse()
+        .placeholders.completionsAt(text, offset, noNodesInUse)
+        ?.map(({ label }) => label);
 }
 
 suite('Placeholder completions', () => {
@@ -164,10 +169,9 @@ suite('Placeholder completions of a placeholder that another one goes on from', 
             assert.deepStrictEqual(labelsAt('  - message{m=<caster.|'), ['item>', 'item']);
             const row = '  - message{m=<caster.';
             assert.deepStrictEqual(
-                placeholderCompletionsAt(row, row.length, noNodesInUse)?.map((item) => [
-                    item.detail,
-                    item.documentation,
-                ]),
+                datasetsInUse()
+                    .placeholders.completionsAt(row, row.length, noNodesInUse)
+                    ?.map((item) => [item.detail, item.documentation]),
                 Array(2).fill(['ITEM', { kind: 'markdown', value: 'The item in hand' }])
             );
             assert.deepStrictEqual(labelsAt('  - message{m=<caster.item.|'), [
@@ -190,7 +194,8 @@ suite('Placeholder segments', () => {
 
     /** Whether `caster.<kind>.<value>` reads to its end, so `value` is of that kind. */
     function isOfKind(kind: string, value: string): boolean {
-        return parseWrittenPlaceholder(`caster.${kind}.${value}`, noNodesInUse).parsed;
+        return datasetsInUse().placeholders.parseWritten(`caster.${kind}.${value}`, noNodesInUse)
+            .parsed;
     }
 
     // A written placeholder is split on `.`, so a Vector with decimals cannot be read whole.
@@ -222,7 +227,10 @@ suite('Placeholders', () => {
             'caster.absorption': placeholder({ aliases: ['caster.absorb'] }),
         });
         assert.deepStrictEqual(labelsAt('<caster.|'), ['absorption', 'absorb']);
-        assert.strictEqual(parseWrittenPlaceholder('caster.absorb', noNodesInUse).parsed, true);
+        assert.strictEqual(
+            datasetsInUse().placeholders.parseWritten('caster.absorb', noNodesInUse).parsed,
+            true
+        );
     });
 
     test('a placeholder completes with its description and the type it returns', () => {
@@ -232,7 +240,11 @@ suite('Placeholders', () => {
                 returnType: 'Double',
             }),
         });
-        const [absorption] = placeholderCompletionsAt('<caster.', 8, noNodesInUse)!;
+        const [absorption] = datasetsInUse().placeholders.completionsAt(
+            '<caster.',
+            8,
+            noNodesInUse
+        )!;
         assert.deepStrictEqual(shownWith(absorption), {
             text: 'The absorption health',
             type: 'Double',
@@ -339,7 +351,11 @@ suite('Meta keywords', () => {
                 },
             ]
         );
-        const [round] = placeholderCompletionsAt('<caster.absorption.', 19, noNodesInUse)!;
+        const [round] = datasetsInUse().placeholders.completionsAt(
+            '<caster.absorption.',
+            19,
+            noNodesInUse
+        )!;
         assert.strictEqual(round.label, 'round');
         assert.deepStrictEqual(shownWith(round), {
             text: 'The value rounded to an integer',
@@ -375,9 +391,9 @@ suite('Meta keywords', () => {
 
         /** The segments that a written placeholder reads to. */
         function readSegments(written: string): string[] {
-            return parseWrittenPlaceholder(written, noNodesInUse).segments.map(({ node }) =>
-                node.toString()
-            );
+            return datasetsInUse()
+                .placeholders.parseWritten(written, noNodesInUse)
+                .segments.map(({ node }) => node.toString());
         }
 
         test('a placeholder with two Meta keywords with arguments reads to its end', () => {

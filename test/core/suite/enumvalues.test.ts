@@ -6,7 +6,7 @@ import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { setSettings } from '../../../src/core/settings';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { defaultSettings } from '../defaultSettings';
-import { registryOf, datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { useDatasets } from '../useDatasets';
 
 // Built-in Datasets of this test alone, with Custom datasets on top.
@@ -160,7 +160,7 @@ suite('The values of an Enum', () => {
 
     /** Whether the Mechanic `zzz` has the attribute. */
     function hasAttribute(name: string): boolean {
-        const mechanic = registryOf('mechanic')!.getMechanicByName('zzz');
+        const mechanic = datasetsInUse().registries.of('mechanic')!.getMechanicByName('zzz');
         assert.ok(mechanic);
         return mechanic.getAttributeByName(name) !== undefined;
     }

@@ -55,7 +55,10 @@ export interface CustomObjectTypes {
 export class ObjectTypes {
     private readonly types = new Map<ObjectTypeId, ObjectTypeInUse>();
     private readonly signs: Sign[] = [];
-    /** The signs that count in an entry of each type asked about: see {@link signsInEntry}. */
+    /**
+     * The signs that count in an entry of each type asked about: see
+     * {@link ObjectTypes.signsInEntry}.
+     */
     private readonly inEntry = new Map<ObjectTypeId | undefined, readonly Sign[]>();
     private readonly inValues: readonly Sign[];
 

@@ -5,14 +5,14 @@ import { type NodeFile, NodeStore } from '../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../src/core/settings';
 import { defaultSettings } from './defaultSettings';
 import { useDatasets } from './useDatasets';
-import { getNodeFileType } from '../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../src/core/datasets/datasetsInUse';
 
 const uriOf = (name: string) => `file:///w/MythicMobs/${name}`;
 
 /** A document of a workspace, with the file type that its path has in the Datasets in use. */
 export function nodeFile(name: string, text: string): NodeFile {
     const uri = uriOf(name);
-    const fileType = getNodeFileType(uri);
+    const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
     assert.ok(fileType, `${name} has a file type of Nodes`);
     return { uri, fileType, text };
 }

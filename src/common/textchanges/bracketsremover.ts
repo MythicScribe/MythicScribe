@@ -3,7 +3,7 @@ import { retriggerCompletionsCommand } from '@common/constants';
 import { ConfigProvider } from '@common/providers/configProvider';
 import { fromVsUri } from '@common/utils/vscodeValues';
 
-import { isMythicFile } from '../../core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../core/datasets/datasetsInUse';
 
 let lastexecutiontime = 0;
 
@@ -16,7 +16,7 @@ export function removeBracketsTextListener() {
         const editor = event.textEditor;
         if (
             !ConfigProvider.registry.generic.get('enableEmptyBracketsAutomaticRemoval') ||
-            !isMythicFile(fromVsUri(editor.document.uri))
+            !datasetsInUse().fileTypes.isMythicFile(fromVsUri(editor.document.uri))
         ) {
             return;
         }

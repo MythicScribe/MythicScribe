@@ -9,7 +9,7 @@ import { extensionSettings } from '../../../src/common/providers/configProvider'
 import { setSettings } from '../../../src/core/settings';
 import { waitForMythicScript } from '..';
 import { useShippedDatasets } from '../editorProviders';
-import { getFileType } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 suite('Extension Test Suite', () => {
     vscode.window.showInformationMessage('Start all tests.');
@@ -40,7 +40,7 @@ suite('Extension Test Suite', () => {
         useShippedDatasets();
         setSettings(extensionSettings);
         assert.strictEqual(
-            getFileType(document.uri.toString())?.key,
+            datasetsInUse().fileTypes.getFileType(document.uri.toString())?.key,
             'metaskill',
             'The opened file should be recognized as a skill file'
         );

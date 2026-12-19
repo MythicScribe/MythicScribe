@@ -11,11 +11,7 @@ import type { Check, CheckLevel } from '../../../src/core/packageData';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
-import {
-    getNodeFileType,
-    registryOf,
-    datasetsInUse,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 
@@ -56,7 +52,11 @@ suite('disabled-plugin-name', () => {
 
     /** The Findings of a text in a metaskill file, each as `<check> <text at its range>: <message>`. */
     function findings(text: string): string[] {
-        store.replaceDocument(skillsFile, getNodeFileType(skillsFile)!, text);
+        store.replaceDocument(
+            skillsFile,
+            datasetsInUse().fileTypes.getNodeFileType(skillsFile)!,
+            text
+        );
         const rows = text.split('\n');
         return store
             .findingsOf(skillsFile)
@@ -137,7 +137,9 @@ suite('disabled-plugin-name', () => {
 
         disabled = new Set();
         // As the extension does: the store reads its documents again for a new set of Datasets.
-        const stopReadingAgain = onDidPutInUse(() => store.readAllAgain(getNodeFileType));
+        const stopReadingAgain = onDidPutInUse(() =>
+            store.readAllAgain((uri) => datasetsInUse().fileTypes.getNodeFileType(uri))
+        );
         try {
             assert.ok(await readAndUseDatasets(nodeDatasetHost(storage)));
             assert.deepStrictEqual(
@@ -146,7 +148,7 @@ suite('disabled-plugin-name', () => {
             );
             for (const registry of datasetsInUse()
                 .objectTypes.ids()
-                .map((id) => registryOf(id)!)) {
+                .map((id) => datasetsInUse().registries.of(id)!)) {
                 for (const name of ['model', 'enchant', 'zzzqqqxxx']) {
                     assert.deepStrictEqual(registry.disabledPluginsOf(name), []);
                 }

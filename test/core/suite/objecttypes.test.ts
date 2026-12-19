@@ -28,12 +28,7 @@ import { nodeDatasetHost } from '../nodeDatasetHost';
 import { quiet } from '../quietLogger';
 import { checkoutRoot, shippedDatasets, shippedSigns } from '../shippedDatasets';
 import { customDatasetFile } from '../testDatasets';
-import {
-    datasetsInUse,
-    getFileType,
-    getNodeFileType,
-    registryOf,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const mobs = 'file:///w/MythicMobs/Mobs/a.yml';
 const quests = 'file:///w/MythicMobs/Quests/q.yml';
@@ -160,7 +155,7 @@ suite('Object types', () => {
     }
 
     function fileTypeOf(uri: string): FileTypeInfo {
-        const fileType = getFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getFileType(uri);
         assert.ok(fileType, `${uri} has no file type`);
         return fileType;
     }
@@ -197,7 +192,7 @@ suite('Object types', () => {
 
     /** The Findings of a text, as `check: message` up to its first stop. */
     function findings(text: string, uri: string): string[] {
-        const fileType = getNodeFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         const store = new NodeStore();
         store.replaceDocument(uri, fileType, text);
@@ -342,8 +337,8 @@ suite('Object types', () => {
             assert.deepStrictEqual(fileTypeOf(quests).lineKeys('objective'), ['Objectives']);
             await load();
             try {
-                assert.strictEqual(registryOf('reward'), undefined);
-                assert.strictEqual(getFileType(quests), undefined);
+                assert.strictEqual(datasetsInUse().registries.of('reward'), undefined);
+                assert.strictEqual(datasetsInUse().fileTypes.getFileType(quests), undefined);
                 assert.deepStrictEqual(datasetsInUse().schemas.lineKeys('quest', 'objective'), []);
                 // Any sign starts an object there, and `$` is none any more.
                 assert.strictEqual(objectAt('a:\n  Zzz:\n  - x $mon|ey'), undefined);
@@ -438,8 +433,8 @@ suite('Object types', () => {
 
         assertLeftOut('objectTypes.ZzzCapital', /lower-case letters and digits/);
         assertLeftOut('objectTypes.zzztask.followedBy', /no Object type is called zzznosuch/);
-        assert.strictEqual(registryOf('ZzzCapital'), undefined);
-        assert.ok(registryOf('zzztask'));
+        assert.strictEqual(datasetsInUse().registries.of('ZzzCapital'), undefined);
+        assert.ok(datasetsInUse().registries.of('zzztask'));
     });
 
     test('the Mechanics, the signs and the followers of a type can be in files before the one that has it', async function () {
@@ -460,7 +455,10 @@ suite('Object types', () => {
 
         assert.strictEqual(inSkills('damage $par|ent'), 'zzzlate:parent known');
         assert.ok(
-            registryOf('mechanic')?.getMechanicByName('child')?.getAttributeByName('ofparent'),
+            datasetsInUse()
+                .registries.of('mechanic')
+                ?.getMechanicByName('child')
+                ?.getAttributeByName('ofparent'),
             'a Mechanic extends one of the type'
         );
         assert.deepStrictEqual([...warnings, ...errors], []);
@@ -580,16 +578,17 @@ suite('Object types', () => {
         const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
         store.replaceDocument(
             skills,
-            getNodeFileType(skills)!,
+            datasetsInUse().fileTypes.getNodeFileType(skills)!,
             '# @mechanic\n# @extend objective:Kill\nSlay:\n  Skills:\n  - delay 1\n'
         );
-        const slay = () => registryOf('mechanic')?.mechanicNamed('skill:Slay', store);
+        const slay = () =>
+            datasetsInUse().registries.of('mechanic')?.mechanicNamed('skill:Slay', store);
         assert.ok(slay()?.getAttributeByName('mob'));
 
         await load();
 
         assert.deepStrictEqual(errors, []);
-        assert.strictEqual(registryOf('objective'), undefined);
+        assert.strictEqual(datasetsInUse().registries.of('objective'), undefined);
         assert.deepStrictEqual(slay()?.getAttributes(), []);
     });
 });

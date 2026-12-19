@@ -2,7 +2,7 @@ import type { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMecha
 import type { NodeInUse } from '@core/mythicnodes/nodesInUse';
 import type { SchemaElement } from '@core/objectInfos';
 import { outgoingMarkdown } from '@core/outgoingUrls';
-import { headingOf } from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 // What a hover says about a place, as Markdown. The editor wraps it; any other front end (a
 // language server, an MCP tool) can show the same words.
@@ -34,7 +34,7 @@ function oneMechanicText(mechanic: MythicMechanic): string {
     const mechanicNames = mechanic.name.join(', ');
 
     let text = `
-### [${headingOf(mechanic.registry.objectType)}](${mechanic.link})
+### [${datasetsInUse().objectTypes.headingOf(mechanic.registry.objectType)}](${mechanic.link})
 [\`${mechanicNames}\`](${mechanic.link})
 
 

@@ -21,14 +21,7 @@ import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setLogger } from '../../../src/core/log';
 import { setSettings } from '../../../src/core/settings';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
-import {
-    getFileType,
-    getNodeFileType,
-    isMythicFile,
-    isNodeKind,
-    nodeKinds,
-    datasetsInUse,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -49,7 +42,7 @@ const ofMobs = (options: SchemaDataset) => ({ [shippedFileTypes().mob.schema!]: 
 /** The labels of the completions at the `|` of the text of a file. */
 function labelsAt(uri: string, textWithCursor: string, trigger?: string): string[] {
     const { text, offset } = splitCursor(textWithCursor);
-    const fileType = getFileType(uri);
+    const fileType = datasetsInUse().fileTypes.getFileType(uri);
     assert.ok(fileType, `${uri} has no File type`);
     return (
         completionsAt(text, offset, fileType, trigger, new NodeStore(), { indent: 2 }) ?? []
@@ -149,7 +142,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 }),
             });
 
-            const mob = getFileType(mobFile())!;
+            const mob = datasetsInUse().fileTypes.getFileType(mobFile())!;
             assert.deepStrictEqual(
                 findLinks(fileTextOf('a:\n  ZzzParents: A, B\n', mob, new NodeStore())).map(
                     ({ kind, nodeKinds, name }) => `${kind} ${nodeKinds.join('|')} ${name}`
@@ -267,7 +260,11 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             assert.deepStrictEqual(
                 findLinks(
-                    fileTextOf('a:\n  ZzzPick: Zed\n', getFileType(mobFile())!, new NodeStore())
+                    fileTextOf(
+                        'a:\n  ZzzPick: Zed\n',
+                        datasetsInUse().fileTypes.getFileType(mobFile())!,
+                        new NodeStore()
+                    )
                 ).map(({ nodeKinds, name: named }) => `${nodeKinds.join('|')} ${named}`),
                 ['mob Zed']
             );
@@ -321,7 +318,10 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         test('a Custom File type and its Schema give completions in a file of that type', () => {
             load(widgets);
 
-            assert.strictEqual(getFileType(fileIn('ZzzWidgets'))?.key, 'zzzwidget');
+            assert.strictEqual(
+                datasetsInUse().fileTypes.getFileType(fileIn('ZzzWidgets'))?.key,
+                'zzzwidget'
+            );
             assert.deepStrictEqual(labelsAt(fileIn('ZzzWidgets'), 'a:\n  |'), ['Parent']);
             assert.deepStrictEqual(errors, []);
         });
@@ -333,7 +333,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 })
             );
             load(widgets);
-            const fileType = getNodeFileType(fileIn('ZzzWidgets'));
+            const fileType = datasetsInUse().fileTypes.getNodeFileType(fileIn('ZzzWidgets'));
             assert.strictEqual(fileType?.kind, 'zzzwidget');
             const store = new NodeStore();
             const uri = fileIn('ZzzWidgets', 'w.yml');
@@ -391,7 +391,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 const uri = fileIn('ZzzWidgets', 'w.yml');
                 store.replaceDocument(
                     uri,
-                    getNodeFileType(uri)!,
+                    datasetsInUse().fileTypes.getNodeFileType(uri)!,
                     'Gear:\n  Parent: COG\nCog:\n  Parent: Gear\n'
                 );
 
@@ -408,8 +408,8 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.strictEqual(nodes, true);
             load({ fileTypes: { mob: withoutNodes } });
 
-            assert.strictEqual(getFileType(mobFile())?.key, 'mob');
-            assert.strictEqual(getNodeFileType(mobFile()), undefined);
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(mobFile())?.key, 'mob');
+            assert.strictEqual(datasetsInUse().fileTypes.getNodeFileType(mobFile()), undefined);
             assert.deepStrictEqual(errors, []);
         });
     });
@@ -445,16 +445,16 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             loadWithPluginsOff({}, plugin);
 
-            assert.ok(isMythicFile(file));
-            assert.strictEqual(getFileType(file), undefined);
-            assert.strictEqual(getNodeFileType(file), undefined);
-            assert.ok(!isNodeKind(kind));
-            assert.ok(!nodeKinds().includes(kind));
+            assert.ok(datasetsInUse().fileTypes.isMythicFile(file));
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(file), undefined);
+            assert.strictEqual(datasetsInUse().fileTypes.getNodeFileType(file), undefined);
+            assert.ok(!datasetsInUse().fileTypes.isNodeKind(kind));
+            assert.ok(!datasetsInUse().fileTypes.nodeKinds().includes(kind));
 
             loadWithPluginsOff({});
 
-            assert.strictEqual(getNodeFileType(file)?.kind, kind);
-            assert.ok(nodeKinds().includes(kind));
+            assert.strictEqual(datasetsInUse().fileTypes.getNodeFileType(file)?.kind, kind);
+            assert.ok(datasetsInUse().fileTypes.nodeKinds().includes(kind));
             assert.deepStrictEqual(errors, []);
         });
 
@@ -463,14 +463,14 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             loadWithPluginsOff(widgets, 'ZzzPlugin');
 
-            assert.ok(isMythicFile(file));
-            assert.strictEqual(getFileType(file), undefined);
-            assert.strictEqual(getNodeFileType(file), undefined);
-            assert.ok(!isNodeKind('zzzwidget'));
+            assert.ok(datasetsInUse().fileTypes.isMythicFile(file));
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(file), undefined);
+            assert.strictEqual(datasetsInUse().fileTypes.getNodeFileType(file), undefined);
+            assert.ok(!datasetsInUse().fileTypes.isNodeKind('zzzwidget'));
             const store = new NodeStore();
             /** Reads the file into the store as the workspace sync does: a file with no kind of Node is skipped. */
             const read = () => {
-                const found = getNodeFileType(file);
+                const found = datasetsInUse().fileTypes.getNodeFileType(file);
                 if (found) {
                     store.replaceDocument(file, found, 'Gear:\n  Size: 1\n');
                 }
@@ -481,7 +481,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             loadWithPluginsOff(widgets);
 
-            assert.strictEqual(getNodeFileType(file)?.kind, 'zzzwidget');
+            assert.strictEqual(datasetsInUse().fileTypes.getNodeFileType(file)?.kind, 'zzzwidget');
             read();
             assert.deepStrictEqual(gears(), ['Gear']);
             assert.deepStrictEqual(errors, []);
@@ -493,8 +493,8 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             loadWithPluginsOff(widgets, 'ZzzPlugin');
 
-            assert.ok(isMythicFile(file));
-            assert.strictEqual(getFileType(file), undefined);
+            assert.ok(datasetsInUse().fileTypes.isMythicFile(file));
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(file), undefined);
             assert.deepStrictEqual(errors, []);
         });
     });

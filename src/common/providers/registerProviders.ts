@@ -8,7 +8,7 @@ import { removeBracketsTextListener } from '@common/textchanges/bracketsremover'
 import { shortcutsProvider } from '@common/textchanges/shortcuts';
 import { fromVsUri } from '@common/utils/vscodeValues';
 
-import { isMythicFile } from '../../core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../core/datasets/datasetsInUse';
 
 /**
  * Every provider and listener of the editor, each registered once. Each asks the file type
@@ -42,7 +42,7 @@ function switchLanguage(document: vscode.TextDocument) {
     if (
         ConfigProvider.registry.generic.get('enableMythicScriptSyntax') &&
         document.languageId === 'yaml' &&
-        isMythicFile(fromVsUri(document.uri))
+        datasetsInUse().fileTypes.isMythicFile(fromVsUri(document.uri))
     ) {
         vscode.languages.setTextDocumentLanguage(document, 'mythicscript');
     }

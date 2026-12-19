@@ -17,7 +17,7 @@ import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from '.
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
 import { rowStart, type TextPlace } from './textPlaces';
-import { withSpecialCharactersTurnedBack, datasetsInUse } from './datasets/datasetsInUse';
+import { datasetsInUse } from './datasets/datasetsInUse';
 
 /**
  * A value of a config file that a Tool hook can match: of an attribute on a Mechanic line, or of
@@ -144,7 +144,7 @@ function parametersOf(
     for (const [name, parameter] of Object.entries(parameters ?? {})) {
         let written: string | undefined;
         if ('value' in parameter) {
-            written = withSpecialCharactersTurnedBack(value.value);
+            written = datasetsInUse().specialCharacters.turnedBack(value.value);
         } else if ('attribute' in parameter) {
             // Another attribute of the value's object: none for a value of an Option.
             written = value.object && attributeValueOf(value.object, parameter.attribute);

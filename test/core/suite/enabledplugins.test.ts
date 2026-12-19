@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import { registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import type { FileType } from '../../../src/core/fileTypes';
 import {
@@ -42,7 +42,7 @@ suite('The enabled plugins', () => {
             { shipped: ['objectTypes'] }
         );
 
-        const mechanics = registryOf('mechanic')!;
+        const mechanics = datasetsInUse().registries.of('mechanic')!;
         assert.strictEqual(mechanics.getMechanicByName('aaa'), undefined, 'A is on');
         assert.ok(mechanics.getMechanicByName('bbb'), 'B is off');
         assert.deepStrictEqual(report.plugins, ['A', 'B']);

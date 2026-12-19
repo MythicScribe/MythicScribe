@@ -3,30 +3,14 @@
  * Datasets and puts in use in one step, in place of the old one ([ADR 0007]). Each part of it, and
  * each view made of the parts (the condition actions of their Enum, one registry for each Object
  * type, the File types with their Schemas), is of that set alone. Before the first set, an empty one
- * is in use.
- *
- * The functions after {@link putInUse} each hand on a part of the set in use, or ask it, so that its
- * callers need not name the set: their homes are the modules of the parts.
+ * is in use. Readers take the part they need from {@link datasetsInUse}.
  *
  * [ADR 0007]: ../../../docs/adr/0007-the-nodes-in-use-are-passed-the-datasets-in-use-are-one-holder.md
  */
-import type { CompletionItem } from 'vscode-languageserver-types';
-
-import { type FileTypeInfo, FileTypes, type NodeKind } from '../fileType';
+import { FileTypes } from '../fileType';
 import { getLogger } from '../log';
-import type { NodeInUse, NodesInUse } from '../mythicnodes/nodesInUse';
-import type { Schema } from '../objectInfos';
 import { getSettings, onSettingsChange } from '../settings';
-import {
-    addEnumDataset,
-    composedEnumHolds as composedEnumHoldsOf,
-    composedEnumHoldsWord as composedEnumHoldsWordOf,
-    drawsFromEveryNodeOf as drawsFromEveryNodeOfIn,
-    drawsFromNodes as drawsFromNodesIn,
-    type NodeSource,
-    nodeSourcesOf as nodeSourcesIn,
-    optionsAskedOf as optionsAskedIn,
-} from './composedEnums';
+import { addEnumDataset } from './composedEnums';
 import { ConditionActions } from './conditionActions';
 import {
     addCustomEnums,
@@ -42,11 +26,11 @@ import {
     type DatasetOfCustom,
 } from './customDatasets';
 import { externalToolsOf } from './externalTools';
-import { type ObjectTypeId, ObjectTypes, type Sign } from './objectTypes';
+import { ObjectTypes } from './objectTypes';
 import { type BuiltInDatasets, builtInDatasets } from './publishedDatasets';
 import { ScribeEnumHandlerImpl } from './ScribeEnum';
-import { Registries, type ScribeMechanicRegistry } from './ScribeMechanic';
-import { type PlaceholderSegmentAt, Placeholders, placeholdersOf } from './ScribePlaceholder';
+import { Registries } from './ScribeMechanic';
+import { Placeholders, placeholdersOf } from './ScribePlaceholder';
 import { Schemas, withCustomSchemas } from './schemaDatasets';
 import { SpecialCharacters } from './specialCharacters';
 import type { ExternalTool } from './types/generated';
@@ -267,166 +251,4 @@ function placeholdersOrNone(
         getLogger().error(error, 'Error while loading placeholders');
         return new Placeholders(enums);
     }
-}
-
-// --- The parts of the set in use, and what they answer ---
-
-/** See {@link ObjectTypes.titleOf}, of the Object types in use. */
-export function titleOf(type: ObjectTypeId): string {
-    return inUse.objectTypes.titleOf(type);
-}
-
-/** See {@link ObjectTypes.headingOf}, of the Object types in use. */
-export function headingOf(type: ObjectTypeId): string {
-    return inUse.objectTypes.headingOf(type);
-}
-
-/** See {@link ObjectTypes.oneOf}, of the Object types in use. */
-export function oneOf(type: ObjectTypeId): string {
-    return inUse.objectTypes.oneOf(type);
-}
-
-/** See {@link ObjectTypes.isOnce}, of the Object types in use. */
-export function isOnce(type: ObjectTypeId): boolean {
-    return inUse.objectTypes.isOnce(type);
-}
-
-/** See {@link ObjectTypes.signsThatFollow}, of the Object types in use. */
-export function signsThatFollow(type: ObjectTypeId): Sign[] {
-    return inUse.objectTypes.signsThatFollow(type);
-}
-
-/** See {@link ObjectTypes.signsInEntry}, of the Object types in use. */
-export function signsInEntry(type: ObjectTypeId | undefined): readonly Sign[] {
-    return inUse.objectTypes.signsInEntry(type);
-}
-
-/** See {@link ObjectTypes.signsInValues}, of the Object types in use. */
-export function signsInValues(): readonly Sign[] {
-    return inUse.objectTypes.signsInValues();
-}
-
-/** See `nodeSourcesOf` in `composedEnums.ts`, of the Enums in use. */
-export function nodeSourcesOf(identifier: string): NodeSource[] {
-    return nodeSourcesIn(inUse.enums, identifier);
-}
-
-/** See `drawsFromNodes` in `composedEnums.ts`, of the Enums in use. */
-export function drawsFromNodes(identifier: string | undefined): boolean {
-    return drawsFromNodesIn(inUse.enums, identifier);
-}
-
-/** See `drawsFromEveryNodeOf` in `composedEnums.ts`, of the Enums in use. */
-export function drawsFromEveryNodeOf(identifier: string, kind: NodeKind): boolean {
-    return drawsFromEveryNodeOfIn(inUse.enums, identifier, kind);
-}
-
-/** See `optionsAskedOf` in `composedEnums.ts`, of the Enums in use. */
-export function optionsAskedOf(kind: NodeKind): string[] {
-    return optionsAskedIn(inUse.enums, kind);
-}
-
-/** See `composedEnumHolds` in `composedEnums.ts`, of the Enums in use. */
-export function composedEnumHolds(enumName: string, node: NodeInUse, nodes: NodesInUse): boolean {
-    return composedEnumHoldsOf(inUse.enums, enumName, node, nodes);
-}
-
-/** See `composedEnumHoldsWord` in `composedEnums.ts`, of the Enums in use. */
-export function composedEnumHoldsWord(
-    identifier: string,
-    word: string,
-    nodes: NodesInUse
-): boolean | undefined {
-    return composedEnumHoldsWordOf(inUse.enums, identifier, word, nodes);
-}
-
-/** The registry of an Object type in use: none for a name that is no Object type in use. */
-export function registryOf(objectType: string): ScribeMechanicRegistry | undefined {
-    return inUse.registries.of(objectType);
-}
-
-/** See {@link Schemas.isWholeFile}, of the Schemas in use. */
-export function isWholeFile(schema: Schema): boolean {
-    return inUse.schemas.isWholeFile(schema);
-}
-
-/** Whether a word is a condition action in use, in any case. */
-export function isConditionAction(word: string): boolean {
-    return inUse.conditionActions.has(word);
-}
-
-/** See {@link ConditionActions.argumentEnum}, of the condition actions in use. */
-export function getArgumentEnum(action: string): string | undefined {
-    return inUse.conditionActions.argumentEnum(action);
-}
-
-/** See {@link Placeholders.parseWritten}, of the placeholders in use. */
-export function parseWrittenPlaceholder(
-    text: string,
-    nodes: NodesInUse
-): { segments: PlaceholderSegmentAt[]; parsed: boolean } {
-    return inUse.placeholders.parseWritten(text, nodes);
-}
-
-/** See {@link Placeholders.nodeNamesIn}, of the placeholders in use. */
-export function nodeNamesInPlaceholder(
-    text: string,
-    canBeNodeName: (segment: string) => boolean,
-    nodes: NodesInUse
-): PlaceholderSegmentAt[] {
-    return inUse.placeholders.nodeNamesIn(text, canBeNodeName, nodes);
-}
-
-/** See {@link Placeholders.completionsAt}, of the placeholders in use. */
-export function placeholderCompletionsAt(
-    row: string,
-    column: number,
-    nodes: NodesInUse
-): CompletionItem[] | undefined {
-    return inUse.placeholders.completionsAt(row, column, nodes);
-}
-
-/** See {@link WikiSources.onChosen}, of the Wiki sources in use. */
-export function onChosenWikiSource(link: string): string {
-    return inUse.wikiSources.onChosen(link);
-}
-
-/** See {@link SpecialCharacters.turnedBack}, with the Special characters in use. */
-export function withSpecialCharactersTurnedBack(text: string): string {
-    return inUse.specialCharacters.turnedBack(text);
-}
-
-/** See {@link FileTypes.isNodeKind}, of the File types in use. */
-export function isNodeKind(name: string): boolean {
-    return inUse.fileTypes.isNodeKind(name);
-}
-
-/** See {@link FileTypes.builtInNamesOf}, of the File types in use. */
-export function builtInNamesOf(kind: NodeKind): string | undefined {
-    return inUse.fileTypes.builtInNamesOf(kind);
-}
-
-/** See {@link FileTypes.lookedUpName}, of the File types in use. */
-export function lookedUpName(kind: NodeKind, name: string): string {
-    return inUse.fileTypes.lookedUpName(kind, name);
-}
-
-/** The kinds of Node in use, in the order of their list of File types. */
-export function nodeKinds(): NodeKind[] {
-    return inUse.fileTypes.nodeKinds();
-}
-
-/** See {@link FileTypes.isMythicFile}, with the File types in use. */
-export function isMythicFile(uri: string): boolean {
-    return inUse.fileTypes.isMythicFile(uri);
-}
-
-/** See {@link FileTypes.getFileType}, of the File types in use. */
-export function getFileType(uri: string): FileTypeInfo | undefined {
-    return inUse.fileTypes.getFileType(uri);
-}
-
-/** See {@link FileTypes.getNodeFileType}, of the File types in use. */
-export function getNodeFileType(uri: string): (FileTypeInfo & { kind: NodeKind }) | undefined {
-    return inUse.fileTypes.getNodeFileType(uri);
 }

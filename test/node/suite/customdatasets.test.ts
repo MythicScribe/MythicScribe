@@ -31,11 +31,8 @@ import { customDatasetFile } from '../../core/testDatasets';
 import { listing, useDatasets } from '../../core/useDatasets';
 import { useShippedDatasets } from '../editorProviders';
 import { removeTestFolder } from '../removeTestFolder';
-import {
-    composedEnumHoldsWord,
-    registryOf,
-    datasetsInUse,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import { composedEnumHoldsWord } from '../../../src/core/datasets/composedEnums';
 
 // Two Attributes in both shapes: one of an Enum, one with a Java class only.
 const oldAttributes = [
@@ -246,7 +243,11 @@ suite('Custom Datasets', () => {
     }
 
     function loaded(name: string) {
-        return registryOf('mechanic')!.getMechanicByName(name)?.getMyAttributes().map(seenBy);
+        return datasetsInUse()
+            .registries.of('mechanic')!
+            .getMechanicByName(name)
+            ?.getMyAttributes()
+            .map(seenBy);
     }
 
     for (const source of ['File', 'Link']) {
@@ -925,7 +926,10 @@ suite('Custom Datasets', () => {
                 });
                 assert.deepStrictEqual([...itemValues().keys()], [...builtIn, 'MY_ITEM']);
                 assert.strictEqual(itemValues().get('MY_ITEM')?.description, 'my item');
-                assert.strictEqual(composedEnumHoldsWord('item', 'MY_ITEM', noNodesInUse), true);
+                assert.strictEqual(
+                    composedEnumHoldsWord(datasetsInUse().enums, 'item', 'MY_ITEM', noNodesInUse),
+                    true
+                );
                 sinon.assert.notCalled(errors);
             });
         }

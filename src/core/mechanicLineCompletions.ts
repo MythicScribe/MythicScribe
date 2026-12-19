@@ -30,19 +30,8 @@ import {
     spaceAfterDash,
     symbolBefore,
 } from '@core/textPlaces';
-import {
-    drawsFromEveryNodeOf,
-    getArgumentEnum,
-    headingOf,
-    isConditionAction,
-    isOnce,
-    oneOf,
-    registryOf,
-    signsInValues,
-    signsThatFollow,
-    titleOf,
-    datasetsInUse,
-} from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
 
 /** A request for completions at an offset of a text. */
 class Request {
@@ -98,7 +87,7 @@ interface Part {
 
 /** The completions of the objects of a type, the Lambda Mechanics in use included. */
 function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
-    return registryOf(type)?.completionsWith(nodes) ?? [];
+    return datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
 }
 
 /**
@@ -157,7 +146,7 @@ function signItem(label: string, { meaning }: Sign, detail?: string): Completion
 /** The signs that can start an object after the first of the entry that the cursor is in. */
 function signsHere({ lines, list }: MechanicLineHere): Sign[] {
     const type = list?.type ?? lines;
-    return type === undefined ? [] : signsThatFollow(type);
+    return type === undefined ? [] : datasetsInUse().objectTypes.signsThatFollow(type);
 }
 
 /**
@@ -185,9 +174,11 @@ const nextOfLine: Part = {
         if (objects.length === 0) {
             return undefined;
         }
+        const { objectTypes } = datasetsInUse();
         const following = objects.flatMap(({ sign }) => sign?.type ?? []);
         const isOffered = (type: ObjectTypeId) =>
-            (!isOnce(type) || following.every((other) => isOnce(other) && other !== type)) &&
+            (!objectTypes.isOnce(type) ||
+                following.every((other) => objectTypes.isOnce(other) && other !== type)) &&
             (type !== 'trigger' || triggerTypesHere(request) !== undefined);
         const signs = signsHere(here).filter(({ type }) => isOffered(type));
         return signs
@@ -204,7 +195,7 @@ const nextOfLine: Part = {
                 signItem(
                     sign.sign,
                     sign,
-                    `Add ${oneOf(sign.type)} to the ${titleOf(here.list?.type ?? here.lines!)} line`
+                    `Add ${objectTypes.oneOf(sign.type)} to the ${objectTypes.titleOf(here.list?.type ?? here.lines!)} line`
                 )
             );
     },
@@ -231,9 +222,10 @@ const conditionsOfLine: Part = {
             return undefined;
         }
         const word = lastWord(request.before);
-        if (isConditionAction(word)) {
-            const argument = getArgumentEnum(word);
-            const castsMetaskill = !!argument && drawsFromEveryNodeOf(argument, 'metaskill');
+        const { conditionActions, enums } = datasetsInUse();
+        if (conditionActions.has(word)) {
+            const argument = conditionActions.argumentEnum(word);
+            const castsMetaskill = !!argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
             return castsMetaskill ? metaskills(' $0', request.nodes) : operators();
         }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
@@ -292,7 +284,8 @@ function triggersHere(request: Request): CompletionItem[] | undefined {
     const types = triggerTypesHere(request);
     return (
         types &&
-        registryOf('trigger')
+        datasetsInUse()
+            .registries.of('trigger')
             ?.getMechanics()
             .filter((trigger) => trigger.implements?.some((type) => types.includes(type)))
             .flatMap((trigger) =>
@@ -319,7 +312,7 @@ const objectsOfSign: Part = {
         }
         const { sign, type } = object.sign;
         // `objects` is of an entry: a value has none.
-        const signs = here.objects ? signsHere(here) : signsInValues();
+        const signs = here.objects ? signsHere(here) : datasetsInUse().objectTypes.signsInValues();
         if (!signs.some((other) => other.sign === sign)) {
             return undefined;
         }
@@ -342,9 +335,10 @@ function listItem(type: ObjectTypeId | undefined): { label: string; detail: stri
     if (type === undefined || type === 'mechanic') {
         return INLINE_METASKILL;
     }
+    const { objectTypes } = datasetsInUse();
     return {
-        label: `${headingOf(type)}s`,
-        detail: `Generate the syntax for a list of ${titleOf(type)}s`,
+        label: `${objectTypes.headingOf(type)}s`,
+        detail: `Generate the syntax for a list of ${objectTypes.titleOf(type)}s`,
     };
 }
 const INLINE_METASKILL = {

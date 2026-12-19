@@ -16,7 +16,7 @@ import { doubledSemicolonAt } from '../../../src/core/mechanicLineCompletions';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { attributeAliasUsedInCompletions } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
-import { getFileType, getNodeFileType } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 /*
  * What can be written at a place of a Mechanic line, of a comment, or of a placeholder, as
@@ -80,7 +80,9 @@ interface Place {
 const store = new NodeStore();
 
 function fileTypeIn(folder = 'Mobs/') {
-    return getFileType(URI.file(`/srv/MythicMobs/${folder}completions.yml`).toString());
+    return datasetsInUse().fileTypes.getFileType(
+        URI.file(`/srv/MythicMobs/${folder}completions.yml`).toString()
+    );
 }
 
 /** What the user is offered at the `|` of the text, sorted by label. */
@@ -232,7 +234,7 @@ suite('Completions', () => {
 
         store.replaceDocument(
             metaskillFile,
-            getNodeFileType(metaskillFile)!,
+            datasetsInUse().fileTypes.getNodeFileType(metaskillFile)!,
             'Fireball:\n  Skills:\n  - damage{a=1}\nIcebolt:\n  Skills:\n  - damage{a=2}\n'
         );
     });

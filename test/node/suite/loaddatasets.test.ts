@@ -30,7 +30,7 @@ import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { readShippedFile, shippedDatasets } from '../../core/shippedDatasets';
 import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
-import { datasetsInUse, getFileType, registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // The built-in Datasets are those the extension ships with; the Custom datasets are written here.
 suite('Loading the Datasets', () => {
@@ -139,7 +139,7 @@ suite('Loading the Datasets', () => {
     }
 
     function getMechanic(name: string) {
-        return registryOf('mechanic')?.getMechanicByName(name);
+        return datasetsInUse().registries.of('mechanic')?.getMechanicByName(name);
     }
 
     function valuesOf(name: string) {
@@ -221,7 +221,8 @@ suite('Loading the Datasets', () => {
             assert.strictEqual(material.get('STONE')?.description, 'the Custom STONE');
             assert.ok(material.has('DIRT'), 'the built-in values are gone');
             assert.strictEqual(getMechanic('message')?.description, 'the Custom message');
-            const offered = registryOf('mechanic')!
+            const offered = datasetsInUse()
+                .registries.of('mechanic')!
                 .mechanicCompletions.filter(({ label }) => label === 'message')
                 .map(({ detail }) => detail);
             assert.deepStrictEqual(offered, ['the Custom message']);
@@ -361,7 +362,11 @@ suite('Loading the Datasets', () => {
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
-            assert.notStrictEqual(getFileType(uri)?.key, 'golem', 'the new file types are used');
+            assert.notStrictEqual(
+                datasetsInUse().fileTypes.getFileType(uri)?.key,
+                'golem',
+                'the new file types are used'
+            );
             assert.ok(errors.called, 'the error is not logged');
         });
 
@@ -431,7 +436,7 @@ suite('Loading the Datasets', () => {
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
-            const type = getFileType(uri);
+            const type = datasetsInUse().fileTypes.getFileType(uri);
             assert.strictEqual(type?.key, 'golem');
             // The Schema of the set in use, not one of the set before.
             assert.strictEqual(type.schema, datasetsInUse().schemas.get('mob'));
@@ -629,7 +634,7 @@ suite('Loading the Datasets', () => {
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();
-            assert.strictEqual(getFileType(uri)?.key, 'golem');
+            assert.strictEqual(datasetsInUse().fileTypes.getFileType(uri)?.key, 'golem');
             assert.ok(!updated.includes('minecraftVersion'), 'the setting was reset');
         });
 

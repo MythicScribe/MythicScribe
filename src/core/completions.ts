@@ -19,7 +19,7 @@ import {
 import { outgoingMarkdown } from './outgoingUrls';
 import { schemaCompletionsAt } from './schemas/schemaCompletions';
 import { isInComment, rowAt, rowStart, symbolBefore } from './textPlaces';
-import { placeholderCompletionsAt } from './datasets/datasetsInUse';
+import { datasetsInUse } from './datasets/datasetsInUse';
 
 /** What the editor knows of a request besides its text. */
 export interface CompletionPlace {
@@ -59,7 +59,7 @@ const placeholders: Family = {
         }
         const symbol = symbolBefore(text, offset, trigger);
         return ['<', '.'].includes(symbol)
-            ? placeholderCompletionsAt(row, column, nodes)
+            ? datasetsInUse().placeholders.completionsAt(row, column, nodes)
             : undefined;
     },
 };

@@ -2,13 +2,13 @@ import * as vscode from 'vscode';
 import { ConfigProvider } from '@common/providers/configProvider';
 import { fromVsUri } from '@common/utils/vscodeValues';
 
-import { isMythicFile } from '../../core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../core/datasets/datasetsInUse';
 
 export function shortcutsProvider() {
     return vscode.workspace.onDidChangeTextDocument((event) => {
         if (
             !ConfigProvider.registry.generic.get('enableShortcuts') ||
-            !isMythicFile(fromVsUri(event.document.uri))
+            !datasetsInUse().fileTypes.isMythicFile(fromVsUri(event.document.uri))
         ) {
             return;
         }

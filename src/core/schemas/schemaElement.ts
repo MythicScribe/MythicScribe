@@ -27,7 +27,7 @@ import {
     unquoted,
     type Word,
 } from '../textPlaces';
-import { isWholeFile } from '../datasets/datasetsInUse';
+import { datasetsInUse } from '../datasets/datasetsInUse';
 
 export interface SearchOptions {
     /**
@@ -186,7 +186,7 @@ interface Frame {
 const INDENT = 2;
 
 function rootFrame(schema: Schema, options: SearchOptions, text: string): Frame {
-    const wholeFile = options.wholeFile ?? isWholeFile(schema);
+    const wholeFile = options.wholeFile ?? datasetsInUse().schemas.isWholeFile(schema);
     return {
         column: -1,
         entry: false,

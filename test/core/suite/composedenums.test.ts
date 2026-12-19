@@ -11,7 +11,7 @@ import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeFileType } from '../nodeFileType';
 import { type DatasetsToUse, useDatasets } from '../useDatasets';
-import { getNodeFileType, datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -50,7 +50,7 @@ suite('Composed Enums', () => {
     /** Writes a document at the path into the store, with the file type of its path. */
     function write(place: string, text: string): void {
         const uri = fileAt(place);
-        store.replaceDocument(uri, getNodeFileType(uri)!, text);
+        store.replaceDocument(uri, datasetsInUse().fileTypes.getNodeFileType(uri)!, text);
     }
 
     function values(name: string): string[] {

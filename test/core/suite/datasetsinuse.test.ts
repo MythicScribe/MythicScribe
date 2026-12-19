@@ -2,13 +2,7 @@ import * as assert from 'assert';
 
 import { URI } from 'vscode-uri';
 
-import {
-    datasetsInUse,
-    getFileType,
-    isConditionAction,
-    isNodeKind,
-    nodeKinds,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -45,24 +39,24 @@ suite('The Datasets in use', () => {
 
     test("a set put in use after another gives its Schemas, File types and condition actions, and none of the other's", () => {
         useDatasets(setNamed('alpha'));
-        assert.strictEqual(getFileType(fileIn('alphas'))?.key, 'alphas');
+        assert.strictEqual(datasetsInUse().fileTypes.getFileType(fileIn('alphas'))?.key, 'alphas');
 
         useDatasets(setNamed('beta'));
 
         assert.deepStrictEqual(Object.keys(datasetsInUse().schemas.get('beta')), ['betaKey']);
         assert.deepStrictEqual(Object.keys(datasetsInUse().schemas.get('alpha')), []);
 
-        const type = getFileType(fileIn('betas'));
+        const type = datasetsInUse().fileTypes.getFileType(fileIn('betas'));
         assert.strictEqual(type?.key, 'betas');
         assert.strictEqual(type.schema, datasetsInUse().schemas.get('beta'));
-        assert.strictEqual(getFileType(fileIn('alphas')), undefined);
-        assert.ok(isNodeKind('betas'));
-        assert.ok(!isNodeKind('alphas'));
-        assert.deepStrictEqual(nodeKinds(), ['betas']);
+        assert.strictEqual(datasetsInUse().fileTypes.getFileType(fileIn('alphas')), undefined);
+        assert.ok(datasetsInUse().fileTypes.isNodeKind('betas'));
+        assert.ok(!datasetsInUse().fileTypes.isNodeKind('alphas'));
+        assert.deepStrictEqual(datasetsInUse().fileTypes.nodeKinds(), ['betas']);
 
         assert.deepStrictEqual(datasetsInUse().conditionActions.names(), ['betaaction']);
-        assert.ok(isConditionAction('betaaction'));
-        assert.ok(!isConditionAction('alphaaction'));
+        assert.ok(datasetsInUse().conditionActions.has('betaaction'));
+        assert.ok(!datasetsInUse().conditionActions.has('alphaaction'));
     });
 
     test('a Schema that the set lacks is empty, and asking for it keeps none', () => {

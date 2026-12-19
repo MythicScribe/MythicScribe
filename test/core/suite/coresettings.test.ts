@@ -10,7 +10,7 @@ import {
     setSettings,
 } from '../../../src/core/settings';
 import { useDatasets } from '../useDatasets';
-import { getFileType } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 /** Settings that a test gives the core, and that it can say have changed. */
 function givenSettings(fileRegex: Record<string, string | undefined>) {
@@ -88,11 +88,11 @@ suite('The settings of the core', () => {
         const given = givenSettings(patterns);
         setSettings(given.settings);
         const uri = URI.file('/server/MythicMobs/randomspawns/spawns.yml').toString();
-        assert.strictEqual(getFileType(uri)?.key, 'mob');
+        assert.strictEqual(datasetsInUse().fileTypes.getFileType(uri)?.key, 'mob');
 
         // A file type that the settings lack has the data's pattern.
         patterns.Mob = undefined;
         given.changed();
-        assert.strictEqual(getFileType(uri)?.key, 'randomspawn');
+        assert.strictEqual(datasetsInUse().fileTypes.getFileType(uri)?.key, 'randomspawn');
     });
 });

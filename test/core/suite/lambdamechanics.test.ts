@@ -15,13 +15,8 @@ import { readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
-import {
-    drawsFromEveryNodeOf,
-    getFileType,
-    getNodeFileType,
-    registryOf,
-    datasetsInUse,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 
 const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
 /** A metaskill that says it is a mechanic, with one parameter. */
@@ -50,12 +45,12 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
     /** The mechanics in use. */
     function mechanics() {
-        return registryOf('mechanic')!;
+        return datasetsInUse().registries.of('mechanic')!;
     }
 
     /** Reads a document into the store with the file type that its path has now. */
     function read(uri: string, text: string): void {
-        const fileType = getNodeFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         store.replaceDocument(uri, fileType, text);
     }
@@ -85,7 +80,9 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
     // documents again when a new set of Datasets is put in use.
     setup(() => {
         store = new NodeStore();
-        stopReadingAgain = onDidPutInUse(() => store.readAllAgain(getNodeFileType));
+        stopReadingAgain = onDidPutInUse(() =>
+            store.readAllAgain((uri) => datasetsInUse().fileTypes.getNodeFileType(uri))
+        );
     });
 
     teardown(async function () {
@@ -127,7 +124,14 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
         for (const prefix of ['skill:', 'SKILL:', 'Skill:', 'meta:', 'META:', 'Meta:']) {
             const text = `a:\n  Skills:\n  - ${prefix}FireStrike{`;
-            const offered = completionsAt(text, text.length, getFileType(skills), '{', store) ?? [];
+            const offered =
+                completionsAt(
+                    text,
+                    text.length,
+                    datasetsInUse().fileTypes.getFileType(skills),
+                    '{',
+                    store
+                ) ?? [];
             assert.deepStrictEqual(
                 offered.map(({ label }) => label),
                 ['power'],
@@ -141,7 +145,9 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
         for (const prefix of ['skill:', 'meta:']) {
             const text = `a:\n  Skills:\n  - ${prefix}FireStrike{power=2}`;
-            const skillLinks = findLinks(fileTextOf(text, getFileType(skills)!, store))
+            const skillLinks = findLinks(
+                fileTextOf(text, datasetsInUse().fileTypes.getFileType(skills)!, store)
+            )
                 .filter(({ kind }) => kind === 'skill')
                 .map(({ nodeKinds, name, start, end }) => {
                     assert.strictEqual(text.substring(start, end), name);
@@ -152,7 +158,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             const offered = completionsAt(
                 attributes,
                 attributes.length,
-                getFileType(skills),
+                datasetsInUse().fileTypes.getFileType(skills),
                 '{',
                 store
             );
@@ -242,7 +248,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         mechanic = true,
     }: { run?: string; about?: string; mechanic?: boolean } = {}): string {
         const metaskills = [...datasetsInUse().enums.enums.keys()].find((name) =>
-            drawsFromEveryNodeOf(name, 'metaskill')
+            drawsFromEveryNodeOf(datasetsInUse().enums, name, 'metaskill')
         );
         assert.ok(metaskills, 'a shipped Enum holds every metaskill');
         return [
@@ -266,7 +272,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
     ].join('\n');
 
     function document(uri: string, text: string): NodeFile {
-        const fileType = getNodeFileType(uri);
+        const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         return { uri, fileType, text };
     }
@@ -322,7 +328,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             read(callerUri, caller);
             read(runnerUri, runner());
 
-            store.readAllAgain(getNodeFileType);
+            store.readAllAgain((uri) => datasetsInUse().fileTypes.getNodeFileType(uri));
 
             assert.deepStrictEqual(allFindings(), [unresolved]);
         });
@@ -425,7 +431,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             /** `Base`, a Lambda Mechanic, with a `run` of every metaskill if `run` is true. */
             function base(run: boolean): string {
                 const metaskills = [...datasetsInUse().enums.enums.keys()].find((name) =>
-                    drawsFromEveryNodeOf(name, 'metaskill')
+                    drawsFromEveryNodeOf(datasetsInUse().enums, name, 'metaskill')
                 );
                 return [
                     '# @mechanic',

@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import { registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { type EnumValues } from '../../../src/core/datasets/types/Enum';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { useDatasets } from '../useDatasets';
@@ -19,7 +19,7 @@ function effect(fields: Partial<Mechanic>): Mechanic {
 
 suite('Mechanics with the names of an Enum', () => {
     /** The registry of consume effects in use. */
-    const registry = () => registryOf('consumeeffect')!;
+    const registry = () => datasetsInUse().registries.of('consumeeffect')!;
 
     setup(() => setEnum());
     suiteTeardown(() => useDatasets());
@@ -103,6 +103,9 @@ suite('Mechanics with the names of an Enum', () => {
 
     test('other Object types do not get the names', () => {
         loadEnum('SPEED');
-        assert.strictEqual(registryOf('mechanic')!.getMechanicByName('speed'), undefined);
+        assert.strictEqual(
+            datasetsInUse().registries.of('mechanic')!.getMechanicByName('speed'),
+            undefined
+        );
     });
 });

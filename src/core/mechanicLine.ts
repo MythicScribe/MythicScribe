@@ -20,13 +20,8 @@ import {
     unquoted,
     type Word,
 } from '@core/textPlaces';
-import {
-    drawsFromEveryNodeOf,
-    registryOf,
-    signsInEntry,
-    signsInValues,
-    datasetsInUse,
-} from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if
@@ -772,7 +767,8 @@ class Reader {
         }
         // An inline skill is an anonymous metaskill: it goes where any metaskill does, not where
         // only some do, such as a spell.
-        return attribute.enumName && drawsFromEveryNodeOf(attribute.enumName, 'metaskill')
+        return attribute.enumName &&
+            drawsFromEveryNodeOf(datasetsInUse().enums, attribute.enumName, 'metaskill')
             ? 'mechanic'
             : undefined;
     }
@@ -804,7 +800,11 @@ class Reader {
      * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority.
      */
     private objectOf(word: Word, list?: ListFrame): LineObject | undefined {
-        const sign = signOf(word.text, list ? signsInEntry(list.type) : signsInValues());
+        const { objectTypes } = datasetsInUse();
+        const sign = signOf(
+            word.text,
+            list ? objectTypes.signsInEntry(list.type) : objectTypes.signsInValues()
+        );
         if (!sign) {
             return list && this.startsEntry(word, list)
                 ? this.objectNamed(word.text, word.start, list.type)
@@ -830,7 +830,7 @@ class Reader {
     }
 
     private mechanicOf(name: string, type?: ObjectTypeId) {
-        const registry = type === undefined ? undefined : registryOf(type);
+        const registry = type === undefined ? undefined : datasetsInUse().registries.of(type);
         const metaskill = type === 'mechanic' ? metaskillOf(name) : undefined;
         if (metaskill === undefined) {
             return { mechanic: registry?.mechanicNamed(name, this.nodes) };

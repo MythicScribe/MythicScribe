@@ -14,7 +14,7 @@ import {
 } from 'vscode-languageserver-types';
 import * as vscode from 'vscode';
 import { type FileTypeInfo } from '@core/fileType';
-import { getFileType } from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 export function toVsPosition({ line, character }: Position): vscode.Position {
     return new vscode.Position(line, character);
@@ -43,7 +43,7 @@ export function fromVsUri(uri: vscode.Uri): string {
 
 /** The file type of a document, if it is a MythicMobs file that has one. */
 export function fileTypeOf(document: vscode.TextDocument): FileTypeInfo | undefined {
-    return getFileType(fromVsUri(document.uri));
+    return datasetsInUse().fileTypes.getFileType(fromVsUri(document.uri));
 }
 
 /** The columns of one indent in the active editor, as the core takes an indent: 2 with none. */
