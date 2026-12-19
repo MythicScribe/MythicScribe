@@ -2,6 +2,7 @@ import * as assert from 'assert';
 
 import { registryOf } from '../../../src/core/datasets/datasetsInUse';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import type { FileType } from '../../../src/core/fileTypes';
 import {
     type EnabledPlugins,
     pluginIsOn,
@@ -48,7 +49,7 @@ suite('The enabled plugins', () => {
         assert.deepStrictEqual(withPluginsFound(setting, report.plugins), { A: false, B: true });
     });
 
-    test('the load names the Plugins of the Custom datasets’ Mechanics, Placeholders and File types, each once, after the built-in ones, even those turned off', () => {
+    test('the load names the Plugins of the Custom datasets’ Mechanics, Placeholders and File types, each once, after the built-in ones, even those turned off, and no Plugin where one has none', () => {
         const report = useWith(
             { C: false },
             { plugins: ['A'] },
@@ -60,7 +61,11 @@ suite('The enabled plugins', () => {
                         placeholders: {
                             D: { 'zzz.name': { aliases: [], description: '', returnType: 'X' } },
                         },
-                        fileTypes: { zzz: { title: 'Zzz', plugin: 'E', folder: 'Zzzs' } },
+                        fileTypes: {
+                            zzz: { title: 'Zzz', plugin: 'E', folder: 'Zzzs' },
+                            // A File type of no Plugin, which a Custom dataset can write.
+                            none: { title: 'None', folder: 'Nones' } as FileType,
+                        },
                         objects: { mechanic: { A: [mechanicOf('aaa', 'A')] } },
                     },
                 ],

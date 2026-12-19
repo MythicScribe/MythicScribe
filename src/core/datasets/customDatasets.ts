@@ -468,10 +468,11 @@ export function customSpecialCharacters(files: DatasetOfCustom[]): SpecialCharac
 
 /**
  * The Plugins of the Mechanics, the Placeholder Datasets and the File types of the Custom
- * datasets, in their order, as they write them: a Plugin may come more than once.
+ * datasets, in their order, as they write them: a Plugin may come more than once. One that a
+ * Custom dataset leaves out, as a File type or a Mechanic of the old format can, is none.
  */
 export function customPlugins(files: DatasetOfCustom[]): string[] {
-    return files.flatMap((file) => {
+    const plugins: unknown[] = files.flatMap((file) => {
         switch (file.kind) {
             case 'mechanics':
                 return file.mechanics.map(({ plugin }) => plugin);
@@ -483,6 +484,7 @@ export function customPlugins(files: DatasetOfCustom[]): string[] {
                 return [];
         }
     });
+    return plugins.filter((plugin) => typeof plugin === 'string');
 }
 
 /** Those of a kind, in their order. */
