@@ -165,6 +165,14 @@ function everyLambdaOf(lambdas: LambdasByName): Mechanic[] {
 }
 
 /**
+ * The class of the Mechanic that a definition of a Lambda Mechanic extends, in lower case, as
+ * `@extend` writes it, without the Object type before a `:`: none when it extends none.
+ */
+function extendedClassOf({ extends: parent }: Mechanic): string | undefined {
+    return parent?.split(':').pop()?.toLowerCase();
+}
+
+/**
  * The Nodes in use of a store, with the Lambda Mechanics that a read sees: those of the documents
  * it reads in place of those that the store holds of them ({@link NodeStore.withLambdasOf}).
  */
@@ -599,9 +607,9 @@ export class NodeStore implements NodeLookup, NodesInUse {
     /**
      * Makes a change of a document that leaves it with the Nodes `after`. Then reads again, from
      * the text the store keeps, the other documents that call a Lambda Mechanic that came, went or
-     * changed with it ({@link lambdasChangedBy}), with the store as it is after the change
-     * ({@link readAgainCallersOf}), and checks again those and the others that link to a name
-     * that it changed ({@link namesChangedBy}), once each.
+     * changed with it, or that extends one that did ({@link lambdasChangedBy}), with the store as
+     * it is after the change ({@link readAgainCallersOf}), and checks again those and the others
+     * that link to a name that it changed ({@link namesChangedBy}), once each.
      */
     private changeDocument(uri: string, after: readonly MythicNode[], change: () => void): void {
         const lambdaNames = new Set(
@@ -625,15 +633,43 @@ export class NodeStore implements NodeLookup, NodesInUse {
     }
 
     /**
-     * The names of the Lambda Mechanics whose definitions differ between `before` and `after`.
+     * The names of the Lambda Mechanics whose definitions differ between `before` and `after`, and
+     * of those of the store that extend one of them, at any depth: a Mechanic takes the attributes
+     * of what it extends. One extends another when its `@extend` names that one's class, before or
+     * after the change, whatever the Object type it writes before it.
      */
     private lambdasChangedBy(
         before: ReadonlyMap<string, Mechanic | undefined>,
         after: ReadonlyMap<string, Mechanic | undefined>
     ): string[] {
-        return [...before.keys()].filter(
-            (name) => JSON.stringify(before.get(name)) !== JSON.stringify(after.get(name))
+        const changed = new Set(
+            [...before.keys()].filter(
+                (name) => JSON.stringify(before.get(name)) !== JSON.stringify(after.get(name))
+            )
         );
+        const classes = new Set(
+            [...changed].flatMap((name) =>
+                [before.get(name), after.get(name)].flatMap(
+                    (definition) => definition?.class.toLowerCase() ?? []
+                )
+            )
+        );
+        // Each pass finds those that extend one that an earlier pass found, until one finds none.
+        const lambdas = this.lambdaMechanics();
+        let grew = true;
+        while (grew) {
+            grew = false;
+            for (const definition of lambdas) {
+                const parent = extendedClassOf(definition);
+                const own = definition.class.toLowerCase();
+                if (parent !== undefined && classes.has(parent) && !classes.has(own)) {
+                    classes.add(own);
+                    lambdaKeysOf(definition).forEach((name) => changed.add(name));
+                    grew = true;
+                }
+            }
+        }
+        return [...changed];
     }
 
     /**

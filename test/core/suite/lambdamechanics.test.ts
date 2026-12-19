@@ -416,6 +416,73 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             assert.deepStrictEqual(allFindings(), [unresolved]);
         });
 
+        // `Runner` extends `Base`, both Lambdas, in two documents: an edit of `Base` alone gives
+        // `Runner` an attribute, which the caller uses.
+        suite('in another document, when a Lambda that it extends changes', () => {
+            const baseUri = 'file:///w/MythicMobs/Skills/base.yml';
+
+            /** `Base`, a Lambda Mechanic, with a `run` of every metaskill if `run` is true. */
+            function base(run: boolean): string {
+                const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+                    drawsFromEveryNodeOf(name, 'metaskill')
+                );
+                return [
+                    '# @mechanic',
+                    ...(run ? [`# @param {${metaskills}} run The metaskill to run`] : []),
+                    'Base:',
+                    '  Skills:',
+                    '  - delay 1',
+                    '',
+                ].join('\n');
+            }
+
+            /** `Runner`, a Lambda Mechanic that extends `Base`, through `Middle` if `through`. */
+            function extending(through: boolean): string {
+                return [
+                    ...(through
+                        ? ['# @mechanic', '# @extend λBase', 'Middle:', '  Skills:', '  - delay 1']
+                        : []),
+                    '# @mechanic',
+                    `# @extend ${through ? 'λMiddle' : 'λBase'}`,
+                    'Runner:',
+                    '  Skills:',
+                    '  - delay 1',
+                    'Target:',
+                    '  Skills:',
+                    '  - delay 1',
+                    '',
+                ].join('\n');
+            }
+
+            /** The Findings of the caller, were the workspace read again. */
+            function findingsReadAgain(through: boolean): string[] {
+                const again = new NodeStore();
+                again.replaceAll([
+                    document(baseUri, base(true)),
+                    document(runnerUri, extending(through)),
+                    document(callerUri, caller),
+                ]);
+                return again.findingsOf(callerUri).map(({ message }) => message);
+            }
+
+            for (const through of [false, true]) {
+                test(through ? 'through another Lambda' : 'directly', () => {
+                    read(baseUri, base(false));
+                    read(runnerUri, extending(through));
+                    read(callerUri, caller);
+                    assert.deepStrictEqual(allFindings(), []);
+
+                    read(baseUri, base(true));
+
+                    assert.deepStrictEqual(allFindings(), [unresolved]);
+                    assert.deepStrictEqual(
+                        store.findingsOf(callerUri).map(({ message }) => message),
+                        findingsReadAgain(through)
+                    );
+                });
+            }
+        });
+
         test('a read that throws leaves every caller as it was, and the log says so', () => {
             const otherCallerUri = 'file:///w/MythicMobs/Skills/othercaller.yml';
             let throwsOn: string | undefined;

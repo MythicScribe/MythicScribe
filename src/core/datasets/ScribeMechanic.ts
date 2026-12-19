@@ -50,6 +50,13 @@ function getNamesOf(mechanic: Mechanic): Map<string, EnumDatasetValue> {
 /** The Object type that the Lambda Mechanics are of. */
 const LAMBDA_OBJECT_TYPE = 'mechanic';
 
+/** The Mechanic that a registry built from the definition of a Lambda Mechanic. */
+interface LambdaBuilt {
+    mechanic: MythicMechanic;
+    /** The definitions of the Lambda Mechanics that it extends, as it was built: nearest first. */
+    extended: readonly Mechanic[];
+}
+
 /**
  * The Mechanics of one Object type, by their names and their classes: those of the Datasets. The
  * Lambda Mechanics are of the Nodes in use, which a lookup that knows them is given
@@ -66,7 +73,7 @@ export class ScribeMechanicRegistry {
      * The Mechanic that the registry built from the definition of each Lambda Mechanic: a new
      * registry builds its own, with the Enums of its set of Datasets.
      */
-    private lambdaBuilt: WeakMap<Mechanic, MythicMechanic> = new WeakMap();
+    private lambdaBuilt: WeakMap<Mechanic, LambdaBuilt> = new WeakMap();
     /** The mechanics that an Enum gives names to. */
     private enumNamed: Mechanic[] = [];
     /** What they are by each of those names, in lower case. */
@@ -319,16 +326,56 @@ export class ScribeMechanicRegistry {
     }
 
     /**
-     * The registry's own Mechanic of a definition, built the first time it is asked. One whose
-     * `@extend` names a registry that does not exist extends nothing.
+     * The registry's own Mechanic of a definition, built the first time it is asked, and again
+     * once a Lambda Mechanic that it extends, at any depth, has another definition in the Nodes in
+     * use: it takes their attributes as it is built. One whose `@extend` names a registry that
+     * does not exist extends nothing.
      */
     private lambdaBuiltFrom(definition: Mechanic, nodes: NodesInUse): MythicMechanic {
-        let mechanic = this.lambdaBuilt.get(definition);
-        if (!mechanic) {
-            mechanic = new MythicMechanic(withKnownParent(definition), this, nodes);
-            this.lambdaBuilt.set(definition, mechanic);
+        const extended = this.lambdasExtendedBy(definition, nodes);
+        const built = this.lambdaBuilt.get(definition);
+        if (
+            built?.extended.length === extended.length &&
+            built.extended.every((each, i) => each === extended[i])
+        ) {
+            return built.mechanic;
         }
+        const mechanic = new MythicMechanic(withKnownParent(definition), this, nodes);
+        this.lambdaBuilt.set(definition, { mechanic, extended });
         return mechanic;
+    }
+
+    /**
+     * The definitions of the Lambda Mechanics that a definition extends, nearest first: up to a
+     * Dataset's Mechanic, a Mechanic that none has, or one met already.
+     */
+    private lambdasExtendedBy(definition: Mechanic, nodes: NodesInUse): Mechanic[] {
+        const extended: Mechanic[] = [];
+        for (
+            let next = this.lambdaExtendedBy(definition, nodes);
+            next && next !== definition && !extended.includes(next);
+            next = this.lambdaExtendedBy(next, nodes)
+        ) {
+            extended.push(next);
+        }
+        return extended;
+    }
+
+    /**
+     * The definition of the Lambda Mechanic that a definition of the registry extends, as
+     * {@link MythicMechanic} finds its parent: none when it extends a Dataset's Mechanic.
+     */
+    private lambdaExtendedBy(definition: Mechanic, nodes: NodesInUse): Mechanic | undefined {
+        const { extends: parent } = withKnownParent(definition);
+        if (!parent) {
+            return undefined;
+        }
+        const named = parent.includes(':');
+        const registry = named ? registryOf(registryNameOf(parent)) : this;
+        const className = named ? parent.split(':')[1] : parent;
+        return registry && !registry.getMechanicByClass(className)
+            ? registry.lambdaOfClass(className, nodes)
+            : undefined;
     }
 
     emptyDatasets() {
