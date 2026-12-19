@@ -23,7 +23,7 @@ function fromBundledCopy<T>(read: (text: string) => T): T {
     }
 }
 
-/** The Datasets of the Bundled copy, for the scripts that write `package.json` and the enum list. */
+/** The Datasets of the Bundled copy, for the script that writes `package.json`. */
 export function readBundledCopy(): BuiltInDatasets {
     return fromBundledCopy((text) => parsePublishedDatasets(text).datasets);
 }

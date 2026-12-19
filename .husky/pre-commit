@@ -13,13 +13,11 @@ pnpm run check-types
 # Regenerate only when a source of the generated files is part of the commit (deletions count).
 if git diff --cached --name-only | grep -qE '^(data/|scripts/|src/core/packageData\.ts$|src/core/fileTypes\.ts$|src/core/datasets/)'; then
     pnpm run scripts
-    for file in package.json generated/enumList/enumList.json generated/enumList/enumList.md generated/enumList/enumList.txt; do
-        if has_unstaged "$file"; then
-            echo "pre-commit: $file has unstaged edits, not re-staged"
-        else
-            git add -- "$file"
-        fi
-    done
+    if has_unstaged package.json; then
+        echo "pre-commit: package.json has unstaged edits, not re-staged"
+    else
+        git add -- package.json
+    fi
 fi
 
 # Lint the staged sources: fix the fully staged ones, only check the partly staged ones.
