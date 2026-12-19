@@ -9,7 +9,10 @@ import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
 import {
+    blankComments,
     isCommentRow,
+    type NodePlace,
+    nodePlaces,
     rowEnd,
     rowStart,
     startsComment,
@@ -188,9 +191,7 @@ export function readMechanicLine(
     linesOf: LinesOfKey,
     nodes: NodesInUse
 ): MechanicLineHere | undefined {
-    const start = listStart(text, offset, rowOf(text, rowStart(text, offset)), (below) =>
-        keyAbove(text, below)
-    );
+    const start = listStart(text, offset, rowOf(text, rowStart(text, offset)));
     if (!start) {
         return undefined;
     }
@@ -199,10 +200,11 @@ export function readMechanicLine(
     return { ...list.about, ...list.reader.here(offset) };
 }
 
-/** A key, and where its row starts. */
+/** A key, where its row starts, and where it ends in its row. */
 interface KeyAt {
     name: string;
     at: number;
+    end: number;
 }
 
 /** A row: where it starts, and the key it starts with, if it does. */
@@ -225,20 +227,16 @@ interface ListStart {
 
 /**
  * Where the list of lines that holds the offset of the row starts: after the key of the row, or
- * else below the key above the row, which `keyAbove` says. Undefined on the key of the row.
+ * else below the key above the row. Undefined on the key of the row. {@link fileTextOf} reads the
+ * same lists, each once.
  */
-function listStart(
-    text: string,
-    offset: number,
-    row: Row,
-    keyAbove: (below: number) => KeyAt | undefined
-): ListStart | undefined {
+function listStart(text: string, offset: number, row: Row): ListStart | undefined {
     if (row.key) {
         return offset - row.start <= row.key.end
             ? undefined
             : { from: row.start + row.key.end + 1, key: row.key.name, onRow: true };
     }
-    const key = keyAbove(row.start);
+    const key = keyAbove(text, row.start);
     return { from: key ? rowEnd(text, key.at) : 0, key: key?.name, onRow: false };
 }
 
@@ -265,94 +263,112 @@ function openList(
     };
 }
 
-/**
- * What is at each offset, as `readMechanicLine` says, in one pass: each list of lines is read
- * once, from its key to its last offset, rather than once for each offset. The offsets must
- * ascend, as the matches of a regex do: the reading of a list only goes on.
- */
-export function readMechanicLines(
-    text: string,
-    offsets: number[],
-    linesOf: LinesOfKey,
-    nodes: NodesInUse
-): (MechanicLineHere | undefined)[] {
-    const keys = keysAbove(text);
-    let row: Row | undefined;
-    let list: (OpenList & { from: number }) | undefined;
-    return offsets.map((offset) => {
-        const end = endOfWord(text, offset);
-        // At the end of its reading, the reader decides on text it has not read yet: whether a
-        // `-` or a line break just before the end starts an entry. Going on from such an end
-        // could differ from reading to a later end at once, so an empty word or a `-` is read on
-        // its own.
-        const word = text.substring(offset, end);
-        if (word === '' || word === '-') {
-            return readMechanicLine(text, offset, linesOf, nodes);
-        }
-        const startOfRow = rowStart(text, offset);
-        if (row?.start !== startOfRow) {
-            row = rowOf(text, startOfRow);
-        }
-        const start = listStart(text, offset, row, keys);
-        if (!start) {
-            return undefined;
-        }
-        if (list?.from !== start.from) {
-            list = { from: start.from, ...openList(text, start, linesOf, nodes) };
-        }
-        list.reader.readTo(end);
-        return { ...list.about, ...list.reader.here(offset) };
-    });
+/** What a file type gives the reading of its text: its keys of Mechanic lines. */
+type LinesFileType = Pick<FileTypeInfo, 'lineKeys'>;
+
+/** A list of Mechanic lines: the rows under a key that holds them, up to the next key. */
+interface ListOfLines {
+    /** The Object type of its entries. */
+    lines: ObjectTypeId;
+    /** Where it starts, at the end of the key's row, and where it ends, at the next key's row. */
+    start: number;
+    end: number;
+}
+
+/** A word of the value of an attribute, as `readMechanicLine` says it (`valueWordStart`). */
+interface ValueWord {
+    /** Where it starts in the text. */
+    start: number;
+    /** What the dataset says about its attribute, if it knows the object and the name. */
+    attribute?: MythicAttribute;
 }
 
 /**
- * Every name that the Mechanic lines of a text give an Object type, in the order of the text: the
- * first word of each entry, each word after a sign, such as `@targeter`, and the same in the lists
- * of a value. Only the lists under a key that holds Mechanic lines are read, each once.
+ * A file's text, read once: what the readings of a whole file ask of it, from one pass of the
+ * reader. {@link fileTextOf} makes one for a read, which hands it on; none is kept across reads.
  */
-export function objectsOfMechanicLines(
-    text: string,
-    linesOf: LinesOfKey,
-    nodes: NodesInUse
-): LineObject[] {
-    const objects: LineObject[] = [];
-    readListsOfLines(text, linesOf, nodes, { object: (object) => objects.push(object) });
-    return objects;
+export interface FileText<T extends LinesFileType = LinesFileType> {
+    /** As written. */
+    readonly text: string;
+    readonly fileType: T;
+    /** The Nodes in use that it is read with, whose Lambda Mechanics a Mechanic line can call. */
+    readonly nodes: NodesInUse;
+    /**
+     * With each comment blanked (`blankComments`), which the rest is read from: an inline comment
+     * before a value that goes on to another row hides that row's objects.
+     */
+    readonly blanked: string;
+    /** Each Node of the text (`nodePlaces`). */
+    readonly nodePlaces: readonly NodePlace[];
+    /**
+     * Every name that its Mechanic lines give an Object type, in the order of the text: the first
+     * word of each entry, each word after a sign, such as `@targeter`, and the same in the lists of
+     * a value.
+     */
+    readonly objects: readonly LineObject[];
+    /**
+     * Each object of its Mechanic lines that has braces, with the attributes written in them, in
+     * the order in which their braces close: an object in a list in a value, such as an inline
+     * skill's mechanic, comes before the object whose value holds it. An object whose braces do
+     * not close is left out.
+     */
+    readonly attributes: readonly ObjectAttributes[];
+    /** Each list of Mechanic lines, in the order of the text. */
+    readonly listsOfLines: readonly ListOfLines[];
+    /**
+     * Each word of the value of an attribute, in the order of the text: on the Mechanic lines, and
+     * wherever else `readMechanicLine` reads a value, such as after a key on its row.
+     */
+    readonly valueWords: readonly ValueWord[];
 }
 
 /**
- * Each object of the Mechanic lines of a text that has braces, with the attributes written in
- * them, in the order in which their braces close: an object in a list in a value, such as an inline
- * skill's mechanic, comes before the object whose value holds it. An object whose braces do not
- * close is left out. Only the lists under a key that holds Mechanic lines are read, each once.
+ * The text of a file of the file type, read once with the Nodes in use. Each list of lines that
+ * `readMechanicLine` reads is read once: the rows under each key, and the value after each key on
+ * its row. Only the lists under a key that holds Mechanic lines give objects.
  */
-export function attributesOfMechanicLines(
+export function fileTextOf<T extends LinesFileType>(
     text: string,
-    linesOf: LinesOfKey,
+    fileType: T,
     nodes: NodesInUse
-): ObjectAttributes[] {
-    const found: ObjectAttributes[] = [];
-    readListsOfLines(text, linesOf, nodes, { braces: (object) => found.push(object) });
-    return found;
-}
-
-/** Reads each list under a key that holds Mechanic lines, once, telling the listeners. */
-function readListsOfLines(
-    text: string,
-    linesOf: LinesOfKey,
-    nodes: NodesInUse,
-    listeners: Listeners
-): void {
-    const keys = allKeys(text);
-    keys.forEach((key, index) => {
-        const lines = linesOf(key.name);
-        if (!lines) {
-            return;
-        }
-        const reader = new Reader(text, rowEnd(text, key.at), nodes, lines, listeners);
-        reader.readTo(keys[index + 1]?.at ?? text.length);
+): FileText<T> {
+    const blanked = blankComments(text);
+    const file = {
+        text,
+        fileType,
+        nodes,
+        blanked,
+        nodePlaces: nodePlaces(text),
+        objects: [] as LineObject[],
+        attributes: [] as ObjectAttributes[],
+        listsOfLines: [] as ListOfLines[],
+        valueWords: [] as ValueWord[],
+    };
+    const linesOf = linesOfKeys(fileType);
+    const ofValues: Listeners = { valueWord: (word) => file.valueWords.push(word) };
+    const ofLines: Listeners = {
+        ...ofValues,
+        object: (object) => file.objects.push(object),
+        braces: (object) => file.attributes.push(object),
+    };
+    const read = (from: number, to: number, lines?: ObjectTypeId) => {
+        const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines : ofValues);
+        reader.readTo(to);
         reader.finish();
+    };
+    const keys = allKeys(blanked);
+    read(0, keys[0]?.at ?? blanked.length);
+    keys.forEach((key, index) => {
+        const endOfRow = rowEnd(blanked, key.at);
+        read(key.at + key.end + 1, endOfRow);
+        const lines = linesOf(key.name);
+        const end = keys[index + 1]?.at ?? blanked.length;
+        if (lines) {
+            file.listsOfLines.push({ lines, start: endOfRow, end });
+        }
+        read(endOfRow, end, lines);
     });
+    return file;
 }
 
 /** Each key of the text, in order. */
@@ -361,39 +377,20 @@ function allKeys(text: string): KeyAt[] {
     for (let start = 0; start < text.length; start = rowEnd(text, start) + 1) {
         const key = keyOfLine(text.substring(start, rowEnd(text, start)));
         if (key) {
-            keys.push({ name: key.name, at: start });
+            keys.push({ name: key.name, at: start, end: key.end });
         }
     }
     return keys;
 }
 
-/**
- * Says the key above a row, as `keyAbove` does, for rows in ascending order. It reads every row of
- * the text once, for all the rows asked; `keyAbove` reads up from one row, which is quicker for a
- * single row.
- */
-function keysAbove(text: string): (below: number) => KeyAt | undefined {
-    const keys = allKeys(text);
-    let next = 0;
-    return (below) => {
-        while (next < keys.length && keys[next].at < below) {
-            next++;
-        }
-        return keys[next - 1];
-    };
-}
-
-/**
- * The nearest key in a row above the row that starts at `below`, read up from that row. For many
- * rows in ascending order, `keysAbove` gives the same keys reading each row once.
- */
+/** The nearest key in a row above the row that starts at `below`, read up from that row. */
 function keyAbove(text: string, below: number): KeyAt | undefined {
     let end = below - 1;
     while (end > 0) {
         const start = rowStart(text, end);
         const key = keyOfLine(text.substring(start, end));
         if (key) {
-            return { name: key.name, at: start };
+            return { name: key.name, at: start, end: key.end };
         }
         end = start - 1;
     }
@@ -471,6 +468,8 @@ interface Listeners {
     object?: (object: LineObject) => void;
     /** Each object with braces, once they close, with the attributes written in them. */
     braces?: (object: ObjectAttributes) => void;
+    /** Each word of the value of an attribute, once it starts. */
+    valueWord?: (word: ValueWord) => void;
 }
 
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
@@ -683,6 +682,11 @@ class Reader {
                 frame.word.text += char;
             } else {
                 frame.word = { text: char, start: this.at };
+                const args = this.stack[this.stack.length - 2] as ArgsFrame;
+                this.listeners.valueWord?.({
+                    start: this.at,
+                    attribute: args.attribute?.attribute,
+                });
             }
         }
         if (char === '[' || char === '{' || char === '"') {

@@ -16,6 +16,7 @@ import { setColorInserter } from '../../../src/core/datasets/ScribeEnum';
 import { type SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { findLinks } from '../../../src/core/links';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setLogger } from '../../../src/core/log';
 import { setSettings } from '../../../src/core/settings';
@@ -150,7 +151,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             const mob = getFileType(mobFile())!;
             assert.deepStrictEqual(
-                findLinks('a:\n  ZzzParents: A, B\n', mob, new NodeStore()).map(
+                findLinks(fileTextOf('a:\n  ZzzParents: A, B\n', mob, new NodeStore())).map(
                     ({ kind, nodeKinds, name }) => `${kind} ${nodeKinds.join('|')} ${name}`
                 ),
                 ['template mob A', 'template mob B']
@@ -265,9 +266,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             });
 
             assert.deepStrictEqual(
-                findLinks('a:\n  ZzzPick: Zed\n', getFileType(mobFile())!, new NodeStore()).map(
-                    ({ nodeKinds, name: named }) => `${nodeKinds.join('|')} ${named}`
-                ),
+                findLinks(
+                    fileTextOf('a:\n  ZzzPick: Zed\n', getFileType(mobFile())!, new NodeStore())
+                ).map(({ nodeKinds, name: named }) => `${nodeKinds.join('|')} ${named}`),
                 ['mob Zed']
             );
         });

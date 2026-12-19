@@ -5,6 +5,7 @@ import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { completionsAt } from '../../../src/core/completions';
 import { type FileTypeInfo } from '../../../src/core/fileType';
 import { findLinks, isNamed } from '../../../src/core/links';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -222,7 +223,9 @@ suite('Composed Enums', () => {
         );
         assert.deepStrictEqual(labels.sort(), ['g:Zed', 'none']);
 
-        const links = findLinks('a:\n  Gadget: g:Zed\nb:\n  Gadget: none\n', gadgets, store);
+        const links = findLinks(
+            fileTextOf('a:\n  Gadget: g:Zed\nb:\n  Gadget: none\n', gadgets, store)
+        );
         assert.deepStrictEqual(
             links.map(({ nodeKinds, name }) => `${nodeKinds.join('|')} ${name}`),
             ['mob Zed']
@@ -238,7 +241,7 @@ suite('Composed Enums', () => {
             Gadget: { type: 'enum', enum: identifier, description },
         });
         const text = values.map((value, index) => `n${index}:\n  Gadget: ${value}\n`).join('');
-        return findLinks(text, type, store).map((link) => {
+        return findLinks(fileTextOf(text, type, store)).map((link) => {
             const named = isNamed(link, store) ? 'named' : 'missing';
             return `${link.fromEnum?.word} ${link.nodeKinds.join('|')} ${link.name} ${named}`;
         });
@@ -347,7 +350,7 @@ suite('Composed Enums', () => {
             Enchantment: { type: 'enum', enum: 'enchantment', description },
         });
 
-        const links = findLinks('a:\n  Enchantment: Zing\n', gadgets, store);
+        const links = findLinks(fileTextOf('a:\n  Enchantment: Zing\n', gadgets, store));
         assert.deepStrictEqual(links, []);
     });
 });

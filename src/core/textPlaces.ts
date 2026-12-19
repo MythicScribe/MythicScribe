@@ -473,6 +473,51 @@ export function nodeKeys(text: string): Word[] {
     }));
 }
 
+/** Where a Node is in the text. */
+export interface NodePlace {
+    /** Where it starts: at its description, or at the row of its key if it has none. */
+    start: number;
+    /** Where the row of its key starts: before the key, or before the quote that opens it. */
+    keyRow: number;
+    /** Its key, without the quotes around it. */
+    key: Word;
+    /** Where it ends: at the end of the last row before the next Node. */
+    end: number;
+}
+
+/**
+ * Each Node of a text. A Node starts at a key in the first column, with the comment rows in the
+ * first column just above it, and ends where the next one starts.
+ */
+export function nodePlaces(text: string): NodePlace[] {
+    const keys = nodeKeys(text);
+    const rowsOfKeys = keys.map(({ start }) => rowStart(text, start));
+    const starts = rowsOfKeys.map((start) => descriptionStart(text, start));
+    return keys.map((key, index) => ({
+        start: starts[index],
+        keyRow: rowsOfKeys[index],
+        key,
+        end: index + 1 < keys.length ? endOfRowBefore(text, starts[index + 1]) : text.length,
+    }));
+}
+
+/** Where the comment rows in the first column just above a row start, or the row if none. */
+function descriptionStart(text: string, start: number): number {
+    while (start > 0) {
+        const above = rowStart(text, start - 1);
+        if (!startsComment(text, above)) {
+            break;
+        }
+        start = above;
+    }
+    return start;
+}
+
+/** Where the row before the row that starts at `start` ends, before its line break. */
+function endOfRowBefore(text: string, start: number): number {
+    return text[start - 2] === '\r' ? start - 2 : start - 1;
+}
+
 /** Turns offsets of a text into ranges, as a document of that text would. */
 export function rangesOf(text: string): (start: number, end: number) => Range {
     const starts = lineStarts(text);

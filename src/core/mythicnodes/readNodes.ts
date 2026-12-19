@@ -8,23 +8,19 @@ import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
-import { type LineObject, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
+import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
 import { type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
-    blankComments,
     indentPattern,
     keyRows,
     lineStarts,
-    nodeKeys,
+    nodePlaces,
     rangesOf,
     rowAt,
-    rowStart,
-    startsComment,
     uncommentRows,
     unquoted,
-    Word,
 } from '@core/textPlaces';
 import { disabledPluginMessage, unknownNameMessage } from '@core/unknownNames';
 import { optionsAskedOf, registryOf } from '@core/datasets/datasetsInUse';
@@ -79,51 +75,6 @@ export interface FileReading {
 /** A first line that turns the reading of the file off. */
 const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
 
-/** Where a Node is in the text. */
-interface NodePlace {
-    /** Where it starts: at its description, or at the row of its key if it has none. */
-    start: number;
-    /** Where the row of its key starts: before the key, or before the quote that opens it. */
-    keyRow: number;
-    /** Its key, without the quotes around it. */
-    key: Word;
-    /** Where it ends: at the end of the last row before the next Node. */
-    end: number;
-}
-
-/**
- * Each Node of a text. A Node starts at a key in the first column, with the comment rows in the
- * first column just above it, and ends where the next one starts.
- */
-function nodePlaces(text: string): NodePlace[] {
-    const keys = nodeKeys(text);
-    const keyRows = keys.map(({ start }) => rowStart(text, start));
-    const starts = keyRows.map((start) => descriptionStart(text, start));
-    return keys.map((key, index) => ({
-        start: starts[index],
-        keyRow: keyRows[index],
-        key,
-        end: index + 1 < keys.length ? endOfRowBefore(text, starts[index + 1]) : text.length,
-    }));
-}
-
-/** Where the comment rows in the first column just above a row start, or the row if none. */
-function descriptionStart(text: string, start: number): number {
-    while (start > 0) {
-        const above = rowStart(text, start - 1);
-        if (!startsComment(text, above)) {
-            break;
-        }
-        start = above;
-    }
-    return start;
-}
-
-/** Where the row before the row that starts at `start` ends, before its line break. */
-function endOfRowBefore(text: string, start: number): number {
-    return text[start - 2] === '\r' ? start - 2 : start - 1;
-}
-
 /** What reads a Node: its body without comments, and where that body starts in the file. */
 interface NodeReader {
     node: MythicNode;
@@ -155,20 +106,13 @@ export function readNodes(
         silenced: silencedRows(text),
     };
     const range = rangesOf(text);
-    // Read once: the unknown names and the Links of metaskills both ask for them. Comments are
-    // blanked first: one before a value that goes on to another row hides that row's objects.
-    const mechanicObjects = objectsOfMechanicLines(
-        blankComments(text),
-        linesOfKeys(fileType),
-        nodes
-    );
-    readUnknownNames(mechanicObjects, range, reading, nodes);
+    const file = fileTextOf(text, fileType, nodes);
+    readUnknownNames(file.objects, range, reading, nodes);
     readRepeatedKeys(text, fileType, range, reading);
-    const links = findLinks(text, fileType, nodes, mechanicObjects);
+    const links = findLinks(file);
     const askedOptions = optionsAskedOf(fileType.kind);
-    const places = nodePlaces(text);
-    readToolHookMarks(text, fileType, places, uri, range, reading, nodes);
-    for (const { start, keyRow, key, end } of places) {
+    readToolHookMarks(file, uri, range, reading);
+    for (const { start, keyRow, key, end } of file.nodePlaces) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
@@ -183,7 +127,7 @@ export function readNodes(
         );
         const reader: NodeReader = {
             node,
-            body: blankComments(text.substring(bodyStart, end)),
+            body: file.blanked.substring(bodyStart, end),
             bodyStart,
             range,
             reading,
@@ -201,20 +145,17 @@ export function readNodes(
 
 /** The Marks of the Tool hooks of form `mark`, shown or not: the settings choose when drawn. */
 function readToolHookMarks(
-    text: string,
-    fileType: NodeFileType,
-    places: readonly NodePlace[],
+    file: FileText<NodeFileType>,
     uri: string,
     range: NodeReader['range'],
-    reading: FileReading,
-    inUse: NodesInUse
+    reading: FileReading
 ): void {
-    const nodes = places.map(({ start, key, end }) => ({
+    const nodes = file.nodePlaces.map(({ start, key, end }) => ({
         start,
         end,
         name: { start: key.start, end: key.start + key.text.length },
     }));
-    for (const mark of toolHookMarks(text, fileType, nodes, inUse, uri)) {
+    for (const mark of toolHookMarks(file, nodes, uri)) {
         reading.marks.push({
             kind: 'toolHook',
             range: range(mark.start, mark.end),
@@ -268,7 +209,7 @@ function readLinks({ node, range, reading }: NodeReader, links: Link[]): void {
  * An empty name, and a name with a placeholder (`<...>`) in it, are not checked.
  */
 function readUnknownNames(
-    objects: LineObject[],
+    objects: readonly LineObject[],
     range: (start: number, end: number) => Range,
     reading: FileReading,
     nodes: NodesInUse

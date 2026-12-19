@@ -4,6 +4,7 @@ import * as sinon from 'sinon';
 import type { Range } from 'vscode-languageserver-types';
 
 import type { AbstractScribeEnum } from '../../../src/core/datasets/ScribeEnum';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { lambdaMechanicOf, readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { mobType, nodeFileType } from '../nodeFileType';
@@ -132,6 +133,25 @@ suite('Reading Nodes', () => {
         assert.deepStrictEqual(
             foo.links.map(({ link, range }) => `${link.kind} ${link.name} ${at(range)}`),
             ['skill Real 3:16']
+        );
+    });
+
+    // The Reader asks the Nodes in use for the Lambda Mechanic of each Mechanic name it reads.
+    test("a read goes over the file's Mechanic lines once, as its FileText does", () => {
+        const text = 'Foo:\n  Skills:\n  - skill:Bar{when=Zed} @self\n  - message{m=a,b}\n';
+        const type = nodeFileType('metaskill');
+        const store = new NodeStore();
+        const asked = sinon.spy(store, 'lambdaMechanic');
+        fileTextOf(text, type, store);
+        const once = asked.args.map(([name]) => name);
+        asked.resetHistory();
+
+        readNodes(text, type, uri, store);
+
+        assert.ok(once.includes('skill:bar'));
+        assert.deepStrictEqual(
+            asked.args.map(([name]) => name),
+            once
         );
     });
 

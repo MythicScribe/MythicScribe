@@ -9,6 +9,7 @@ import { completionsAt } from '../../../src/core/completions';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getLogger, setLogger } from '../../../src/core/log';
 import { findLinks } from '../../../src/core/links';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
@@ -140,7 +141,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
         for (const prefix of ['skill:', 'meta:']) {
             const text = `a:\n  Skills:\n  - ${prefix}FireStrike{power=2}`;
-            const skillLinks = findLinks(text, getFileType(skills)!, store)
+            const skillLinks = findLinks(fileTextOf(text, getFileType(skills)!, store))
                 .filter(({ kind }) => kind === 'skill')
                 .map(({ nodeKinds, name, start, end }) => {
                     assert.strictEqual(text.substring(start, end), name);

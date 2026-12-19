@@ -12,16 +12,11 @@ import type {
 } from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
 import type { NodesInUse } from './mythicnodes/nodesInUse';
-import {
-    attributesOfMechanicLines,
-    attributeValueOf,
-    linesOfKeys,
-    type ObjectAttributes,
-} from './mechanicLine';
+import { attributeValueOf, type FileText, fileTextOf, type ObjectAttributes } from './mechanicLine';
 import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from './outgoingUrls';
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
-import { blankComments, rowStart } from './textPlaces';
+import { rowStart } from './textPlaces';
 import { withSpecialCharactersTurnedBack, datasetsInUse } from './datasets/datasetsInUse';
 
 /** Where something starts and ends in a text. */
@@ -62,14 +57,12 @@ interface ToolHookOfExternalTool {
 type ValuesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
 
 /**
- * Each value of the text that a Tool hook can match, in the order of the text: those of the
- * attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
+ * Each value of the text of a file that a Tool hook can match, in the order of the text: those of
+ * the attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
  * Option is one value, of all its elements.
  */
 function toolHookValues(
-    text: string,
-    type: ValuesFileType,
-    nodes: NodesInUse,
+    { text, fileType: type, nodes, attributes }: FileText<ValuesFileType>,
     uri?: string
 ): ToolHookValue[] {
     const values: ToolHookValue[] = [];
@@ -92,8 +85,7 @@ function toolHookValues(
             });
         }
     }
-    // Blanked of comments: one before a value that goes on to another row hides that row's objects.
-    for (const object of attributesOfMechanicLines(blankComments(text), linesOfKeys(type), nodes)) {
+    for (const object of attributes) {
         for (const { attribute, value, start, end } of object.attributes) {
             if (attribute?.enumName || attribute?.text) {
                 values.push({
@@ -229,7 +221,7 @@ export function toolHookLinksAt(
     nodes: NodesInUse,
     uri?: string
 ): ToolHookLinks | undefined {
-    for (const value of toolHookValues(text, type, nodes, uri)) {
+    for (const value of toolHookValues(fileTextOf(text, type, nodes), uri)) {
         const place = value.places.find(({ start, end }) => start <= offset && offset <= end);
         if (!place) {
             continue;
@@ -274,28 +266,25 @@ export interface ToolHookMark extends TextPlace {
 }
 
 /**
- * The Marks of the Tool hooks of form `mark` in the text, shown or not, in the order of the text:
- * of scope `line`, one on each row with a value that the Tool hook matches, the first of the row;
- * of scope `node`, one on the name of each Node with a value that it matches, that opens the
- * tool with every such value of the Node. `nodes` are the places of the Nodes, `inUse` the Nodes
- * in use, whose Lambda Mechanics a line can call.
+ * The Marks of the Tool hooks of form `mark` in the text of a file, shown or not, in the order of
+ * the text: of scope `line`, one on each row with a value that the Tool hook matches, the first of
+ * the row; of scope `node`, one on the name of each Node with a value that it matches, that opens
+ * the tool with every such value of the Node. `nodes` are the places of the Nodes.
  */
 export function toolHookMarks(
-    text: string,
-    type: ValuesFileType,
+    file: FileText<ValuesFileType>,
     nodes: readonly NodeOfMarks[],
-    inUse: NodesInUse,
     uri?: string
 ): ToolHookMark[] {
     const toolHooks = toolHooksOfForm('mark');
     if (toolHooks.length === 0) {
         return [];
     }
-    const values = toolHookValues(text, type, inUse, uri);
+    const values = toolHookValues(file, uri);
     const marks = toolHooks.flatMap(({ tool, toolHook }) => {
         const matched = values.filter((value) => matches(toolHook, value));
         if (toolHook.scope === 'line') {
-            return lineMarks(text, tool, toolHook, matched);
+            return lineMarks(file.text, tool, toolHook, matched);
         }
         return toolHook.scope === 'node' ? nodeMarks(tool, toolHook, matched, nodes) : [];
     });

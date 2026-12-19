@@ -13,7 +13,12 @@ import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { type FileTypeInfo } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
 import { setLogger } from '../../../src/core/log';
-import { keysOfLines, linesOfKeys, readMechanicLine } from '../../../src/core/mechanicLine';
+import {
+    fileTextOf,
+    keysOfLines,
+    linesOfKeys,
+    readMechanicLine,
+} from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { splitCursor } from '../cursorMarker';
@@ -303,10 +308,12 @@ suite('Object types', () => {
         test('an attribute of it names a Node: a Link', () => {
             const text = 'A:\n  Objectives:\n  - kill{mob=SkeletonKing} @PIR{r=20} $money{a=50}\n';
             assert.deepStrictEqual(
-                findLinks(text, fileTypeOf(quests), new NodeStore()).map(({ nodeKinds, name }) => ({
-                    nodeKinds,
-                    name,
-                })),
+                findLinks(fileTextOf(text, fileTypeOf(quests), new NodeStore())).map(
+                    ({ nodeKinds, name }) => ({
+                        nodeKinds,
+                        name,
+                    })
+                ),
                 [{ nodeKinds: ['mob'], name: 'SkeletonKing' }]
             );
         });

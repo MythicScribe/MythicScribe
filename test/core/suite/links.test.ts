@@ -18,6 +18,7 @@ import {
     Link,
     LinkFileType,
 } from '../../../src/core/links';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { nodeFileType } from '../nodeFileType';
 import { shippedBuiltInNames, shippedDatasets } from '../shippedDatasets';
@@ -48,10 +49,12 @@ function fileType(key: string, data: SchemaDataset = {}): LinkFileType {
  */
 function links(type: LinkFileType, ...lines: string[]): string[] {
     const text = lines.join('\n');
-    return findLinks(text, type, new NodeStore()).map(({ kind, nodeKinds, name, start, end }) => {
-        assert.strictEqual(text.substring(start, end), name);
-        return `${kind} ${nodeKinds.join('|')} ${name}`;
-    });
+    return findLinks(fileTextOf(text, type, new NodeStore())).map(
+        ({ kind, nodeKinds, name, start, end }) => {
+            assert.strictEqual(text.substring(start, end), name);
+            return `${kind} ${nodeKinds.join('|')} ${name}`;
+        }
+    );
 }
 
 /** The Link at the `|` in the text, as `<kinds of Node> <name>`. */
@@ -305,7 +308,7 @@ suite('Links', () => {
         function assertAttributeLinks(...marked: string[]) {
             const rows = ['a:', '  Skills:', ...marked].join('\n');
             const text = rows.replace(/[«»]/g, '');
-            const found = findLinks(text, skills, new NodeStore()).filter(
+            const found = findLinks(fileTextOf(text, skills, new NodeStore())).filter(
                 ({ kind }) => kind === 'attribute'
             );
             assert.strictEqual(
@@ -365,6 +368,7 @@ suite('Links', () => {
                             mechanic('dropitem', [attribute('items', 'drop')]),
                         ],
                     },
+                    targeter: { MythicMobs: [mechanic('mobsnear', [attribute('type', 'mob')])] },
                 },
             });
         });
@@ -472,11 +476,26 @@ suite('Links', () => {
             assert.deepStrictEqual(links(skills, 'a:', '  Skills:', '  # - summon{mob=Zed}'), []);
         });
 
+        // An object with a sign is of its Object type wherever it is: after a key on its row, or
+        // under a key that holds no Mechanic lines.
+        test('an attribute of an object with a sign is a Link outside the Mechanic lines too', () => {
+            assert.deepStrictEqual(
+                links(
+                    skills,
+                    'a:',
+                    '  Other: @mobsnear{type=Zed}',
+                    '  More:',
+                    '  - @mobsnear{type=Ann}'
+                ),
+                ['attribute mob Zed', 'attribute mob Ann']
+            );
+        });
+
         test('a list of thousands of lines, each with several attributes, is read at once', () => {
             const row = '  - summon{mob=Zed;mob=Ann;mob=Bo} @Self';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 9000);
         });
 
@@ -484,7 +503,7 @@ suite('Links', () => {
             const row = '  - rally{types=Zed,Ann 2, Bo;radius=1,2} @Self';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 9000);
         });
 
@@ -492,14 +511,16 @@ suite('Links', () => {
             const row = '  - rally{types=Zed, - Ann,-}';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 3000);
         });
 
         test('a comma before thousands of blank rows, or before 50,000 letters, is read at once', () => {
             const list = (after: string) => `a:\n  Skills:\n  - rally{types=Zed,${after}}`;
-            assertQuick(() => findLinks(list(blankRows), skills, new NodeStore()));
-            assertQuick(() => findLinks(list(`${'a'.repeat(50_000)}<`), skills, new NodeStore()));
+            assertQuick(() => findLinks(fileTextOf(list(blankRows), skills, new NodeStore())));
+            assertQuick(() =>
+                findLinks(fileTextOf(list(`${'a'.repeat(50_000)}<`), skills, new NodeStore()))
+            );
         });
 
         test('`skill:`', () => {
@@ -575,7 +596,7 @@ suite('Links', () => {
             const row = '  - incombat true cast Fire';
             const text = ['a:', '  Conditions:', ...Array<string>(5000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
+            assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
             assert.strictEqual(found.length, 5000);
         });
 
@@ -786,8 +807,10 @@ suite('Links', () => {
         });
 
         test('a file of 50,000 blank rows, or of `@` and 50,000 letters, is read at once', () => {
-            assertQuick(() => findLinks(`# @mob${blankRows}`, mob, new NodeStore()));
-            assertQuick(() => findLinks(`# @${'a'.repeat(50_000)}`, mob, new NodeStore()));
+            assertQuick(() => findLinks(fileTextOf(`# @mob${blankRows}`, mob, new NodeStore())));
+            assertQuick(() =>
+                findLinks(fileTextOf(`# @${'a'.repeat(50_000)}`, mob, new NodeStore()))
+            );
         });
     });
 
@@ -835,7 +858,7 @@ suite('Links', () => {
                 'MyTable:\n  A: 1\n'
             );
             const named = (word: string) =>
-                findLinks(`a:\n  Drops:\n  - ${word} 1\n`, mob, store).map((link) =>
+                findLinks(fileTextOf(`a:\n  Drops:\n  - ${word} 1\n`, mob, store)).map((link) =>
                     isNamed(link, store)
                 );
             assert.deepStrictEqual(named('exp'), [true]);
