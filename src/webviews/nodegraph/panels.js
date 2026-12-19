@@ -1,6 +1,8 @@
 /**
  * The left panel's kind toggles and counts, and the right panel of the selected Node. Each is
- * written anew from the elements that Cytoscape holds, with `textContent` for every name.
+ * written anew from the elements that Cytoscape holds, with `textContent` for every name. A kind's
+ * colour is that of the theme's look, which the extension made readable on the panels (4.5:1), so
+ * it also writes the kind's name in the toggles and the badge.
  */
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -88,7 +90,7 @@ export function renderKinds(container, { kinds, hidden, counts, onToggle }) {
                 onclick: () => onToggle(kind),
             },
             swatch(color),
-            h('span', { class: 'name' }, title),
+            h('span', { class: 'name', style: { color } }, title),
             shown ? h('span', { class: 'count mono' }, String(count)) : undefined,
             icon(shown ? icons.shown : icons.hidden, 15)
         );
@@ -184,7 +186,12 @@ export function renderDetails(container, node, { kindOf, onSelect, onGoTo, onDis
         h(
             'div',
             { class: 'identity' },
-            h('span', { class: 'badge' }, swatch(kind.color), kind.title),
+            h(
+                'span',
+                { class: 'badge', style: { color: kind.color } },
+                swatch(kind.color),
+                kind.title
+            ),
             h('h1', { class: 'display', tabindex: '-1' }, data.label),
             h('div', { class: 'file mono' }, icon(icons.file, 13), placeOf(data))
         ),

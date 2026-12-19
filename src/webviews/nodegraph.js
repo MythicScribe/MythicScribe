@@ -5,7 +5,7 @@ import contextMenus from 'cytoscape-context-menus';
 import fcose from 'cytoscape-fcose';
 
 import { focusDetails, renderCounts, renderDetails, renderKinds } from './nodegraph/panels';
-import { graphStyle, onThemeChange, readTheme } from './nodegraph/theme';
+import { drawnLook, graphStyle, onThemeChange, readTheme } from './nodegraph/theme';
 
 cytoscape.use(contextMenus);
 cytoscape.use(fcose);
@@ -15,18 +15,15 @@ const vscode = acquireVsCodeApi();
 let cy = null;
 let cyContextMenuInstance = null;
 
-/** The kinds of Node of the Datasets in use, each with its title and colour. */
+/** The kinds of Node of the Datasets in use, each with its title. */
 let kinds = [];
+/**
+ * The picture and colour of each look of the Nodes, by look key: each kind's, and that of a kind's
+ * Nodes that an Enum with an `icon` holds. A Node's `look` names its key.
+ */
+let looks = {};
 /** What the left panel chose: the scope, and the hidden kinds. */
 let choices = { scope: 'all', hidden: [] };
-
-// The image of each name, from the hidden inputs `<name>ImgUri` that the page is written with.
-const imgMap = Object.fromEntries(
-    [...document.querySelectorAll('input[id$="ImgUri"]')].map((input) => [
-        input.id.slice(0, -'ImgUri'.length),
-        input.value,
-    ])
-);
 
 let wheelSensitivity = document.getElementById('wheelSensitivity').value
     ? Number.parseFloat(document.getElementById('wheelSensitivity').value)
@@ -77,20 +74,34 @@ window.addEventListener('message', (event) => {
     } else if (message.type === 'addGraphData') {
         updateOrAddNodes(message.data.nodes, message.data.edges);
     } else if (message.type === 'importedData') {
+        takeLooks(message);
         importGraph(message.data);
+    } else if (message.type === 'looks') {
+        takeLooks(message);
+        if (cy) {
+            cy.style(theStyle());
+            showPanels();
+        }
     }
 });
 
-/** Takes the left panel's choices and the kinds of Node from a message of the extension. */
+/** Takes the kinds of Node and their looks from a message of the extension. */
+function takeLooks(message) {
+    kinds = message.kinds ?? kinds;
+    looks = message.looks ?? looks;
+}
+
+/** Takes the left panel's choices, the kinds of Node and their looks from a message. */
 function takeChoices(message) {
     choices = message.choices ?? choices;
-    kinds = message.kinds ?? kinds;
+    takeLooks(message);
     elements.scope.value = choices.scope;
 }
 
-/** The title and colour of a kind of Node. */
+/** The title of a kind of Node, and its colour in the look of the theme. */
 function kindOf(kind) {
-    return kinds.find((known) => known.kind === kind) ?? { kind, title: kind, color: '#a0a0a0' };
+    const known = kinds.find((each) => each.kind === kind) ?? { kind, title: kind };
+    return { ...known, color: drawnLook(looks, readTheme(), kind).color };
 }
 
 /**
@@ -100,7 +111,11 @@ function kindOf(kind) {
 let edgeScale = 1;
 
 function theStyle() {
-    return graphStyle(readTheme(), imgMap, () => edgeScale);
+    return graphStyle(
+        readTheme(),
+        () => looks,
+        () => edgeScale
+    );
 }
 
 /** Draws the connections again once the zoom changed their width by a tenth or more. */
@@ -252,15 +267,23 @@ function updateGraph(graphData) {
     showSelection();
 }
 
-/** Draws an exported graph in the current look: a file's own style, if any, is left out. */
+/**
+ * Draws an imported graph in the current look, in place of the one drawn: the extension sends its
+ * Nodes, each with its look key and its position, and its connections.
+ */
 function importGraph(graph) {
     if (!cy) {
         return;
     }
-    const { style: _style, ...rest } = graph;
-    cy.json(rest);
-    cy.style(theStyle());
-    fitView();
+    cy.batch(() => {
+        cy.elements().remove();
+        cy.add([...graph.nodes, ...graph.edges]);
+    });
+    if (graph.nodes.some((node) => node.position)) {
+        fitView();
+    } else {
+        layOutAll();
+    }
     showSelection();
 }
 
@@ -317,7 +340,7 @@ function showPanels(selected = cy.nodes(':selected').first()) {
         counts.set(kind, (counts.get(kind) ?? 0) + 1);
     });
     renderKinds(elements.kinds, {
-        kinds,
+        kinds: kinds.map(({ kind }) => kindOf(kind)),
         hidden: choices.hidden,
         counts,
         onToggle: (kind) => {
@@ -419,8 +442,9 @@ function selectFirstMatch() {
     }
 }
 
+/** Sends the graph to export: the extension writes its Nodes, connections and places, no look. */
 function exportGraph() {
-    vscode.postMessage({ type: 'export', data: cy.json() });
+    vscode.postMessage({ type: 'export', data: { elements: cy.json().elements } });
 }
 
 // Function to initialize and render the graph using Cytoscape
@@ -462,7 +486,11 @@ function renderGraph(graphData) {
 }
 
 onThemeChange(() => {
-    cy?.style(theStyle());
+    if (cy) {
+        cy.style(theStyle());
+        // The kinds' colours are those of the look.
+        showPanels();
+    }
 });
 
 elements.search.addEventListener('input', () => cy && searchNodes());

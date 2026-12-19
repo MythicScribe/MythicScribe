@@ -2,7 +2,9 @@
  * The Node graph's page: the panels, the toolbar and the zoom control over the Cytoscape canvas.
  * Its two looks are the variables on `body`: Scribe's ink on a dark theme, Parchment on a light
  * one, each high-contrast theme by its own kind. `nodegraph/theme.js` reads the same variables
- * for the canvas, so a colour has one home here.
+ * for the canvas, so a colour has one home here. The extension makes each kind's colour readable on
+ * `--canvas` and `--panel-solid` of both looks: `graphLooks` in `src/core/mythicnodes/nodeLook.ts`
+ * holds them too, and a test holds the two equal.
  */
 
 body {
@@ -38,6 +40,8 @@ body {
     --fade: 0.35;
     /* `halo` (A1) or `seal` (A2). */
     --selection: halo;
+    /* Which look of the Nodes' pictures and colours to draw: `ink` or `parchment`. */
+    --look: ink;
 }
 
 body.vscode-light,
@@ -71,6 +75,7 @@ body.vscode-high-contrast-light {
     --label-selected: #0f1626;
     --label-outline: #f2e6c8;
     --selection: seal;
+    --look: parchment;
 }
 
 /* High contrast: the theme's borders, solid panels, and connections at full strength. */

@@ -25,6 +25,9 @@ export function readTheme() {
         accent: value('--accent'),
         fade: number('--fade', 0.35),
         selection: value('--selection') === 'seal' ? 'seal' : 'halo',
+        /** Which look of the Nodes' pictures and colours the extension sent to draw. */
+        look: value('--look') === 'parchment' ? 'parchment' : 'ink',
+        disc: value('--panel-solid'),
         font: value('--vscode-font-family') || 'sans-serif',
     };
 }
@@ -48,12 +51,22 @@ function selectionStyle(theme) {
 }
 
 /**
- * The Cytoscape style of the graph. The Nodes keep the colour, shape and picture that the extension
- * gives each kind; a connection runs from the Node that names to the Node it names, with one arrow
- * at the named Node: dashed for a template, solid for a Link. `edgeScale` says how much wider
- * the connections are drawn, so that they stay visible when the graph is zoomed out.
+ * How a Node is drawn in the theme's look: the picture and colour of its look key among the looks
+ * that the extension sent, or a ring of the outside colour and no picture where they have none.
  */
-export function graphStyle(theme, images, edgeScale) {
+export function drawnLook(looks, theme, key) {
+    return looks[key]?.[theme.look] ?? { color: theme.outside, image: undefined };
+}
+
+/**
+ * The Cytoscape style of the graph. A Node is a disc with a ring in its kind's colour and its
+ * kind's picture inside, from the looks that the extension sent (`looks()`, by each Node's `look`);
+ * a connection runs from the Node that names to the Node it names, with one arrow at the named
+ * Node: dashed for a template, solid for a Link. `edgeScale` says how much wider the connections
+ * are drawn, so that they stay visible when the graph is zoomed out.
+ */
+export function graphStyle(theme, looks, edgeScale) {
+    const lookOf = (ele) => drawnLook(looks(), theme, ele.data('look'));
     return [
         {
             selector: 'node',
@@ -66,15 +79,15 @@ export function graphStyle(theme, images, edgeScale) {
                 color: theme.label,
                 'text-outline-color': theme.labelOutline,
                 'text-outline-width': 2,
-                'background-color': 'data(color)',
-                shape: 'data(shape)',
-                'background-image': (ele) => {
-                    const image = ele.data('image');
-                    return image && image in images ? images[image] : 'none';
-                },
-                'background-image-opacity': 0.7,
-                'background-fit': 'contain',
-                'border-width': 0,
+                shape: 'ellipse',
+                'background-color': theme.disc,
+                'background-image': (ele) => lookOf(ele).image ?? 'none',
+                'background-fit': 'none',
+                'background-width': '58%',
+                'background-height': '58%',
+                'border-width': 3,
+                'border-style': 'solid',
+                'border-color': (ele) => lookOf(ele).color,
                 width: (ele) => 30 + ele.degree() * 2,
                 height: (ele) => 30 + ele.degree() * 2,
                 'transition-property': 'opacity',
@@ -83,11 +96,11 @@ export function graphStyle(theme, images, edgeScale) {
         },
         {
             selector: 'node[bucket = "linked"]',
-            style: { 'border-width': 2, 'border-style': 'dashed', 'border-color': theme.outside },
+            style: { 'border-style': 'dashed' },
         },
         {
             selector: 'node[bucket = "undefined"]',
-            style: { 'border-width': 2, 'border-style': 'dashed', 'border-color': theme.undefined },
+            style: { 'border-style': 'dashed', 'border-color': theme.undefined },
         },
         {
             selector: 'edge',

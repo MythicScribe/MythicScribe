@@ -5,7 +5,8 @@ import { type NodeKind } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
-import { composedEnumHolds } from '@core/datasets/composedEnums';
+import { onDidPutInUse } from '@core/datasets/datasetLoader';
+import { lookKeyOf, nodeLooks } from '@core/mythicnodes/nodeLook';
 
 import { MythicNode } from '../../core/mythicnodes/MythicNode';
 import { NodeBucket, nodeGraph } from '../../core/mythicnodes/nodeGraph';
@@ -33,7 +34,6 @@ function createWebView(context: vscode.ExtensionContext) {
             enableScripts: true,
             retainContextWhenHidden: true,
             localResourceRoots: [
-                vscode.Uri.joinPath(context.extensionUri, 'assets', 'nodegraph'),
                 vscode.Uri.joinPath(context.extensionUri, 'assets', 'fonts'),
                 vscode.Uri.joinPath(context.extensionUri, 'assets', 'icon128x128.png'),
                 vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews'),
@@ -49,133 +49,27 @@ function createWebView(context: vscode.ExtensionContext) {
     );
 }
 
-type Shape =
-    | 'ellipse'
-    | 'triangle'
-    | 'round-triangle'
-    | 'rectangle'
-    | 'round-rectangle'
-    | 'bottom-round-rectangle'
-    | 'cut-rectangle'
-    | 'barrel'
-    | 'rhomboid'
-    | 'right-rhomboid'
-    | 'diamond'
-    | 'round-diamond'
-    | 'pentagon'
-    | 'round-pentagon'
-    | 'hexagon'
-    | 'round-hexagon'
-    | 'concave-hexagon'
-    | 'heptagon'
-    | 'round-heptagon'
-    | 'octagon'
-    | 'round-octagon'
-    | 'star'
-    | 'tag'
-    | 'round-tag'
-    | 'vee'
-    | 'polygon';
-
 /** A template connection is an `inheritance` edge, a Link an `association` one. */
 type EdgeType = 'inheritance' | 'association';
 
-interface NodeCompulsoryData {
-    color: string;
-}
-
-interface NodeAdditionalData extends Partial<NodeCompulsoryData> {
-    shape?: Shape;
-    unknown?: boolean;
-    image?: NodeImage;
-}
-
-/** The images of the graph, one `assets/nodegraph/<name>.png` each. */
-const nodeImages = [
-    'mob',
-    'item',
-    'metaskill',
-    'droptable',
-    'stat',
-    'pin',
-    'placeholder',
-    'randomspawn',
-    'equipmentset',
-    'archetype',
-    'reagent',
-    'menu',
-    'achievement',
-    'furniture',
-    'block',
-    'spell',
-] as const;
-type NodeImage = (typeof nodeImages)[number];
-
-type NodeData = NodeCompulsoryData & NodeAdditionalData;
-
-/** The look of each kind of Node, by its File type. A kind with none has `defaultLook`. */
-const looksOfKinds: Partial<Record<NodeKind, NodeData>> = {
-    mob: {
-        shape: 'rectangle',
-        color: '#007acc',
-        image: 'mob',
-    },
-    item: { shape: 'bottom-round-rectangle', color: '#00cc00', image: 'item' },
-    metaskill: { shape: 'ellipse', color: '#ffcc00', image: 'metaskill' },
-    droptable: { shape: 'diamond', color: '#15c867', image: 'droptable' },
-    stat: { shape: 'barrel', color: '#cc0000', image: 'stat' },
-    pin: { shape: 'round-hexagon', color: '#d59b87', image: 'pin' },
-    placeholder: { shape: 'rhomboid', color: '#cc6600', image: 'placeholder' },
-    randomspawn: { shape: 'round-tag', color: '#00cccc', image: 'randomspawn' },
-    equipmentset: { shape: 'round-pentagon', color: '#ff8c00', image: 'equipmentset' },
-    archetype: {
-        shape: 'concave-hexagon',
-        color: '#0b5394',
-        image: 'archetype',
-    },
-    talenttree: { shape: 'round-rectangle', color: '#8064a2', image: 'archetype' },
-    reagent: { shape: 'round-heptagon', color: '#cc00cc', image: 'reagent' },
-    experiencecurve: { shape: 'round-rectangle', color: '#5b9bd5', image: 'archetype' },
-    experiencesource: { shape: 'round-rectangle', color: '#70ad47', image: 'archetype' },
-    point: { shape: 'round-rectangle', color: '#ed7d31', image: 'stat' },
-    menu: { shape: 'cut-rectangle', color: '#8fce00', image: 'menu' },
-    achievement: { shape: 'star', color: '#ffd966', image: 'achievement' },
-    enchantment: { shape: 'star', color: '#8e7dff', image: 'achievement' },
-};
-
-/** The look of a kind of Node that has none of its own. */
-const defaultLook: NodeData = { shape: 'round-octagon', color: '#a0a0a0', image: 'archetype' };
-
-/** The look of a kind of Node. */
-function lookOf(kind: NodeKind): NodeData {
-    return looksOfKinds[kind] ?? defaultLook;
-}
-
-/** The image of a Node that a Composed Enum holds, by the name of that Enum, in place of its kind's. */
-const imageOfComposedEnum: Record<string, NodeAdditionalData['image']> = {
-    spell: 'spell',
-    furniture: 'furniture',
-    customblock: 'block',
-};
-
-/** The look of a Node by the Composed Enums it is in: none if none has a look. */
-function composedLookOf(node: MythicNode): NodeAdditionalData | undefined {
-    const found = Object.entries(imageOfComposedEnum).find(([name]) =>
-        composedEnumHolds(datasetsInUse().enums, name, node, nodeStore)
-    );
-    return found && { image: found[1] };
-}
-
+/**
+ * A Node as Cytoscape draws it: its kind and the key of its look among the `NodeLooks` that the
+ * page is sent (`lookKeyOf`), never a colour or a picture.
+ */
 interface CytoscapeNode {
-    data: NodeData & {
+    data: {
         id: string;
         label: string;
         registry: NodeKind;
         bucket: NodeBucket;
+        look: string;
+        /** Whether Discover can add what it names: a Node outside the scope. */
+        unknown: boolean;
         /** Where the Node is defined, as the workspace names its file, with its line: none if undefined. */
         file?: string;
         line?: number;
     };
+    position?: { x: number; y: number };
 }
 
 /** A connection: its source names its target, as a template or by a Link. */
@@ -285,13 +179,6 @@ function startingNodes(scope: GraphScope, selectedDocument: string | undefined):
     }
 }
 
-/** How each bucket of the graph is drawn, over the colour and shape of its kind. */
-const BucketToAdditionalData: Record<NodeBucket, NodeAdditionalData> = {
-    inScope: { unknown: false },
-    linked: { color: '#807e7a', unknown: true },
-    undefined: { color: '#000000', unknown: false },
-};
-
 /** Where a Node is defined, for the right panel: none for a template that no file defines. */
 function placeOf(node: MythicNode, bucket: NodeBucket): { file?: string; line?: number } {
     if (bucket === 'undefined') {
@@ -312,24 +199,23 @@ function buildCytoscapeElements(
     edges: CytoscapeEdge[];
 } {
     const graph = nodeGraph(nodeStore, startNodes, hiddenKinds);
+    const datasets = datasetsInUse();
     const nodes = graph.nodes.map(({ node, bucket }) => ({
         data: {
             id: getIdName(node),
             label: node.name.text,
             registry: node.type,
             bucket,
+            look: lookKeyOf(node, datasets, nodeStore),
+            unknown: bucket === 'linked',
             ...placeOf(node, bucket),
-            ...lookOf(node.type),
-            ...composedLookOf(node),
-            ...BucketToAdditionalData[bucket],
         },
     }));
     // Each connection is a Cytoscape edge, from the Node that names to the Node it names, which
-    // the arrow points at. The id names the kind of connection too: a Node can take another as its
-    // template and link to it, and Cytoscape keeps one edge of an id.
+    // the arrow points at.
     const edges = graph.connections.map(({ from, to, via }) => ({
         data: {
-            id: `${getIdName(from)}_${via}_to_${getIdName(to)}`,
+            id: edgeId(getIdName(from), via, getIdName(to)),
             source: getIdName(from),
             target: getIdName(to),
             type: via === 'template' ? ('inheritance' as const) : ('association' as const),
@@ -338,14 +224,158 @@ function buildCytoscapeElements(
     return { nodes, edges };
 }
 
-/** Each kind of Node of the Datasets in use, with its title and colour, for the kind toggles. */
-function kindsOfPanel(): { kind: NodeKind; title: string; color: string }[] {
+/**
+ * The id of a connection. It names the kind of connection too: a Node can take another as its
+ * template and link to it, and Cytoscape keeps one edge of an id.
+ */
+function edgeId(from: string, via: 'template' | 'link', to: string): string {
+    return `${from}_${via}_to_${to}`;
+}
+
+/**
+ * What Export writes and Import reads: each Node's id, label, kind (`registry`) and bucket, with its
+ * position, and the connections. No look: Import draws a file in the current one.
+ */
+interface GraphFile {
+    version: 2;
+    nodes: {
+        data: Pick<CytoscapeNode['data'], 'id' | 'label' | 'registry' | 'bucket'>;
+        position?: { x: number; y: number };
+    }[];
+    edges: CytoscapeEdge[];
+}
+
+/** A Node of a graph that is read: with no bucket where its file has none, and its `unknown`. */
+interface ReadGraphNode {
+    data: Omit<GraphFile['nodes'][number]['data'], 'bucket'> & {
+        bucket?: NodeBucket;
+        unknown?: unknown;
+    };
+    position?: { x: number; y: number };
+}
+
+const nodeBuckets: readonly string[] = ['inScope', 'linked', 'undefined'] satisfies NodeBucket[];
+const edgeTypes: readonly string[] = ['inheritance', 'association'] satisfies EdgeType[];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The Nodes and connections of a graph, as the page sends it (Cytoscape's `json()`, whose
+ * `elements` hold them), as Export writes it, or as an earlier version did, each reduced to the
+ * fields of a graph file: the look fields of earlier versions (`color`, `shape`, `image`,
+ * `lineColors` and the rest) are left out. `bucket` is undefined where the file has none.
+ */
+function graphElementsOf(graph: unknown): { nodes: ReadGraphNode[]; edges: CytoscapeEdge[] } {
+    const file = isRecord(graph) ? graph : {};
+    const elements = isRecord(file.elements) ? file.elements : file;
+    const records = (list: unknown) =>
+        (Array.isArray(list) ? list : []).flatMap((element) =>
+            isRecord(element) && isRecord(element.data)
+                ? [element as { data: Record<string, unknown>; position?: unknown }]
+                : []
+        );
+    const nodes = records(elements.nodes).flatMap(({ data, position }) => {
+        const { id, label, registry, bucket, unknown } = data;
+        if (typeof id !== 'string' || typeof label !== 'string' || typeof registry !== 'string') {
+            return [];
+        }
+        const place =
+            isRecord(position) && typeof position.x === 'number' && typeof position.y === 'number'
+                ? { position: { x: position.x, y: position.y } }
+                : {};
+        return [
+            {
+                data: {
+                    id,
+                    label,
+                    registry,
+                    bucket: nodeBuckets.find((known) => known === bucket) as NodeBucket | undefined,
+                    unknown,
+                },
+                ...place,
+            },
+        ];
+    });
+    const edges = records(elements.edges).flatMap(({ data: { id, source, target, type } }) =>
+        typeof id === 'string' &&
+        typeof source === 'string' &&
+        typeof target === 'string' &&
+        edgeTypes.includes(type as string)
+            ? [{ data: { id, source, target, type: type as EdgeType } }]
+            : []
+    );
+    return { nodes, edges };
+}
+
+/** The graph file of the graph that the page sends: no look. */
+function exportedGraph(graph: unknown): GraphFile {
+    const { nodes, edges } = graphElementsOf(graph);
+    return {
+        version: 2,
+        nodes: nodes.map(({ data: { id, label, registry, bucket }, position }) => ({
+            data: { id, label, registry, bucket: bucket ?? 'inScope' },
+            ...(position && { position }),
+        })),
+        edges,
+    };
+}
+
+/**
+ * The elements of a graph file, drawn in the current look: each Node with the look of the Node of
+ * its kind and name in the store, else of its kind, and its place. A file of an earlier version has
+ * no buckets: a Node that it marks `unknown` is outside the scope, one that the store does not have
+ * is undefined, and the rest in scope; and its Links run from the Node named to the Node that
+ * names, which turns them round.
+ */
+function importedGraph(file: unknown): { nodes: CytoscapeNode[]; edges: CytoscapeEdge[] } {
+    const { nodes, edges } = graphElementsOf(file);
+    const earlier =
+        !(isRecord(file) && typeof file.version === 'number') &&
+        nodes.every(({ data }) => data.bucket === undefined);
+    const datasets = datasetsInUse();
+    const drawn = nodes.map(({ data: { id, label, registry, bucket, unknown }, position }) => {
+        const found = drawnNode(registry, label);
+        const inBucket: NodeBucket =
+            bucket ?? (unknown === true ? 'linked' : found ? 'inScope' : 'undefined');
+        return {
+            data: {
+                id,
+                label,
+                registry,
+                bucket: inBucket,
+                look: found ? lookKeyOf(found, datasets, nodeStore) : registry,
+                unknown: inBucket === 'linked',
+                ...(found && placeOf(found, inBucket)),
+            },
+            ...(position && { position }),
+        };
+    });
+    const ids = new Set(drawn.map(({ data }) => data.id));
+    const connections = edges.flatMap(({ data: { source, target, type } }) => {
+        const [from, to] = earlier && type === 'association' ? [target, source] : [source, target];
+        if (!ids.has(from) || !ids.has(to)) {
+            return [];
+        }
+        const via = type === 'inheritance' ? 'template' : 'link';
+        return [{ data: { id: edgeId(from, via, to), source: from, target: to, type } }];
+    });
+    return { nodes: drawn, edges: connections };
+}
+
+/** Each kind of Node of the Datasets in use, with its title, for the kind toggles. */
+function kindsOfPanel(): { kind: NodeKind; title: string }[] {
     const { fileTypes } = datasetsInUse();
-    return fileTypes.nodeKinds().map((kind) => ({
-        kind,
-        title: fileTypes.titleOf(kind),
-        color: lookOf(kind).color,
-    }));
+    return fileTypes.nodeKinds().map((kind) => ({ kind, title: fileTypes.titleOf(kind) }));
+}
+
+/**
+ * What the page draws the Nodes with, from the Datasets in use: the kinds of the panel, and the
+ * picture and colour of each look of each kind and each Enum with an `icon` (`nodeLooks`).
+ */
+function looksOfPage() {
+    return { kinds: kindsOfPanel(), looks: nodeLooks(datasetsInUse()) };
 }
 
 /**
@@ -364,7 +394,7 @@ function postGraph(type: 'graphData' | 'updatedGraph'): void {
             choices.hidden
         ),
         choices,
-        kinds: kindsOfPanel(),
+        ...looksOfPage(),
     });
 }
 
@@ -389,6 +419,11 @@ export function showNodeGraph(context: vscode.ExtensionContext): void {
     openWebView!.webview.html = getWebviewContent(context);
     postGraph('graphData');
     processMessage();
+    // The looks are the Datasets': a new set draws the Nodes with its own.
+    const stopLooks = onDidPutInUse(() => {
+        void openWebView?.webview.postMessage({ type: 'looks', ...looksOfPage() });
+    });
+    webViewDisposables.push({ dispose: stopLooks });
     vscode.window.onDidChangeActiveTextEditor(
         (active) => {
             if (active) {
@@ -504,7 +539,7 @@ function processMessage() {
                     postGraph('updatedGraph');
                     break;
                 case 'export':
-                    const messageData = message.data;
+                    const messageData = exportedGraph(message.data);
                     vscode.window
                         .showSaveDialog({ saveLabel: 'Export Graph', filters: { json: ['json'] } })
                         .then((uri) => {
@@ -528,7 +563,8 @@ function processMessage() {
                             const file = await vscode.workspace.fs.readFile(uri[0]);
                             openWebView!.webview.postMessage({
                                 type: 'importedData',
-                                data: JSON.parse(file.toString()),
+                                data: importedGraph(JSON.parse(file.toString())),
+                                ...looksOfPage(),
                             });
                             return;
                         });
@@ -576,9 +612,6 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
     const logoUri = uriOf('assets', 'icon128x128.png');
     const frauncesUri = uriOf('assets', 'fonts', 'Fraunces-600.woff2');
     const frauncesItalicUri = uriOf('assets', 'fonts', 'Fraunces-500-italic.woff2');
-    const imageUriMap = Object.fromEntries(
-        nodeImages.map((name) => [name, uriOf('assets', 'nodegraph', `${name}.png`)])
-    ) as Record<NodeImage, vscode.Uri>;
     const scope = session?.choices.scope ?? 'all';
     return /*html*/ `
 <!DOCTYPE html>
@@ -669,12 +702,6 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
         <button type="button" id="zoom-in" class="icon-button small" aria-label="Zoom in" title="Zoom in">${lineIcon('M12 5v14M5 12h14', 14)}</button>
     </div>
 
-    ${nodeImages
-        .map(
-            (key) => `
-    <input type="hidden" id="${key}ImgUri" value="${imageUriMap[key]}">`
-        )
-        .join('\n')}
     <input type="hidden" id="wheelSensitivity" value="${ConfigProvider.registry.nodeGraph.get('wheelSensitivity') || 2}">
 
     <script src="${scriptUri}"></script>

@@ -1,0 +1,298 @@
+{
+  "elements": {
+    "nodes": [
+      {
+        "data": {
+          "id": "mob_GraphOldRider",
+          "label": "GraphOldRider",
+          "registry": "mob",
+          "shape": "rectangle",
+          "color": "#007acc",
+          "image": "mob"
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "group": "nodes",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": false,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "mob_GraphOldBase",
+          "label": "GraphOldBase",
+          "registry": "mob",
+          "shape": "rectangle",
+          "color": "#807e7a",
+          "image": "mob",
+          "unknown": true
+        },
+        "position": {
+          "x": -180,
+          "y": -120
+        },
+        "group": "nodes",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": false,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "mob_GraphOldHorse",
+          "label": "GraphOldHorse",
+          "registry": "mob",
+          "shape": "rectangle",
+          "color": "#807e7a",
+          "image": "mob",
+          "unknown": true
+        },
+        "position": {
+          "x": 180,
+          "y": -120
+        },
+        "group": "nodes",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": false,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "mob_GraphOldGhost",
+          "label": "GraphOldGhost",
+          "registry": "mob",
+          "shape": "rectangle",
+          "color": "#000000",
+          "image": "mob",
+          "unknown": false
+        },
+        "position": {
+          "x": 0,
+          "y": 200
+        },
+        "group": "nodes",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": false,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "metaskill_GraphOldSpell",
+          "label": "GraphOldSpell",
+          "registry": "metaskill",
+          "shape": "ellipse",
+          "color": "#807e7a",
+          "image": "spell",
+          "unknown": true
+        },
+        "position": {
+          "x": 240,
+          "y": 120
+        },
+        "group": "nodes",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": false,
+        "classes": ""
+      }
+    ],
+    "edges": [
+      {
+        "data": {
+          "id": "mob_GraphOldRider_to_mob_GraphOldBase",
+          "source": "mob_GraphOldRider",
+          "target": "mob_GraphOldBase",
+          "lineColors": "green red",
+          "sourceColor": "green",
+          "targetColor": "red",
+          "width": 6,
+          "sourceArrowShape": "triangle-tee",
+          "targetArrowShape": "tee",
+          "type": "inheritance",
+          "opacity": 0.85
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "group": "edges",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": true,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "mob_GraphOldRider_to_mob_GraphOldGhost",
+          "source": "mob_GraphOldRider",
+          "target": "mob_GraphOldGhost",
+          "lineColors": "green red",
+          "sourceColor": "green",
+          "targetColor": "red",
+          "width": 6,
+          "sourceArrowShape": "triangle-tee",
+          "targetArrowShape": "tee",
+          "type": "inheritance",
+          "opacity": 0.85
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "group": "edges",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": true,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "mob_GraphOldRider_to_mob_GraphOldHorse",
+          "source": "mob_GraphOldHorse",
+          "target": "mob_GraphOldRider",
+          "lineColors": "blue orange",
+          "sourceColor": "blue",
+          "targetColor": "orange",
+          "width": 3,
+          "sourceArrowShape": "triangle",
+          "targetArrowShape": "none",
+          "type": "association",
+          "opacity": 0.65
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "group": "edges",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": true,
+        "classes": ""
+      },
+      {
+        "data": {
+          "id": "mob_GraphOldRider_to_metaskill_GraphOldSpell",
+          "source": "metaskill_GraphOldSpell",
+          "target": "mob_GraphOldRider",
+          "lineColors": "blue orange",
+          "sourceColor": "blue",
+          "targetColor": "orange",
+          "width": 3,
+          "sourceArrowShape": "triangle",
+          "targetArrowShape": "none",
+          "type": "association",
+          "opacity": 0.65
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "group": "edges",
+        "removed": false,
+        "selected": false,
+        "selectable": true,
+        "locked": false,
+        "grabbable": true,
+        "pannable": true,
+        "classes": ""
+      }
+    ]
+  },
+  "style": [
+    {
+      "selector": "node",
+      "style": {
+        "label": "data(label)",
+        "font-size": "fn",
+        "text-valign": "bottom",
+        "background-color": "data(color)",
+        "color": "rgb(255,255,255)",
+        "border-width": "0px",
+        "shape": "data(shape)",
+        "background-image": "fn",
+        "background-image-opacity": "0.7",
+        "background-fit": "contain",
+        "text-outline-color": "rgb(0,0,0)",
+        "text-outline-width": "fn",
+        "width": "fn",
+        "height": "fn"
+      }
+    },
+    {
+      "selector": "edge",
+      "style": {
+        "width": "data(width)",
+        "line-fill": "linear-gradient",
+        "line-gradient-stop-colors": "data(lineColors)",
+        "curve-style": "bezier",
+        "source-arrow-shape": "data(sourceArrowShape)",
+        "source-arrow-color": "data(sourceColor)",
+        "source-arrow-fill": "filled",
+        "target-arrow-shape": "data(targetArrowShape)",
+        "target-arrow-color": "data(targetColor)",
+        "target-arrow-fill": "filled",
+        "opacity": "data(opacity)"
+      }
+    },
+    {
+      "selector": ".faded",
+      "style": {
+        "opacity": "0.25",
+        "transition-property": "opacity",
+        "transition-duration": "0.5s"
+      }
+    },
+    {
+      "selector": "node:selected",
+      "style": {
+        "border-color": "rgb(255,215,0)",
+        "border-width": "20"
+      }
+    }
+  ],
+  "data": {},
+  "zoomingEnabled": true,
+  "userZoomingEnabled": true,
+  "zoom": 1e-50,
+  "minZoom": 1e-50,
+  "maxZoom": 1e+50,
+  "panningEnabled": true,
+  "userPanningEnabled": true,
+  "pan": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "boxSelectionEnabled": true,
+  "renderer": {
+    "name": "null"
+  }
+}
