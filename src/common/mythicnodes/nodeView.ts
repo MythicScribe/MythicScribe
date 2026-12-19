@@ -111,12 +111,21 @@ function keptChoices(state: vscode.Memento): GraphChoices {
     return { scope: scope ?? 'all', hidden };
 }
 
-/** The graph that is open: what its panel chose, and the file of a "Selected document" scope. */
+/**
+ * The graph that is open: what its panel chose, the file of a "Selected document" scope, and the
+ * Nodes that Discover added to it.
+ */
 interface GraphSession {
     state: vscode.Memento;
     choices: GraphChoices;
     /** The document that "Selected document" was chosen for: it does not follow the editor. */
     selectedDocument: string | undefined;
+    /**
+     * The Nodes that Discover started from, each by its kind and name: a kind toggled keeps them,
+     * with what they reach, as the graph starts from them too; a scope chosen, a Refresh or an
+     * Import forgets them.
+     */
+    discovered: { registry: NodeKind; label: string }[];
 }
 
 let session: GraphSession | undefined;
@@ -379,18 +388,22 @@ function looksOfPage() {
 }
 
 /**
- * Posts the graph of the session's choices: `graphData` draws it anew, `updatedGraph` keeps the
- * places of the Nodes still in it.
+ * Posts the graph of the session's choices, from its scope and the Nodes Discover started from:
+ * `graphData` draws it anew, `updatedGraph` keeps the places of the Nodes still in it.
  */
 function postGraph(type: 'graphData' | 'updatedGraph'): void {
     if (!openWebView || !session) {
         return;
     }
-    const { choices, selectedDocument } = session;
+    const { choices, selectedDocument, discovered } = session;
+    const discoveredNodes = discovered.flatMap(({ registry, label }) => {
+        const found = drawnNode(registry, label);
+        return found ? [found] : [];
+    });
     void openWebView.webview.postMessage({
         type,
         data: buildCytoscapeElements(
-            startingNodes(choices.scope, selectedDocument),
+            [...startingNodes(choices.scope, selectedDocument), ...discoveredNodes],
             choices.hidden
         ),
         choices,
@@ -413,6 +426,7 @@ export function showNodeGraph(context: vscode.ExtensionContext): void {
         state: context.workspaceState,
         choices,
         selectedDocument: choices.scope === 'selectedDocument' ? documentToSelect() : undefined,
+        discovered: [],
     };
 
     createWebView(context);
@@ -448,6 +462,7 @@ function processMessage() {
                     session.choices = { ...session.choices, scope };
                     session.selectedDocument =
                         scope === 'selectedDocument' ? documentToSelect() : undefined;
+                    session.discovered = [];
                     keepChoices(session);
                     postGraph('updatedGraph');
                     break;
@@ -529,6 +544,7 @@ function processMessage() {
                     if (!newNode) {
                         return;
                     }
+                    session?.discovered.push({ registry: newNode.type, label: newNode.name.text });
                     const updatedData = buildCytoscapeElements(
                         [newNode],
                         session?.choices.hidden ?? []
@@ -536,6 +552,9 @@ function processMessage() {
                     openWebView!.webview.postMessage({ type: 'addGraphData', data: updatedData });
                     break;
                 case 'refresh':
+                    if (session) {
+                        session.discovered = [];
+                    }
                     postGraph('updatedGraph');
                     break;
                 case 'export':
@@ -561,6 +580,10 @@ function processMessage() {
                                 return;
                             }
                             const file = await vscode.workspace.fs.readFile(uri[0]);
+                            // The imported graph takes the place of the drawn one.
+                            if (session) {
+                                session.discovered = [];
+                            }
                             openWebView!.webview.postMessage({
                                 type: 'importedData',
                                 data: importedGraph(JSON.parse(file.toString())),

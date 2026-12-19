@@ -448,6 +448,37 @@ suite('The graph view', () => {
         assert.ok(!after.includes('mob_DropMinion'), after.join());
     });
 
+    test('a kind toggled keeps the Discovered Nodes of the kinds shown, a Refresh drops them', async function () {
+        this.timeout(20000);
+        await createFile(
+            'mobs/graphkeptherd.yml',
+            'KeptHorse:\n  Mount: KeptFoal\nKeptFoal:\n  Health: 1\n'
+        );
+        const rider = await createFile(
+            'mobs/graphkepthorseman.yml',
+            'KeptHorseman:\n  Mount: KeptHorse\n'
+        );
+        await scanned(files[0], new vscode.Position(1, 10));
+        await scanned(rider, new vscode.Position(1, 10));
+        await showGraph();
+        send('discoverNode', { registry: 'mob', label: 'KeptHorse' });
+        assert.ok(nodeIds(latest()).includes('mob_KeptFoal'), nodeIds(latest()).join());
+
+        send('setHiddenKinds', ['metaskill']);
+
+        assert.strictEqual(latest().type, 'updatedGraph');
+        assert.deepStrictEqual(nodes(latest()), [
+            'mob_KeptFoal mob linked true',
+            'mob_KeptHorse mob inScope false',
+            'mob_KeptHorseman mob inScope false',
+        ]);
+
+        send('setHiddenKinds', []);
+        send('refresh');
+
+        assert.deepStrictEqual(nodeIds(latest()), ['mob_KeptHorse', 'mob_KeptHorseman']);
+    });
+
     test('a scope chosen in the panel is used on Refresh', async function () {
         this.timeout(20000);
         const other = await createFile('mobs/graphother.yml', 'OtherMob:\n  Health: 1\n');

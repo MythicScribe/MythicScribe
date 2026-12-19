@@ -243,7 +243,8 @@ function updateOrAddNodes(newNodes, newEdges) {
 
 /**
  * Draws the graph of new choices or of a Refresh: removes what is gone, keeps the places of the
- * Nodes still there, and lays out those that appear.
+ * Nodes still there, and lays out those that appear. The extension sends the Nodes that Discover
+ * added with a kind toggled, and leaves them out after a scope chosen or a Refresh.
  */
 function updateGraph(graphData) {
     const wanted = new Set([...graphData.nodes, ...graphData.edges].map(({ data }) => data.id));
