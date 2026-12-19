@@ -135,7 +135,7 @@ export class ScribeMechanicRegistry {
         for (const { class: name, plugin, extends: parent } of mechanic) {
             if (parent && !this.registries.extendsKnownRegistry(parent)) {
                 getLogger().warn(
-                    `${name} of ${plugin} extends ${parent}, but no Object type is called ${registryNameOf(parent)}: it inherits no attributes`,
+                    `${name} of ${plugin} extends ${parent}, but no Object type is called ${extendsTarget(parent).objectType}: it inherits no attributes`,
                     { silent: true }
                 );
             }
@@ -383,9 +383,8 @@ export class ScribeMechanicRegistry {
         if (!parent) {
             return undefined;
         }
-        const named = parent.includes(':');
-        const registry = named ? this.registries.of(registryNameOf(parent)) : this;
-        const className = named ? parent.split(':')[1] : parent;
+        const { objectType, className } = extendsTarget(parent);
+        const registry = objectType === undefined ? this : this.registries.of(objectType);
         return registry && !registry.getMechanicByClass(className)
             ? registry.lambdaOfClass(className, nodes)
             : undefined;
@@ -486,14 +485,15 @@ export class MythicMechanic {
         const { nodes } = this;
         const ofClass = (registry: ScribeMechanicRegistry, name: string) =>
             nodes ? registry.mechanicOfClass(name, nodes) : registry.getMechanicByClass(name);
-        if (!this.extends.includes(':')) {
-            return ofClass(this.registry, this.extends);
+        const { objectType, className } = extendsTarget(this.extends);
+        if (objectType === undefined) {
+            return ofClass(this.registry, className);
         }
-        const registry = this.registry.registries.of(registryNameOf(this.extends));
+        const registry = this.registry.registries.of(objectType);
         if (!registry) {
             throw unknownRegistryError(this.class, this.extends);
         }
-        return ofClass(registry, this.extends.split(':')[1]);
+        return ofClass(registry, className);
     }
 
     /**
@@ -734,7 +734,8 @@ export class Registries {
      * as `targeter:Foo`, or one without, as `Foo`, which is of the Mechanic's own.
      */
     extendsKnownRegistry(parent: string): boolean {
-        return !parent.includes(':') || this.of(registryNameOf(parent)) !== undefined;
+        const { objectType } = extendsTarget(parent);
+        return objectType === undefined || this.of(objectType) !== undefined;
     }
 
     /** The definition, but extending nothing when it extends one of an Object type that none has. */
@@ -748,13 +749,25 @@ export class Registries {
 
 function unknownRegistryError(name: string, parent: string): Error {
     return new Error(
-        `${name} extends ${parent}, but no registry is called ${registryNameOf(parent)}`
+        `${name} extends ${parent}, but no registry is called ${extendsTarget(parent).objectType}`
     );
 }
 
-/** The registry that an `extends` with one names, as `targeter:Foo`. */
-function registryNameOf(parent: string): string {
-    return parent.split(':')[0].toLowerCase();
+/**
+ * What the `extends` of a Mechanic names, as `targeter:Foo` or `Foo`: a class, as written, and the
+ * Object type of its registry, in lower case, when a `:` names one.
+ */
+interface ExtendsTarget {
+    objectType?: string;
+    className: string;
+}
+
+/** What an `extends` names: read here alone, for the registries and for the Nodes in use. */
+export function extendsTarget(parent: string): ExtendsTarget {
+    const colon = parent.indexOf(':');
+    return colon === -1
+        ? { className: parent }
+        : { objectType: parent.substring(0, colon).toLowerCase(), className: parent.split(':')[1] };
 }
 
 function addMechanicCompletions(mechanicList: MythicMechanic[], completionItems: CompletionItem[]) {

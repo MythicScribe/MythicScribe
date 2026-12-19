@@ -10,6 +10,7 @@
 import type { Range } from 'vscode-languageserver-types';
 import { URI } from 'vscode-uri';
 import { type Finding, ShownFinding, shownFindings, type SilencedRows } from '@core/checks';
+import { extendsTarget } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { isLink, isNamed, kindsInWords } from '@core/links';
 import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
@@ -170,7 +171,7 @@ function everyLambdaOf(lambdas: LambdasByName): Mechanic[] {
  * `@extend` writes it, without the Object type before a `:`: none when it extends none.
  */
 function extendedClassOf({ extends: parent }: Mechanic): string | undefined {
-    return parent?.split(':').pop()?.toLowerCase();
+    return parent === undefined ? undefined : extendsTarget(parent).className.toLowerCase();
 }
 
 /**
