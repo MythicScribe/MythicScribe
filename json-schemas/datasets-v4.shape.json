@@ -354,6 +354,14 @@
                     },
                     "description": "The values that it lists, by their keys. One that is not the same in each\nMinecraft version that has it is a list of its variants, and no version is in two.",
                     "type": "object"
+                },
+                "icon": {
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/Icon"
+                        }
+                    ],
+                    "description": "How MythicScribe draws each Node it holds, in place of the `icon` of the Node's\nFile type: its picture, and its colour if it has one, else the File type's. Of\nseveral Enums that hold a Node and have one, the first by key counts."
                 }
             },
             "title": "Enum",
@@ -604,6 +612,14 @@
                     "description": "The Enum of its Built-in names: the names that a Plugin or Minecraft already\nknows, so that no file of this type has to define them, such as `material` for\nitems.",
                     "pattern": "^[^/A-Z]+$",
                     "type": "string"
+                },
+                "icon": {
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/Icon"
+                        }
+                    ],
+                    "description": "How MythicScribe draws its Nodes. Without it, they are grey, with the first letter\nof its `title` in place of a picture; without its `color`, they are grey."
                 }
             },
             "required": [
@@ -620,6 +636,61 @@
             "description": "Every type of config file, by its key.",
             "type": "object",
             "title": "FileTypeDataset"
+        },
+        "Icon": {
+            "additionalProperties": false,
+            "description": "How MythicScribe draws a Node: a picture, in a colour.",
+            "properties": {
+                "image": {
+                    "pattern": "^data:image/svg\\+xml[;,]",
+                    "type": "string"
+                },
+                "color": {
+                    "description": "`#RRGGBB`, which MythicScribe makes lighter or darker for a light or a dark\ntheme.",
+                    "pattern": "^#[0-9A-Fa-f]{6}$",
+                    "type": "string"
+                },
+                "credits": {
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/IconCredits"
+                        }
+                    ],
+                    "description": "Whom the picture is owed to, which MythicScribe shows."
+                }
+            },
+            "required": [
+                "image"
+            ],
+            "title": "Icon",
+            "type": "object"
+        },
+        "IconCredits": {
+            "additionalProperties": false,
+            "description": "Who made a picture, where it comes from, and under which licence it is used.",
+            "properties": {
+                "author": {
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "source": {
+                    "description": "The page the picture comes from.",
+                    "pattern": "^https?://\\S+$",
+                    "type": "string"
+                },
+                "license": {
+                    "description": "Such as `CC BY 3.0`.",
+                    "minLength": 1,
+                    "type": "string"
+                }
+            },
+            "required": [
+                "author",
+                "source",
+                "license"
+            ],
+            "title": "IconCredits",
+            "type": "object"
         },
         "MatchedValue": {
             "additionalProperties": false,

@@ -24,6 +24,10 @@ _Avoid_: synonym, alternate key
 A place in a config file that names a **Node**, whether or not a file defines it.
 _Avoid_: edge, reference
 
+**Node graph**:
+A view that draws **Nodes** and how they name each other, as a template or by a **Link**, from the Nodes of the files the user picks.
+_Avoid_: node map, node view
+
 **Finding**:
 A problem that MythicScribe reports in a config file, such as a **Link** that names no **Node** or a template defined twice.
 _Avoid_: diagnostic, problem, warning

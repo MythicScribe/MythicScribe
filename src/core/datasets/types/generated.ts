@@ -396,6 +396,40 @@ export interface FileType {
      * items.
      */
     builtInNames?: string;
+    /**
+     * How MythicScribe draws its Nodes. Without it, they are grey, with the first letter
+     * of its `title` in place of a picture; without its `color`, they are grey.
+     */
+    icon?: Icon;
+}
+/**
+ * How MythicScribe draws a Node: a picture, in a colour.
+ */
+export interface Icon {
+    image: string;
+    /**
+     * `#RRGGBB`, which MythicScribe makes lighter or darker for a light or a dark
+     * theme.
+     */
+    color?: string;
+    /**
+     * Whom the picture is owed to, which MythicScribe shows.
+     */
+    credits?: IconCredits;
+}
+/**
+ * Who made a picture, where it comes from, and under which licence it is used.
+ */
+export interface IconCredits {
+    author: string;
+    /**
+     * The page the picture comes from.
+     */
+    source: string;
+    /**
+     * Such as `CC BY 3.0`.
+     */
+    license: string;
 }
 /**
  * An Enum: its `values`, its `parts`, which MythicScribe composes it from, or
@@ -424,6 +458,12 @@ export interface Enum {
     values?: {
         [k: string]: EnumDatasetValue | EnumValueVariant[];
     };
+    /**
+     * How MythicScribe draws each Node it holds, in place of the `icon` of the Node's
+     * File type: its picture, and its colour if it has one, else the File type's. Of
+     * several Enums that hold a Node and have one, the first by key counts.
+     */
+    icon?: Icon;
 }
 /**
  * The names of the Nodes of a File type: the top-level keys of its files.
