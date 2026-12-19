@@ -33,7 +33,12 @@ export namespace CursorLocationAction {
             return key.element ? callbacks.fileElementFunction(key.name, key.element) : undefined;
         }
 
-        const line = readMechanicLine(document.getText(), document.offsetAt(position), linesOf);
+        const line = readMechanicLine(
+            document.getText(),
+            document.offsetAt(position),
+            linesOf,
+            nodeStore
+        );
         if (!line?.lines) {
             return null;
         }
@@ -57,7 +62,7 @@ export namespace CursorLocationAction {
         callback: (nodes: MythicNode[], range: vscode.Range) => vscode.ProviderResult<T>
     ) {
         const type = fileTypeOf(document) ?? noFileType;
-        const found = findLinkAt(document.getText(), document.offsetAt(position), type);
+        const found = findLinkAt(document.getText(), document.offsetAt(position), type, nodeStore);
         const link =
             found && isLink(found, (kind, name) => nodeStore.hasNode(kind, name))
                 ? found

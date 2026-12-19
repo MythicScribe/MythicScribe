@@ -32,6 +32,7 @@ import { disabledPluginMessage, unknownNameMessage } from '@core/unknownNames';
 
 import { getMechanicFromComment } from './comment-parser/comment-parser';
 import { MobMythicNode, MythicNode } from './MythicNode';
+import type { NodesInUse } from './nodesInUse';
 
 /** What a file type needs for its Nodes to be read: its kind of Node, and its Links. */
 export type NodeFileType = LinkFileType & { kind: NodeKind };
@@ -135,8 +136,16 @@ interface NodeReader {
     askedOptions: string[];
 }
 
-/** Reads a file of a file type into its Nodes, Links, findings and marks. */
-export function readNodes(text: string, fileType: NodeFileType, uri: string): FileReading {
+/**
+ * Reads a file of a file type into its Nodes, Links, findings and marks, with the Nodes in use: a
+ * Mechanic line can call one of their Lambda Mechanics.
+ */
+export function readNodes(
+    text: string,
+    fileType: NodeFileType,
+    uri: string,
+    nodes: NodesInUse
+): FileReading {
     if (rowAt(text, 0) === DISABLE_PARSING) {
         return { nodes: [], findings: [], marks: [], silenced: new Map() };
     }
@@ -149,13 +158,17 @@ export function readNodes(text: string, fileType: NodeFileType, uri: string): Fi
     const range = rangesOf(text);
     // Read once: the unknown names and the Links of metaskills both ask for them. Comments are
     // blanked first: one before a value that goes on to another row hides that row's objects.
-    const mechanicObjects = objectsOfMechanicLines(blankComments(text), linesOfKeys(fileType));
-    readUnknownNames(mechanicObjects, range, reading);
+    const mechanicObjects = objectsOfMechanicLines(
+        blankComments(text),
+        linesOfKeys(fileType),
+        nodes
+    );
+    readUnknownNames(mechanicObjects, range, reading, nodes);
     readRepeatedKeys(text, fileType, range, reading);
-    const links = findLinks(text, fileType, mechanicObjects);
+    const links = findLinks(text, fileType, nodes, mechanicObjects);
     const askedOptions = optionsAskedOf(fileType.kind);
     const places = nodePlaces(text);
-    readToolHookMarks(text, fileType, places, uri, range, reading);
+    readToolHookMarks(text, fileType, places, uri, range, reading, nodes);
     for (const { start, keyRow, key, end } of places) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
@@ -194,14 +207,15 @@ function readToolHookMarks(
     places: readonly NodePlace[],
     uri: string,
     range: NodeReader['range'],
-    reading: FileReading
+    reading: FileReading,
+    inUse: NodesInUse
 ): void {
     const nodes = places.map(({ start, key, end }) => ({
         start,
         end,
         name: { start: key.start, end: key.start + key.text.length },
     }));
-    for (const mark of toolHookMarks(text, fileType, nodes, uri)) {
+    for (const mark of toolHookMarks(text, fileType, nodes, inUse, uri)) {
         reading.marks.push({
             kind: 'toolHook',
             range: range(mark.start, mark.end),
@@ -257,11 +271,12 @@ function readLinks({ node, range, reading }: NodeReader, links: Link[]): void {
 function readUnknownNames(
     objects: LineObject[],
     range: (start: number, end: number) => Range,
-    reading: FileReading
+    reading: FileReading,
+    nodes: NodesInUse
 ): void {
     const known = new Map<ObjectTypeId, string[]>();
     const namesOf = (type: ObjectTypeId) => {
-        const names = known.get(type) ?? registryOf(type)?.getNames() ?? [];
+        const names = known.get(type) ?? registryOf(type)?.namesWith(nodes) ?? [];
         known.set(type, names);
         return names;
     };
@@ -367,7 +382,8 @@ export function lambdaMechanicOf(node: MythicNode): Mechanic | undefined {
 
 /**
  * A metaskill whose description says `@mechanic` is a Lambda Mechanic too. The Node keeps its
- * definition, which the registry of mechanics pulls from the store: see `lambdaMechanicOf`.
+ * definition, which the store gives the readings as one of the Nodes in use: see
+ * `lambdaMechanicOf`.
  */
 function readLambdaMechanic(node: MythicNode): void {
     const mechanic = lambdaMechanicFrom(node.description.text, node.name.text, node.uri);

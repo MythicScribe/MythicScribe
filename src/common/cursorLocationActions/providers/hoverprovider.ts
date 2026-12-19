@@ -8,6 +8,7 @@ import {
 import { linesOfKeys } from '@core/mechanicLine';
 import { toolHookHoverText, toolHookLinksAt } from '@core/toolHooks';
 import { mythicLanguages } from '@common/providers/mythicLanguages';
+import { nodeStore } from '@common/providers/nodeStoreProvider';
 import { fileTypeOf, fromVsUri } from '@common/utils/vscodeValues';
 
 import { SchemaElement } from '../../../core/objectInfos';
@@ -45,6 +46,7 @@ export function hoverProvider() {
                 document.getText(),
                 document.offsetAt(position),
                 type,
+                nodeStore,
                 fromVsUri(document.uri)
             );
             if (!toolHooks) {

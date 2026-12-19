@@ -111,7 +111,7 @@ const HOVER_TAGS =
 /** The links of the Tool hooks on the value at the `|` of an item file, if it has any. */
 function linksAt(textWithCursor: string, type = itemType) {
     const { text, offset } = splitCursor(textWithCursor);
-    return toolHookLinksAt(text, offset, type)?.links;
+    return toolHookLinksAt(text, offset, type, new NodeStore())?.links;
 }
 
 /** The URLs of the links at the `|`, none if there is no link. */
@@ -163,7 +163,7 @@ suite('Tool hooks', () => {
             setExternalTools([tool('Zzz Preview', preview)]);
             const { text, offset } = splitCursor('Sword:\n  Lore:\n  - First\n  - Sec|ond\n');
 
-            const found = toolHookLinksAt(text, offset, itemType);
+            const found = toolHookLinksAt(text, offset, itemType, new NodeStore());
 
             assert.strictEqual(text.substring(found!.start, found!.end), 'Second');
         });
@@ -181,7 +181,7 @@ suite('Tool hooks', () => {
             setExternalTools([tool('Zzz Preview', preview)]);
             const { text, offset } = splitCursor("Sword:\n  Lore: [First, 'Sec|ond']\n");
 
-            const found = toolHookLinksAt(text, offset, itemType);
+            const found = toolHookLinksAt(text, offset, itemType, new NodeStore());
 
             assert.strictEqual(text.substring(found!.start, found!.end), "'Second'");
         });
@@ -609,7 +609,7 @@ suite('Tool hooks', () => {
 
         /** The Marks of Tool hooks in an item file: their row, title and the URL they open. */
         function marksOf(text: string, type = itemType) {
-            return readNodes(text, type, 'untitled:marks.yml')
+            return readNodes(text, type, 'untitled:marks.yml', new NodeStore())
                 .marks.filter((mark) => mark.kind === 'toolHook')
                 .map(({ range, command }) => ({
                     row: range.start.line,

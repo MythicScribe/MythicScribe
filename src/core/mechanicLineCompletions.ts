@@ -37,6 +37,7 @@ import {
     type MechanicLineHere,
 } from '@core/mechanicLine';
 import type { NodeStore } from '@core/mythicnodes/nodeStore';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
@@ -61,6 +62,8 @@ class Request {
         readonly fileType: FileTypeInfo | undefined,
         /** The character typed last; undefined when the user asked for completions. */
         readonly trigger: string | undefined,
+        /** The Nodes in use, whose Lambda Mechanics a line can name. */
+        readonly nodes: NodesInUse,
         /** The columns of one indent in the editor. */
         readonly indent = 2
     ) {
@@ -73,7 +76,8 @@ class Request {
             this.mechanicLine = readMechanicLine(
                 this.text,
                 this.offset,
-                linesOfKeys(this.fileType)
+                linesOfKeys(this.fileType),
+                this.nodes
             );
             this.read = true;
         }
@@ -97,9 +101,9 @@ interface Part {
     offer(request: Request): CompletionItem[] | undefined;
 }
 
-/** The completions of the objects of a type. */
-function objectsOf(type: ObjectTypeId): CompletionItem[] {
-    return registryOf(type)?.mechanicCompletions ?? [];
+/** The completions of the objects of a type, the Lambda Mechanics in use included. */
+function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
+    return registryOf(type)?.completionsWith(nodes) ?? [];
 }
 
 /**
@@ -129,7 +133,10 @@ const objectsOfLine: Part = {
         ) {
             return undefined;
         }
-        const items = objectsOf((here.on === 'object' && here.object?.type) || lines);
+        const items = objectsOf(
+            (here.on === 'object' && here.object?.type) || lines,
+            request.nodes
+        );
         if (space === '') {
             return items;
         }
@@ -246,7 +253,7 @@ const conditionsOfLine: Part = {
             return castsMetaskill ? metaskills(' $0') : operators();
         }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
-            return [...brackets(request.row), ...objectsOf('condition')];
+            return [...brackets(request.row), ...objectsOf('condition', request.nodes)];
         }
         if ([') ', '} '].includes(charsBefore) || endsWithCondition(request.before)) {
             return [
@@ -339,7 +346,7 @@ const objectsOfSign: Part = {
                 ...signItem(other.sign.substring(sign.length), other),
                 sortText: '0',
             }));
-        const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type);
+        const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type, request.nodes);
         return objects && [...longer, ...objects];
     },
 };
@@ -404,7 +411,12 @@ const metaskillsOfSkill: Part = {
         // `- skill:` alone on its row is a YAML key: the line is read without its `:`.
         const { text, offset } = request;
         const withoutColon = text.substring(0, offset - 1) + text.substring(offset);
-        const here = readMechanicLine(withoutColon, offset - 1, linesOfKeys(request.fileType));
+        const here = readMechanicLine(
+            withoutColon,
+            offset - 1,
+            linesOfKeys(request.fileType),
+            request.nodes
+        );
         const name = here?.on === 'object' ? here.object?.name : undefined;
         // The whole name before the `:` is the prefix: it names a metaskill yet to be written.
         const afterPrefix = name !== undefined && metaskillOf(`${name}:`) === '';
@@ -511,9 +523,10 @@ export function doubledSemicolonAt(
     text: string,
     offset: number,
     fileType: FileTypeInfo | undefined,
-    trigger: string | undefined
+    trigger: string | undefined,
+    nodes: NodesInUse
 ): Range | undefined {
-    const request = new Request(text, offset, fileType, trigger);
+    const request = new Request(text, offset, fileType, trigger, nodes);
     if (isInComment(request.before, request.before.length) || !isDoubledSemicolon(request)) {
         return undefined;
     }
@@ -544,9 +557,10 @@ export function mechanicLineCompletionsAt(
     offset: number,
     fileType: FileTypeInfo | undefined,
     trigger: string | undefined,
+    nodes: NodesInUse,
     place: { indent?: number } = {}
 ): CompletionItem[] | undefined {
-    const request = new Request(text, offset, fileType, trigger, place.indent);
+    const request = new Request(text, offset, fileType, trigger, nodes, place.indent);
     if (isInComment(request.before, request.before.length)) {
         return undefined;
     }

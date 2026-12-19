@@ -15,6 +15,7 @@ import {
 } from '../../../src/core/datasets/ScribePlaceholder';
 import type { Placeholder } from '../../../src/core/datasets/types/Placeholder';
 import { setWikiSources } from '../../../src/core/datasets/wikiSources';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { useShippedWikiSources } from '../shippedDatasets';
@@ -237,7 +238,7 @@ suite('Placeholders', () => {
             'caster.absorption': placeholder({ description: DESCRIPTION_WITH_LINKS }),
         });
         // The completions leave the core through `completionsAt`, where the tagging is.
-        const [absorption] = completionsAt('<caster.', 8, undefined, '.')!;
+        const [absorption] = completionsAt('<caster.', 8, undefined, '.', new NodeStore())!;
         assert.strictEqual(shownWith(absorption).text, taggedFor('completion'));
     });
 
@@ -261,7 +262,7 @@ suite('Placeholders', () => {
             }),
         });
         const documentation = () =>
-            shownWith(completionsAt('<caster.', 8, undefined, '.')![0]).text;
+            shownWith(completionsAt('<caster.', 8, undefined, '.', new NodeStore())![0]).text;
         try {
             const onStellius = documentation();
             assert.ok(

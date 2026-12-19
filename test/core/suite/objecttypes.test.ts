@@ -9,7 +9,7 @@ import { URI } from 'vscode-uri';
 import { completionsAt } from '../../../src/core/completions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
-import { registryOf, setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
+import { registryOf } from '../../../src/core/datasets/ScribeMechanic';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { type FileTypeInfo, getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
@@ -157,7 +157,7 @@ suite('Object types', () => {
     /** The object at the `|`, as `type:name`, with `known` after it when a Dataset has it. */
     function objectAt(textWithCursor: string, uri = mobs): string | undefined {
         const { text, offset } = splitCursor(textWithCursor);
-        const here = readMechanicLine(text, offset, linesOfKeys(fileTypeOf(uri)));
+        const here = readMechanicLine(text, offset, linesOfKeys(fileTypeOf(uri)), new NodeStore());
         const object = here?.on === 'object' ? here.object : undefined;
         return object && `${object.type}:${object.name}${object.mechanic ? ' known' : ''}`;
     }
@@ -175,7 +175,7 @@ suite('Object types', () => {
 
     function itemsAt(textWithCursor: string, trigger?: string, uri = mobs): CompletionItem[] {
         const { text, offset } = splitCursor(textWithCursor);
-        return completionsAt(text, offset, fileTypeOf(uri), trigger) ?? [];
+        return completionsAt(text, offset, fileTypeOf(uri), trigger, new NodeStore()) ?? [];
     }
 
     /** The labels of the completions at the end of an entry of `Objectives` of a quest, sorted. */
@@ -298,7 +298,7 @@ suite('Object types', () => {
         test('an attribute of it names a Node: a Link', () => {
             const text = 'A:\n  Objectives:\n  - kill{mob=SkeletonKing} @PIR{r=20} $money{a=50}\n';
             assert.deepStrictEqual(
-                findLinks(text, fileTypeOf(quests)).map(({ nodeKinds, name }) => ({
+                findLinks(text, fileTypeOf(quests), new NodeStore()).map(({ nodeKinds, name }) => ({
                     nodeKinds,
                     name,
                 })),
@@ -553,25 +553,20 @@ suite('Object types', () => {
     test('a Lambda Mechanic that extends a Mechanic of a type stops no set of Datasets without the type', async function () {
         this.timeout(60000);
         const store = new NodeStore();
-        setLambdaMechanics(store);
-        try {
-            await load(questDataset);
-            const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
-            store.replaceDocument(
-                skills,
-                getNodeFileType(skills)!,
-                '# @mechanic\n# @extend objective:Kill\nSlay:\n  Skills:\n  - delay 1\n'
-            );
-            const slay = () => registryOf('mechanic')?.getMechanicByName('skill:Slay');
-            assert.ok(slay()?.getAttributeByName('mob'));
+        await load(questDataset);
+        const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
+        store.replaceDocument(
+            skills,
+            getNodeFileType(skills)!,
+            '# @mechanic\n# @extend objective:Kill\nSlay:\n  Skills:\n  - delay 1\n'
+        );
+        const slay = () => registryOf('mechanic')?.mechanicNamed('skill:Slay', store);
+        assert.ok(slay()?.getAttributeByName('mob'));
 
-            await load();
+        await load();
 
-            assert.deepStrictEqual(errors, []);
-            assert.strictEqual(registryOf('objective'), undefined);
-            assert.deepStrictEqual(slay()?.getAttributes(), []);
-        } finally {
-            setLambdaMechanics(new NodeStore());
-        }
+        assert.deepStrictEqual(errors, []);
+        assert.strictEqual(registryOf('objective'), undefined);
+        assert.deepStrictEqual(slay()?.getAttributes(), []);
     });
 });

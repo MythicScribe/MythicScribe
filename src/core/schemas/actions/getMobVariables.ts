@@ -1,6 +1,7 @@
 import { getNodeFileType } from '@core/fileType';
 import { MobMythicNode, MythicNode } from '@core/mythicnodes/MythicNode';
 import { NodeStore } from '@core/mythicnodes/nodeStore';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import { NodeFileType, readNodes } from '@core/mythicnodes/readNodes';
 import { Schema, SchemaContext, SchemaElementTypes } from '@core/objectInfos';
 
@@ -18,7 +19,8 @@ export function getMobVariables(
     if (!mob) {
         return {};
     }
-    const mobNode = mobInDocument(mob, context.document, fileTypeOf) ?? store.getNode('mob', mob);
+    const mobNode =
+        mobInDocument(mob, context.document, fileTypeOf, store) ?? store.getNode('mob', mob);
     if (!(mobNode instanceof MobMythicNode)) {
         return {};
     }
@@ -34,17 +36,21 @@ export function getMobVariables(
     return ret;
 }
 
-/** The mob of the name that the text of the document defines, if it is a file of mobs. */
+/**
+ * The mob of the name that the text of the document defines, if it is a file of mobs, read with
+ * the Nodes in use.
+ */
 function mobInDocument(
     mob: string,
     document: SchemaContext['document'],
-    fileTypeOf: (uri: string) => NodeFileType | undefined
+    fileTypeOf: (uri: string) => NodeFileType | undefined,
+    nodes: NodesInUse
 ): MythicNode | undefined {
     const fileType = document && fileTypeOf(document.uri);
     if (!document || fileType?.kind !== 'mob') {
         return undefined;
     }
-    return readNodes(document.text, fileType, document.uri).nodes.find(
+    return readNodes(document.text, fileType, document.uri, nodes).nodes.find(
         (node) => node.name.text === mob
     );
 }

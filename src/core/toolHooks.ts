@@ -13,6 +13,7 @@ import type {
     ToolParameters,
 } from './datasets/types/generated';
 import type { FileTypeInfo } from './fileType';
+import type { NodesInUse } from './mythicnodes/nodesInUse';
 import {
     attributesOfMechanicLines,
     attributeValueOf,
@@ -66,7 +67,12 @@ type ValuesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
  * attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
  * Option is one value, of all its elements.
  */
-function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolHookValue[] {
+function toolHookValues(
+    text: string,
+    type: ValuesFileType,
+    nodes: NodesInUse,
+    uri?: string
+): ToolHookValue[] {
     const values: ToolHookValue[] = [];
     if (type.schema) {
         for (const { key, values: written } of findOptionValues(text, type.schema, { uri })) {
@@ -85,7 +91,7 @@ function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolH
         }
     }
     // Blanked of comments: one before a value that goes on to another row hides that row's objects.
-    for (const object of attributesOfMechanicLines(blankComments(text), linesOfKeys(type))) {
+    for (const object of attributesOfMechanicLines(blankComments(text), linesOfKeys(type), nodes)) {
         for (const { attribute, value, start, end } of object.attributes) {
             if (attribute?.enumName || attribute?.text) {
                 values.push({
@@ -218,9 +224,10 @@ export function toolHookLinksAt(
     text: string,
     offset: number,
     type: ValuesFileType,
+    nodes: NodesInUse,
     uri?: string
 ): ToolHookLinks | undefined {
-    for (const value of toolHookValues(text, type, uri)) {
+    for (const value of toolHookValues(text, type, nodes, uri)) {
         const place = value.places.find(({ start, end }) => start <= offset && offset <= end);
         if (!place) {
             continue;
@@ -268,19 +275,21 @@ export interface ToolHookMark extends TextPlace {
  * The Marks of the Tool hooks of form `mark` in the text, shown or not, in the order of the text:
  * of scope `line`, one on each row with a value that the Tool hook matches, the first of the row;
  * of scope `node`, one on the name of each Node with a value that it matches, that opens the
- * tool with every such value of the Node.
+ * tool with every such value of the Node. `nodes` are the places of the Nodes, `inUse` the Nodes
+ * in use, whose Lambda Mechanics a line can call.
  */
 export function toolHookMarks(
     text: string,
     type: ValuesFileType,
     nodes: readonly NodeOfMarks[],
+    inUse: NodesInUse,
     uri?: string
 ): ToolHookMark[] {
     const toolHooks = toolHooksOfForm('mark');
     if (toolHooks.length === 0) {
         return [];
     }
-    const values = toolHookValues(text, type, uri);
+    const values = toolHookValues(text, type, inUse, uri);
     const marks = toolHooks.flatMap(({ tool, toolHook }) => {
         const matched = values.filter((value) => matches(toolHook, value));
         if (toolHook.scope === 'line') {

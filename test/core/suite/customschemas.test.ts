@@ -54,9 +54,9 @@ function labelsAt(uri: string, textWithCursor: string, trigger?: string): string
     const { text, offset } = splitCursor(textWithCursor);
     const fileType = getFileType(uri);
     assert.ok(fileType, `${uri} has no File type`);
-    return (completionsAt(text, offset, fileType, trigger, { indent: 2 }) ?? []).map(
-        ({ label }) => label
-    );
+    return (
+        completionsAt(text, offset, fileType, trigger, new NodeStore(), { indent: 2 }) ?? []
+    ).map(({ label }) => label);
 }
 
 // Custom datasets in the Dataset shape that add Schemas, File types and Composed Enums, read by
@@ -170,7 +170,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
             const mob = getFileType(mobFile())!;
             assert.deepStrictEqual(
-                findLinks('a:\n  ZzzParents: A, B\n', mob).map(
+                findLinks('a:\n  ZzzParents: A, B\n', mob, new NodeStore()).map(
                     ({ kind, nodeKinds, name }) => `${kind} ${nodeKinds.join('|')} ${name}`
                 ),
                 ['template mob A', 'template mob B']
@@ -288,7 +288,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             });
 
             assert.deepStrictEqual(
-                findLinks('a:\n  ZzzPick: Zed\n', getFileType(mobFile())!).map(
+                findLinks('a:\n  ZzzPick: Zed\n', getFileType(mobFile())!, new NodeStore()).map(
                     ({ nodeKinds, name: named }) => `${nodeKinds.join('|')} ${named}`
                 ),
                 ['mob Zed']

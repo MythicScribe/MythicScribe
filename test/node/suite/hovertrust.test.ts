@@ -8,16 +8,16 @@ import {
     hoverProvider,
 } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
-import {
-    ScribeMechanicHandler,
-    setLambdaMechanics,
-} from '../../../src/core/datasets/ScribeMechanic';
+import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
+import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { getNodeFileType } from '../../../src/core/fileType';
-import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { useShippedFileTypes, useShippedObjectTypes } from '../../core/shippedDatasets';
 import { hoverProviderOf, mobSkillKeys, newFile, withKey } from '../editorProviders';
+
+/** A metaskill file of these tests, whose Lambda Mechanic the hover reads in the extension's store. */
+const lambdaUri = URI.file('/srv/MythicMobs/Skills/hovertrust.yml').toString();
 
 // A plugin of these tests only, so that new data cannot change what they check.
 const PLUGIN = 'HoverTrust';
@@ -78,7 +78,7 @@ suite('Hovers do not trust the Datasets', () => {
     });
     teardown(() => {
         ScribeMechanicHandler.replaceRegistries();
-        setLambdaMechanics(new NodeStore());
+        nodeStore.forgetDocument(lambdaUri);
     });
 
     test("a mechanic's hover does not run the command of a link in its description", async () => {
@@ -111,24 +111,20 @@ suite('Hovers do not trust the Datasets', () => {
     });
 
     test("a Lambda Mechanic's hover does not run the command of a link in its @mechanic comment", async () => {
-        const uri = URI.file('/srv/MythicMobs/Skills/hovertrust.yml').toString();
-        const store = new NodeStore();
-        store.replaceAll([
-            {
-                uri,
-                fileType: getNodeFileType(uri)!,
-                text: [
-                    '# @mechanic',
-                    `# Opens ${LINK}`,
-                    `# @param {number} power Opens ${LINK}`,
-                    'TrustStrike:',
-                    '  Skills:',
-                    '  - damage{amount=<skill.power>}',
-                    '',
-                ].join('\n'),
-            },
-        ]);
-        setLambdaMechanics(store);
+        // The hover reads the Lambda Mechanics in the extension's store.
+        nodeStore.replaceDocument(
+            lambdaUri,
+            getNodeFileType(lambdaUri)!,
+            [
+                '# @mechanic',
+                `# Opens ${LINK}`,
+                `# @param {number} power Opens ${LINK}`,
+                'TrustStrike:',
+                '  Skills:',
+                '  - damage{amount=<skill.power>}',
+                '',
+            ].join('\n')
+        );
 
         const markdown = await hoverAt('Zed:\n  Skills:\n  - skill:Trust|Strike{power=1}');
         assert.ok(markdown.value.includes(LINK), markdown.value);

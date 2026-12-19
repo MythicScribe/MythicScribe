@@ -13,6 +13,7 @@ import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { CursorLocationAction } from '../../../src/common/cursorLocationActions/cursorLocationAction';
 import {
     keysOfLines,
@@ -32,7 +33,7 @@ const linesOfKey: Record<string, ObjectTypeId> = {
 /** What the module reads at the `|` in the text. */
 function hereAt(textWithCursor: string): MechanicLineHere | undefined {
     const { text, offset } = splitCursor(textWithCursor);
-    return readMechanicLine(text, offset, (key) => linesOfKey[key]);
+    return readMechanicLine(text, offset, (key) => linesOfKey[key], new NodeStore());
 }
 
 /**
@@ -220,7 +221,12 @@ suite('Reading a mechanic line', () => {
             );
             // The cursor is written with `|`, so it is placed by hand here.
             const text = 'Conditions:\n- incombat || health';
-            const here = readMechanicLine(text, text.length - 2, (key) => linesOfKey[key]);
+            const here = readMechanicLine(
+                text,
+                text.length - 2,
+                (key) => linesOfKey[key],
+                new NodeStore()
+            );
             assert.strictEqual(here?.object?.type, 'condition');
             assert.strictEqual(here?.object?.name, 'health');
         });
@@ -439,13 +445,15 @@ suite('Reading a mechanic line', () => {
         const object = readMechanicLine(
             text,
             text.indexOf('PIR') + 1,
-            (key) => linesOfKey[key]
+            (key) => linesOfKey[key],
+            new NodeStore()
         )?.object;
         assert.deepStrictEqual([object?.start, object?.end], [text.indexOf('PIR'), text.length]);
         const attribute = readMechanicLine(
             text,
             text.indexOf('amount'),
-            (key) => linesOfKey[key]
+            (key) => linesOfKey[key],
+            new NodeStore()
         )?.attribute;
         assert.deepStrictEqual(
             [attribute?.start, attribute?.end],

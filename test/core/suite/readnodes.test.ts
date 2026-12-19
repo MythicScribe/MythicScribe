@@ -6,6 +6,7 @@ import type { Range } from 'vscode-languageserver-types';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { AbstractScribeEnum } from '../../../src/core/datasets/ScribeEnum';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { lambdaMechanicOf, readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick, blankRows } from '../quick';
@@ -41,7 +42,7 @@ suite('Reading Nodes', () => {
 
     test("a file's text gives its Nodes, counted from the start of the file", () => {
         const text = '# A mob\nZed:\n  Health: 1\n\nRider:\n  Mount: Zed\n';
-        const { nodes } = readNodes(text, mobType, uri);
+        const { nodes } = readNodes(text, mobType, uri, new NodeStore());
 
         assert.deepStrictEqual(
             nodes.map(({ name }) => `${name.text} ${at(name.range)}`),
@@ -54,7 +55,7 @@ suite('Reading Nodes', () => {
 
     test('a Node whose key is in quotes has its name, description and Links', () => {
         const text = '# A\nA:\n  Mount: B\n# Zed\n"Zed":\n  Mount: C\n';
-        const [a, zed] = readNodes(text, mobType, uri).nodes;
+        const [a, zed] = readNodes(text, mobType, uri, new NodeStore()).nodes;
 
         assert.deepStrictEqual([a.description.text, zed.description.text], [' A\n', ' Zed\n']);
         assert.strictEqual(`${zed.name.text} ${span(zed.name.range)}`, 'Zed 4:1-4:4');
@@ -75,7 +76,7 @@ suite('Reading Nodes', () => {
             '  Skills: []',
             '',
         ].join('\n');
-        const [foo] = readNodes(text, nodeFileType('metaskill'), uri).nodes;
+        const [foo] = readNodes(text, nodeFileType('metaskill'), uri, new NodeStore()).nodes;
 
         assert.strictEqual(
             foo.description.text,
@@ -90,7 +91,7 @@ suite('Reading Nodes', () => {
 
     test('each Node has its Links, with their places in the file', () => {
         const text = 'Zed:\n  Health: 1\nRider:\n  Mount: Zed\n  Template: Zed\n';
-        const [zed, rider] = readNodes(text, mobType, uri).nodes;
+        const [zed, rider] = readNodes(text, mobType, uri, new NodeStore()).nodes;
 
         assert.deepStrictEqual(zed.links, []);
         assert.deepStrictEqual(
@@ -102,7 +103,7 @@ suite('Reading Nodes', () => {
 
     test('a Link in a comment above a later Node is on its own line (B8)', () => {
         const text = 'A:\n  Health: 1\n# @mob: Zed\nB:\n  Health: 1\n';
-        const [a, b] = readNodes(text, mobType, uri).nodes;
+        const [a, b] = readNodes(text, mobType, uri, new NodeStore()).nodes;
 
         assert.deepStrictEqual(a.links, []);
         assert.deepStrictEqual(
@@ -122,7 +123,7 @@ suite('Reading Nodes', () => {
             '    }',
             '',
         ].join('\n');
-        const [foo] = readNodes(text, nodeFileType('metaskill'), uri).nodes;
+        const [foo] = readNodes(text, nodeFileType('metaskill'), uri, new NodeStore()).nodes;
 
         assert.deepStrictEqual(
             foo.links.map(({ link, range }) => `${link.kind} ${link.name} ${at(range)}`),
@@ -135,7 +136,7 @@ suite('Reading Nodes', () => {
             ParentStats: { type: 'list', of: 'stat', template: true, description },
         });
         const text = 'A:\n  Type: STATIC\nB:\n  ParentStats:\n  - P\n  - P\n';
-        const { findings } = readNodes(text, stat, uri);
+        const { findings } = readNodes(text, stat, uri, new NodeStore());
 
         assert.deepStrictEqual(
             findings.map(({ message, range }) => `${message} ${at(range)}`),
@@ -144,7 +145,7 @@ suite('Reading Nodes', () => {
     });
 
     test('a template named twice keeps both places', () => {
-        const [a] = readNodes('A:\n  Template: P, Q, P\n', mobType, uri).nodes;
+        const [a] = readNodes('A:\n  Template: P, Q, P\n', mobType, uri, new NodeStore()).nodes;
 
         assert.deepStrictEqual(
             [...a.templates].map(([name, ranges]) => [name, ranges.map(at)]),
@@ -161,7 +162,7 @@ suite('Reading Nodes', () => {
             Allies: { type: 'list', of: 'mob', description },
         });
         const text = 'A:\n  Guards:\n  - Zed\n  - Zed\n  Allies:\n  - Zed\n  - Zed\n';
-        const { findings } = readNodes(text, mob, uri);
+        const { findings } = readNodes(text, mob, uri, new NodeStore());
 
         assert.deepStrictEqual(
             findings.map(({ check, message, range }) => `${check} ${message} ${at(range)}`),
@@ -172,7 +173,7 @@ suite('Reading Nodes', () => {
     test('a key that its section has already is a finding on the key, and names the section', () => {
         const text =
             'A:\n  Options:\n    X: 1\n    X: 2\n  Options:\n    Y: 1\nB:\n  Options:\n    X: 1\nA:\n  Health: 1\n';
-        const { findings } = readNodes(text, mobType, uri);
+        const { findings } = readNodes(text, mobType, uri, new NodeStore());
 
         assert.deepStrictEqual(
             findings.map(({ check, message, range }) => `${check} ${message} ${span(range)}`),
@@ -189,7 +190,7 @@ suite('Reading Nodes', () => {
 
         test('`ParentStats` is no template: a plain Link to each stat', () => {
             const text = 'A:\n  ParentStats:\n  - P\n  - Q\n';
-            const [a] = readNodes(text, stat(), uri).nodes;
+            const [a] = readNodes(text, stat(), uri, new NodeStore()).nodes;
 
             assert.deepStrictEqual(a.templates, new Map());
             assert.deepStrictEqual(
@@ -203,7 +204,7 @@ suite('Reading Nodes', () => {
 
         test('a stat named twice in `ParentStats` is a duplicate entry', () => {
             const text = 'A:\n  ParentStats:\n  - P\n  - P\n';
-            const { findings } = readNodes(text, stat(), uri);
+            const { findings } = readNodes(text, stat(), uri, new NodeStore());
 
             assert.deepStrictEqual(
                 findings.map(({ check, message, range }) => `${check} ${message} ${at(range)}`),
@@ -213,7 +214,7 @@ suite('Reading Nodes', () => {
 
         test('two `TriggerStats` lines of one stat are a duplicate entry, whatever their FormulaKey', () => {
             const text = 'A:\n  TriggerStats:\n  - P x\n  - Q x\n  - P y\n';
-            const { findings } = readNodes(text, stat(), uri);
+            const { findings } = readNodes(text, stat(), uri, new NodeStore());
 
             assert.deepStrictEqual(
                 findings.map(({ check, message, range }) => `${check} ${message} ${at(range)}`),
@@ -227,7 +228,7 @@ suite('Reading Nodes', () => {
             Types: { type: 'list', of: 'mob', unique: true, description },
         });
         const text = 'A:\n  Chance: 1\nB:\n  Types:\n  - Zed\n  - Zed\n';
-        const { findings } = readNodes(text, spawn, uri);
+        const { findings } = readNodes(text, spawn, uri, new NodeStore());
 
         assert.deepStrictEqual(
             findings.map(({ message, range }) => `${message} ${at(range)}`),
@@ -237,12 +238,12 @@ suite('Reading Nodes', () => {
 
     test('a file can turn the reading off', () => {
         const text = '# mythicscribe-disable file-parsing\nZed:\n  Health: 1\n';
-        assert.deepStrictEqual(readNodes(text, mobType, uri).nodes, []);
+        assert.deepStrictEqual(readNodes(text, mobType, uri, new NodeStore()).nodes, []);
     });
 
     test('a comment in a body is not read', () => {
         const text = 'Zed:\n  Variables:\n    a: 1\n    # b: 2\n    c: 3 # d: 4\n';
-        const [zed] = readNodes(text, mobType, uri).nodes;
+        const [zed] = readNodes(text, mobType, uri, new NodeStore()).nodes;
         assert.deepStrictEqual([...(zed.metadata.get('variables') as Set<string>)], ['a', 'c']);
     });
 
@@ -262,7 +263,7 @@ suite('Reading Nodes', () => {
             '  Skills:',
             '  - delay 1',
         ].join('\n');
-        const [zed] = readNodes(text, mobType, uri).nodes;
+        const [zed] = readNodes(text, mobType, uri, new NodeStore()).nodes;
         assert.deepStrictEqual(
             [...(zed.metadata.get('variables') as Set<string>)],
             ['health', 'max-health', 'speed_bonus', 'Phase', 'list']
@@ -271,7 +272,7 @@ suite('Reading Nodes', () => {
 
     test('a `Variables` of 50,000 blank rows is read at once', () => {
         const text = `Zed:\n  Variables:${blankRows}  Health: 1\n`;
-        assertQuick(() => readNodes(text, mobType, uri));
+        assertQuick(() => readNodes(text, mobType, uri, new NodeStore()));
     });
 
     suite('Marks', () => {
@@ -279,7 +280,7 @@ suite('Reading Nodes', () => {
 
         test('a delay marks its line with the time so far', () => {
             const text = 'A:\n  Skills:\n  - delay 1\nB:\n  Skills:\n  - delay 20\n  - delay 5\n';
-            const { marks } = readNodes(text, skill, uri);
+            const { marks } = readNodes(text, skill, uri, new NodeStore());
 
             assert.deepStrictEqual(
                 marks.map(({ kind, range, after }) => `${kind} ${at(range)} ${after}`),
@@ -312,7 +313,7 @@ suite('Reading Nodes', () => {
                 '  Skills:',
                 '  - delay 3',
             ].join('\n');
-            const { marks } = readNodes(text, skill, uri);
+            const { marks } = readNodes(text, skill, uri, new NodeStore());
 
             assert.deepStrictEqual(
                 marks.map(({ kind, range, after }) => `${kind} ${span(range)} ${after}`),
@@ -330,12 +331,14 @@ suite('Reading Nodes', () => {
 
         test('a delay after 50,000 blank rows is read at once', () => {
             const text = `A:\n  Skills:${blankRows}  - delay 1\n`;
-            assertQuick(() => readNodes(text, skill, uri));
+            assertQuick(() => readNodes(text, skill, uri, new NodeStore()));
         });
 
         test('a parameter of a metaskill offers to write its documentation', () => {
             const text = 'A:\n  Skills:\n  - delay 1\nB:\n  Skills:\n  - damage{a=<skill.power>}\n';
-            const lenses = readNodes(text, skill, uri).marks.filter(({ command }) => command);
+            const lenses = readNodes(text, skill, uri, new NodeStore()).marks.filter(
+                ({ command }) => command
+            );
 
             assert.deepStrictEqual(
                 lenses.map(({ kind, range }) => `${kind} ${at(range)}`),
@@ -377,7 +380,7 @@ suite('Reading Nodes', () => {
                 const text =
                     'A:\n  Skills:\n  - delay 1\n' +
                     '  - sound{s=entity.zombie.hurt;p=2}\n  - damage{a=<skill.power>}\n';
-                const { marks } = readNodes(text, skill, uri);
+                const { marks } = readNodes(text, skill, uri, new NodeStore());
 
                 assert.deepStrictEqual(
                     marks.map(({ kind, range }) => `${kind} ${at(range)}`),

@@ -58,7 +58,7 @@ function fileType(key: string, data: SchemaDataset = {}): LinkFileType {
  */
 function links(type: LinkFileType, ...lines: string[]): string[] {
     const text = lines.join('\n');
-    return findLinks(text, type).map(({ kind, nodeKinds, name, start, end }) => {
+    return findLinks(text, type, new NodeStore()).map(({ kind, nodeKinds, name, start, end }) => {
         assert.strictEqual(text.substring(start, end), name);
         return `${kind} ${nodeKinds.join('|')} ${name}`;
     });
@@ -67,7 +67,7 @@ function links(type: LinkFileType, ...lines: string[]): string[] {
 /** The Link at the `|` in the text, as `<kinds of Node> <name>`. */
 function linkAt(type: LinkFileType, textWithCursor: string): string | undefined {
     const { text, offset } = splitCursor(textWithCursor);
-    const link = findLinkAt(text, offset, type);
+    const link = findLinkAt(text, offset, type, new NodeStore());
     if (link) {
         assert.strictEqual(text.substring(link.start, link.end), link.name);
     }
@@ -311,7 +311,9 @@ suite('Links', () => {
         function assertAttributeLinks(...marked: string[]) {
             const rows = ['a:', '  Skills:', ...marked].join('\n');
             const text = rows.replace(/[«»]/g, '');
-            const found = findLinks(text, skills).filter(({ kind }) => kind === 'attribute');
+            const found = findLinks(text, skills, new NodeStore()).filter(
+                ({ kind }) => kind === 'attribute'
+            );
             assert.strictEqual(
                 found.reduceRight(
                     (read, { start, end }) =>
@@ -475,7 +477,7 @@ suite('Links', () => {
             const row = '  - summon{mob=Zed;mob=Ann;mob=Bo} @Self';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
             assert.strictEqual(found.length, 9000);
         });
 
@@ -483,7 +485,7 @@ suite('Links', () => {
             const row = '  - rally{types=Zed,Ann 2, Bo;radius=1,2} @Self';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
             assert.strictEqual(found.length, 9000);
         });
 
@@ -491,14 +493,14 @@ suite('Links', () => {
             const row = '  - rally{types=Zed, - Ann,-}';
             const text = ['a:', '  Skills:', ...Array<string>(3000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
             assert.strictEqual(found.length, 3000);
         });
 
         test('a comma before thousands of blank rows, or before 50,000 letters, is read at once', () => {
             const list = (after: string) => `a:\n  Skills:\n  - rally{types=Zed,${after}}`;
-            assertQuick(() => findLinks(list(blankRows), skills));
-            assertQuick(() => findLinks(list(`${'a'.repeat(50_000)}<`), skills));
+            assertQuick(() => findLinks(list(blankRows), skills, new NodeStore()));
+            assertQuick(() => findLinks(list(`${'a'.repeat(50_000)}<`), skills, new NodeStore()));
         });
 
         test('`skill:`', () => {
@@ -574,7 +576,7 @@ suite('Links', () => {
             const row = '  - incombat true cast Fire';
             const text = ['a:', '  Conditions:', ...Array<string>(5000).fill(row)].join('\n');
             let found: Link[] = [];
-            assertQuick(() => (found = findLinks(text, skills)));
+            assertQuick(() => (found = findLinks(text, skills, new NodeStore())));
             assert.strictEqual(found.length, 5000);
         });
 
@@ -780,8 +782,8 @@ suite('Links', () => {
         });
 
         test('a file of 50,000 blank rows, or of `@` and 50,000 letters, is read at once', () => {
-            assertQuick(() => findLinks(`# @mob${blankRows}`, mob));
-            assertQuick(() => findLinks(`# @${'a'.repeat(50_000)}`, mob));
+            assertQuick(() => findLinks(`# @mob${blankRows}`, mob, new NodeStore()));
+            assertQuick(() => findLinks(`# @${'a'.repeat(50_000)}`, mob, new NodeStore()));
         });
     });
 
@@ -824,7 +826,9 @@ suite('Links', () => {
                 'MyTable:\n  A: 1\n'
             );
             const named = (word: string) =>
-                findLinks(`a:\n  Drops:\n  - ${word} 1\n`, mob).map((link) => isNamed(link, store));
+                findLinks(`a:\n  Drops:\n  - ${word} 1\n`, mob, store).map((link) =>
+                    isNamed(link, store)
+                );
             assert.deepStrictEqual(named('exp'), [true]);
             assert.deepStrictEqual(named('MyTable'), [true]);
             assert.deepStrictEqual(named('stone'), [true]);

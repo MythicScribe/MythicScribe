@@ -9,14 +9,12 @@ import { completionsAt } from '../../../src/core/completions';
 import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import {
-    ScribeMechanicHandler,
-    setLambdaMechanics,
-} from '../../../src/core/datasets/ScribeMechanic';
+import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
 import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -78,15 +76,13 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         customDatasets = [];
         await reload();
         setSettings(defaultSettings());
-        setLambdaMechanics(new NodeStore());
         fs.rmSync(storage, { recursive: true });
     });
 
-    // As the extension does: the registry of mechanics pulls the Lambda Mechanics from the store,
-    // which reads its documents again when a new set of Datasets is put in use.
+    // As the extension does: the store gives each read its Lambda Mechanics, and reads its
+    // documents again when a new set of Datasets is put in use.
     setup(() => {
         store = new NodeStore();
-        setLambdaMechanics(store);
         stopReadingAgain = onDidPutInUse(() => store.readAllAgain(getNodeFileType));
     });
 
@@ -114,7 +110,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
     test('a metaskill with an @mechanic comment is a mechanic', () => {
         read(skills, fireStrike);
 
-        const mechanic = mechanics().getMechanicByName('skill:FireStrike');
+        const mechanic = mechanics().mechanicNamed('skill:FireStrike', store);
         assert.strictEqual(mechanic?.description, 'Strikes with fire.');
         assert.deepStrictEqual(
             mechanic.getMyAttributes().map(({ name }) => name[0]),
@@ -129,7 +125,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
         for (const prefix of ['skill:', 'SKILL:', 'Skill:', 'meta:', 'META:', 'Meta:']) {
             const text = `a:\n  Skills:\n  - ${prefix}FireStrike{`;
-            const offered = completionsAt(text, text.length, getFileType(skills), '{') ?? [];
+            const offered = completionsAt(text, text.length, getFileType(skills), '{', store) ?? [];
             assert.deepStrictEqual(
                 offered.map(({ label }) => label),
                 ['power'],
@@ -143,7 +139,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
         for (const prefix of ['skill:', 'meta:']) {
             const text = `a:\n  Skills:\n  - ${prefix}FireStrike{power=2}`;
-            const skillLinks = findLinks(text, getFileType(skills)!)
+            const skillLinks = findLinks(text, getFileType(skills)!, store)
                 .filter(({ kind }) => kind === 'skill')
                 .map(({ nodeKinds, name, start, end }) => {
                     assert.strictEqual(text.substring(start, end), name);
@@ -151,7 +147,13 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
                 });
             assert.deepStrictEqual(skillLinks, ['metaskill FireStrike'], prefix);
             const attributes = `a:\n  Skills:\n  - ${prefix}FireStrike{`;
-            const offered = completionsAt(attributes, attributes.length, getFileType(skills), '{');
+            const offered = completionsAt(
+                attributes,
+                attributes.length,
+                getFileType(skills),
+                '{',
+                store
+            );
             assert.deepStrictEqual(
                 offered?.map(({ label }) => label),
                 ['power'],
@@ -167,10 +169,13 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         addCustomMaterial('CUSTOMSTONE');
         await reload();
 
-        const mechanic = mechanics().getMechanicByName('skill:FireStrike');
+        const mechanic = mechanics().mechanicNamed('skill:FireStrike', store);
         assert.ok(mechanic, 'the Lambda Mechanic is lost');
         assert.strictEqual(mechanic.registry, mechanics());
-        assert.ok(mechanics().getMechanics().includes(mechanic), 'the registry does not list it');
+        assert.ok(
+            mechanics().mechanicsWith(store).includes(mechanic),
+            'the registry does not list it'
+        );
     });
 
     test('one that extends a registry that does not exist stops no new set of Datasets', async function () {
@@ -183,14 +188,14 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
         assert.deepStrictEqual(
             mechanics()
-                .getMechanicByName('skill:Broken')
+                .mechanicNamed('skill:Broken', store)
                 ?.getAttributes()
                 .map(({ name }) => name[0]),
             []
         );
         assert.deepStrictEqual(
             mechanics()
-                .getMechanicByName('skill:FireStrike')
+                .mechanicNamed('skill:FireStrike', store)
                 ?.getMyAttributes()
                 .map(({ name }) => name[0]),
             ['power']
@@ -201,7 +206,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         read(skills, fireStrike);
         store.forgetDocument(skills);
 
-        assert.strictEqual(mechanics().getMechanicByName('skill:FireStrike'), undefined);
+        assert.strictEqual(mechanics().mechanicNamed('skill:FireStrike', store), undefined);
     });
 
     test('a new set of Datasets reads the store again: its Links use the Built-in names of the set', async function () {
@@ -262,6 +267,24 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         const fileType = getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
         return { uri, fileType, text };
+    }
+
+    /**
+     * A store that reads the caller, the first time, with the Lambda Mechanics of another store
+     * that holds `runnerText` alone, and every other document with its own.
+     */
+    function readingCallerFirstWith(runnerText: string): NodeStore {
+        const elsewhere = new NodeStore();
+        const { fileType } = document(runnerUri, runnerText);
+        elsewhere.replaceDocument(runnerUri, fileType, runnerText);
+        let first = true;
+        return new NodeStore({
+            read: (text, type, uri, nodes) => {
+                const withElsewhere = first && uri === callerUri;
+                first &&= !withElsewhere;
+                return readNodes(text, type, uri, withElsewhere ? elsewhere : nodes);
+            },
+        });
     }
 
     /** The messages of the Findings of every document of the store. */
@@ -380,18 +403,11 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         });
 
         test('an edit that changes no Lambda reads no other document again', () => {
+            // The caller is read with the Lambda Mechanics of another store, whose `Runner` names
+            // a metaskill: read again, it would have no Finding.
+            store = readingCallerFirstWith(runner());
             read(runnerUri, runner({ run: 'number' }));
-            // The caller is read while the registry pulls the Lambda Mechanics from another store,
-            // whose `Runner` names a metaskill: read again, it would have no Finding.
-            const elsewhere = new NodeStore();
-            const { fileType } = document(runnerUri, '');
-            elsewhere.replaceDocument(runnerUri, fileType, runner());
-            setLambdaMechanics(elsewhere);
-            try {
-                read(callerUri, caller);
-            } finally {
-                setLambdaMechanics(store);
-            }
+            read(callerUri, caller);
             assert.deepStrictEqual(allFindings(), [unresolved]);
 
             read(runnerUri, runner({ run: 'number' }).replace('delay 1', 'delay 2'));
@@ -406,25 +422,18 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         /** The description of the `run` of the `Runner` that the registry finds. */
         function runAbout(): (string | null)[] | undefined {
             return mechanics()
-                .getMechanicByName('skill:Runner')
+                .mechanicNamed('skill:Runner', store)
                 ?.getMyAttributes()
                 .map(({ description }) => description);
         }
 
         test('an edit of the first that keeps its Lambda keeps it first, and reads no other document again', () => {
+            // The caller is read with the Lambda Mechanics of another store, whose `Runner` takes
+            // a number: read again, it would have a Finding.
+            store = readingCallerFirstWith(runner({ run: 'number' }));
             read(runnerUri, runner());
             read(secondUri, runner({ run: 'number', about: 'How far' }));
-            // The caller is read while the registry pulls the Lambda Mechanics from another store,
-            // whose `Runner` takes a number: read again, it would have a Finding.
-            const elsewhere = new NodeStore();
-            const { fileType } = document(runnerUri, '');
-            elsewhere.replaceDocument(runnerUri, fileType, runner({ run: 'number' }));
-            setLambdaMechanics(elsewhere);
-            try {
-                read(callerUri, caller);
-            } finally {
-                setLambdaMechanics(store);
-            }
+            read(callerUri, caller);
             assert.deepStrictEqual(allFindings(), []);
 
             read(runnerUri, runner().replace('delay 1', 'delay 2'));

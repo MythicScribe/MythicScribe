@@ -5,6 +5,7 @@ import * as sinon from 'sinon';
 import { type CompletionItem, InsertTextFormat } from 'vscode-languageserver-types';
 
 import { extensionSettings } from '../../../src/common/providers/configProvider';
+import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
 import { registerProviders } from '../../../src/common/providers/registerProviders';
 import { editorIndent, fileTypeOf, fromVsUri } from '../../../src/common/utils/vscodeValues';
 import { completionsAt, completionTriggerCharacters } from '../../../src/core/completions';
@@ -177,6 +178,7 @@ suite('The completion provider', () => {
                 document.offsetAt(document.lineAt(document.lineCount - 1).range.end),
                 fileTypeOf(document),
                 trigger,
+                nodeStore,
                 { uri: fromVsUri(document.uri), indent: editorIndent() }
             );
             assert.ok(expected?.length, content);

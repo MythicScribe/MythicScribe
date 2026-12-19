@@ -14,7 +14,6 @@ import {
 import { drawsFromEveryNodeOf, setNodesInFiles } from '../../../src/core/datasets/composedEnums';
 import { PUBLISHED_DATASETS_FILE } from '../../../src/core/datasets/publishedDatasets';
 import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { setLambdaMechanics } from '../../../src/core/datasets/ScribeMechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -42,7 +41,6 @@ suite('pnpm run check-configs', () => {
     });
     suiteTeardown(() => {
         setSettings(defaultSettings());
-        setLambdaMechanics(new NodeStore());
         setNodesInFiles(new NodeStore());
         fs.rmSync(storage, { recursive: true });
         fs.rmSync(packs, { recursive: true });

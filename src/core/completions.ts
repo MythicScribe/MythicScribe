@@ -12,6 +12,7 @@ import {
 } from './commentCompletions';
 import { placeholderCompletionsAt } from './datasets/ScribePlaceholder';
 import type { FileTypeInfo } from './fileType';
+import type { NodesInUse } from './mythicnodes/nodesInUse';
 import {
     mechanicLineCompletionsAt,
     mechanicLineTriggerCharacters,
@@ -34,6 +35,7 @@ interface Request {
     offset: number;
     fileType: FileTypeInfo | undefined;
     trigger: string | undefined;
+    nodes: NodesInUse;
     place: CompletionPlace;
 }
 
@@ -66,8 +68,8 @@ const placeholders: Family = {
  */
 const rows: Family = {
     triggers: [...mechanicLineTriggerCharacters, '\n'],
-    offer({ text, offset, fileType, trigger, place }) {
-        const onLine = mechanicLineCompletionsAt(text, offset, fileType, trigger, place);
+    offer({ text, offset, fileType, trigger, nodes, place }) {
+        const onLine = mechanicLineCompletionsAt(text, offset, fileType, trigger, nodes, place);
         if (onLine) {
             return onLine;
         }
@@ -123,16 +125,18 @@ function withOutgoingLinks(item: CompletionItem): CompletionItem {
  * The completions at an offset of a text of a file type, on the character typed last (`trigger`),
  * or when the user asked for them (`undefined`): the items of each family that the character
  * asks, or of all of them when the user asked, with their links tagged (`withOutgoingLinks`).
- * `undefined` where no family answers.
+ * `nodes` are the Nodes in use, whose Lambda Mechanics a Mechanic line can name. `undefined` where
+ * no family answers.
  */
 export function completionsAt(
     text: string,
     offset: number,
     fileType: FileTypeInfo | undefined,
     trigger: string | undefined,
+    nodes: NodesInUse,
     place: CompletionPlace = {}
 ): CompletionItem[] | undefined {
-    const request: Request = { text, offset, fileType, trigger, place };
+    const request: Request = { text, offset, fileType, trigger, nodes, place };
     let items: CompletionItem[] | undefined;
     for (const family of families) {
         if (trigger !== undefined && !family.triggers.includes(trigger)) {

@@ -10,6 +10,7 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import type { EnumDatasetValue } from '../../../src/core/datasets/types/Enum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
+import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import type { FileTypeInfo } from '../../../src/core/fileType';
 import type { Schema } from '../../../src/core/objectInfos';
 import { setSettings } from '../../../src/core/settings';
@@ -72,7 +73,7 @@ function itemsAt(
         lineKeys: () => [],
         triggerTypes: new Map(),
     };
-    return completionsAt(text, offset, fileType, trigger, { indent: 2 });
+    return completionsAt(text, offset, fileType, trigger, new NodeStore(), { indent: 2 });
 }
 
 function offered(textWithCursor: string, schema: Schema, trigger?: string): Shown[] {

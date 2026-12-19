@@ -99,7 +99,7 @@ function fileTypeIn(folder = 'Mobs/') {
 function offered(textWithCursor: string, place: Place = {}): Shown[] {
     const { text, offset } = splitCursor(textWithCursor);
     const items =
-        completionsAt(text, offset, fileTypeIn(place.folder), place.trigger, {
+        completionsAt(text, offset, fileTypeIn(place.folder), place.trigger, new NodeStore(), {
             indent: place.indent,
         }) ?? [];
     return items.map(shown).sort(byLabel);
@@ -300,7 +300,7 @@ suite('Completions', () => {
         test('a second request gets the same items for the Mechanics', () => {
             const skillIn = () => {
                 const { text, offset } = splitCursor(skills(''));
-                return completionsAt(text, offset, fileTypeIn(), ' ')?.find(
+                return completionsAt(text, offset, fileTypeIn(), ' ', new NodeStore())?.find(
                     ({ label }) => label === 'skill'
                 );
             };
@@ -313,7 +313,7 @@ suite('Completions', () => {
             useRegistries({ ...object('heal', [{ name: ['amount'] }]), name: ['heal', 'h'] });
             try {
                 const { text, offset } = splitCursor(skills(''));
-                const heal = (completionsAt(text, offset, fileTypeIn(), ' ') ?? [])
+                const heal = (completionsAt(text, offset, fileTypeIn(), ' ', new NodeStore()) ?? [])
                     .filter(({ detail }) => detail === 'the heal')
                     .map(({ label, insertText }) => `${label}=${insertText}`);
                 assert.deepStrictEqual(heal, ['heal=heal{$0}', 'h=h{$0}']);
@@ -506,7 +506,7 @@ suite('Completions', () => {
 
         test('each sign that can follow says what it means', () => {
             const { text, offset } = splitCursor(skills('damage ?'));
-            const rest = completionsAt(text, offset, fileTypeIn(), '?')!.find(
+            const rest = completionsAt(text, offset, fileTypeIn(), '?', new NodeStore())!.find(
                 ({ label }) => label === '~!'
             );
             assert.strictEqual(
@@ -709,7 +709,7 @@ suite('Completions', () => {
         /** What goes before the completions answer at the `|`, as `line:column-line:column`. */
         function removed(textWithCursor: string, trigger?: string): string | undefined {
             const { text, offset } = splitCursor(textWithCursor);
-            const range = doubledSemicolonAt(text, offset, fileTypeIn(), trigger);
+            const range = doubledSemicolonAt(text, offset, fileTypeIn(), trigger, new NodeStore());
             return (
                 range &&
                 `${range.start.line}:${range.start.character}-${range.end.line}:${range.end.character}`
@@ -826,7 +826,14 @@ suite('Completions', () => {
         test('the Enum of the values that an attribute lists itself is not offered', () => {
             getScribeEnumHandler().addLambdaEnum('left,right', ['left', 'right']);
             const { text, offset } = splitCursor('# @param {|}');
-            const items = completionsAt(text, offset, fileTypeIn(SKILLS_FOLDER.folder), '{') ?? [];
+            const items =
+                completionsAt(
+                    text,
+                    offset,
+                    fileTypeIn(SKILLS_FOLDER.folder),
+                    '{',
+                    new NodeStore()
+                ) ?? [];
             assert.deepStrictEqual(
                 items.filter(({ label }) => label.includes(',')),
                 []
@@ -874,7 +881,7 @@ suite('Completions', () => {
 
         test('each says what its Check reports', () => {
             const { text, offset } = splitCursor(mob('  # mythicscribe-disable-next-line |'));
-            const items = completionsAt(text, offset, fileTypeIn(), ' ') ?? [];
+            const items = completionsAt(text, offset, fileTypeIn(), ' ', new NodeStore()) ?? [];
             const missing = items.find((item) => item.label === 'missing-node');
             assert.match(JSON.stringify(missing?.documentation), /no file defines/);
         });

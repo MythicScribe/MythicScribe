@@ -5,6 +5,7 @@
  * "Composed Enum" in `GLOSSARY.md`.
  */
 import { isNodeKind, type NodeKind } from '@core/fileType';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 
 import { getListedValues } from './attributeValues';
 import { valuesInVersion } from './enumSources';
@@ -36,8 +37,11 @@ export interface NodeLookup {
     getNode(type: NodeKind, name: string): NodeOfFile | undefined;
 }
 
-/** The Nodes found in files, as the parts of `nodes` read them: the document store. */
-export interface NodesInFiles extends NodeLookup {
+/**
+ * The Nodes found in files, as the parts of `nodes` read them, and the Lambda Mechanics, as the
+ * part `objects` lists them: the document store.
+ */
+export interface NodesInFiles extends NodeLookup, NodesInUse {
     /** The Nodes of the kind by name: the first of each name. */
     namedNodesOf(type: NodeKind): Map<string, NodeOfFile>;
 }
@@ -45,6 +49,8 @@ export interface NodesInFiles extends NodeLookup {
 const noNodes: NodesInFiles = {
     getNode: () => undefined,
     namedNodesOf: () => new Map(),
+    lambdaMechanic: () => undefined,
+    lambdaMechanics: () => [],
 };
 
 /** The store whose Nodes the parts of `nodes` list. Until it is set, none. */
@@ -228,10 +234,13 @@ function meets(node: NodeOfFile, where: NodesWhere, nodes: NodeLookup): boolean 
     return value !== undefined && value.toLowerCase() === String(where.value).toLowerCase();
 }
 
-/** Every name of every Mechanic of the Object type: none when no registry is of it. */
+/**
+ * Every name of every Mechanic of the Object type, the Lambda Mechanics in use included: none when
+ * no registry is of it.
+ */
 function mechanicNamesOf(objectType: string): Map<string, EnumDatasetValue> {
     const values = new Map<string, EnumDatasetValue>();
-    for (const mechanic of registryOf(objectType)?.getMechanics() ?? []) {
+    for (const mechanic of registryOf(objectType)?.mechanicsWith(nodesInFiles) ?? []) {
         for (const name of mechanic.name) {
             values.set(name, { description: mechanic.description ?? undefined });
         }

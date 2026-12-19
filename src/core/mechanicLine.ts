@@ -13,6 +13,7 @@ import {
     signsInValues,
 } from '@core/datasets/objectTypes';
 import { MythicAttribute, MythicMechanic, registryOf } from '@core/datasets/ScribeMechanic';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
 import {
@@ -185,7 +186,8 @@ export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): Lines
 export function readMechanicLine(
     text: string,
     offset: number,
-    linesOf: LinesOfKey
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
 ): MechanicLineHere | undefined {
     const start = listStart(text, offset, rowOf(text, rowStart(text, offset)), (below) =>
         keyAbove(text, below)
@@ -193,7 +195,7 @@ export function readMechanicLine(
     if (!start) {
         return undefined;
     }
-    const list = openList(text, start, linesOf);
+    const list = openList(text, start, linesOf, nodes);
     list.reader.readTo(endOfWord(text, offset));
     return { ...list.about, ...list.reader.here(offset) };
 }
@@ -247,13 +249,21 @@ interface OpenList {
     about: Pick<MechanicLineHere, 'key' | 'lines'>;
 }
 
-function openList(text: string, start: ListStart, linesOf: LinesOfKey): OpenList {
+function openList(
+    text: string,
+    start: ListStart,
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
+): OpenList {
     // The value of a key on its own row, such as `Disguise: x{a=1}`, holds no lines.
     if (start.onRow) {
-        return { reader: new Reader(text, start.from), about: { key: start.key } };
+        return { reader: new Reader(text, start.from, nodes), about: { key: start.key } };
     }
     const lines = start.key === undefined ? undefined : linesOf(start.key);
-    return { reader: new Reader(text, start.from, lines), about: { key: start.key, lines } };
+    return {
+        reader: new Reader(text, start.from, nodes, lines),
+        about: { key: start.key, lines },
+    };
 }
 
 /**
@@ -264,7 +274,8 @@ function openList(text: string, start: ListStart, linesOf: LinesOfKey): OpenList
 export function readMechanicLines(
     text: string,
     offsets: number[],
-    linesOf: LinesOfKey
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
 ): (MechanicLineHere | undefined)[] {
     const keys = keysAbove(text);
     let row: Row | undefined;
@@ -277,7 +288,7 @@ export function readMechanicLines(
         // its own.
         const word = text.substring(offset, end);
         if (word === '' || word === '-') {
-            return readMechanicLine(text, offset, linesOf);
+            return readMechanicLine(text, offset, linesOf, nodes);
         }
         const startOfRow = rowStart(text, offset);
         if (row?.start !== startOfRow) {
@@ -288,7 +299,7 @@ export function readMechanicLines(
             return undefined;
         }
         if (list?.from !== start.from) {
-            list = { from: start.from, ...openList(text, start, linesOf) };
+            list = { from: start.from, ...openList(text, start, linesOf, nodes) };
         }
         list.reader.readTo(end);
         return { ...list.about, ...list.reader.here(offset) };
@@ -300,9 +311,13 @@ export function readMechanicLines(
  * first word of each entry, each word after a sign, such as `@targeter`, and the same in the lists
  * of a value. Only the lists under a key that holds Mechanic lines are read, each once.
  */
-export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineObject[] {
+export function objectsOfMechanicLines(
+    text: string,
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
+): LineObject[] {
     const objects: LineObject[] = [];
-    readListsOfLines(text, linesOf, { object: (object) => objects.push(object) });
+    readListsOfLines(text, linesOf, nodes, { object: (object) => objects.push(object) });
     return objects;
 }
 
@@ -312,21 +327,30 @@ export function objectsOfMechanicLines(text: string, linesOf: LinesOfKey): LineO
  * skill's mechanic, comes before the object whose value holds it. An object whose braces do not
  * close is left out. Only the lists under a key that holds Mechanic lines are read, each once.
  */
-export function attributesOfMechanicLines(text: string, linesOf: LinesOfKey): ObjectAttributes[] {
+export function attributesOfMechanicLines(
+    text: string,
+    linesOf: LinesOfKey,
+    nodes: NodesInUse
+): ObjectAttributes[] {
     const found: ObjectAttributes[] = [];
-    readListsOfLines(text, linesOf, { braces: (object) => found.push(object) });
+    readListsOfLines(text, linesOf, nodes, { braces: (object) => found.push(object) });
     return found;
 }
 
 /** Reads each list under a key that holds Mechanic lines, once, telling the listeners. */
-function readListsOfLines(text: string, linesOf: LinesOfKey, listeners: Listeners): void {
+function readListsOfLines(
+    text: string,
+    linesOf: LinesOfKey,
+    nodes: NodesInUse,
+    listeners: Listeners
+): void {
     const keys = allKeys(text);
     keys.forEach((key, index) => {
         const lines = linesOf(key.name);
         if (!lines) {
             return;
         }
-        const reader = new Reader(text, rowEnd(text, key.at), lines, listeners);
+        const reader = new Reader(text, rowEnd(text, key.at), nodes, lines, listeners);
         reader.readTo(keys[index + 1]?.at ?? text.length);
         reader.finish();
     });
@@ -460,6 +484,8 @@ class Reader {
     constructor(
         private readonly text: string,
         start: number,
+        /** The Nodes in use, whose Lambda Mechanics a line can name. */
+        private readonly nodes: NodesInUse,
         private readonly lines?: ObjectTypeId,
         private readonly listeners: Listeners = {}
     ) {
@@ -763,14 +789,14 @@ class Reader {
         const registry = type === undefined ? undefined : registryOf(type);
         const metaskill = type === 'mechanic' ? metaskillOf(name) : undefined;
         if (metaskill === undefined) {
-            return { mechanic: registry?.getMechanicByName(name) };
+            return { mechanic: registry?.mechanicNamed(name, this.nodes) };
         }
         // A metaskill that is a Lambda Mechanic is named `skill:Name`.
-        const lambda = registry?.getMechanicByName(`skill:${metaskill}`);
+        const lambda = registry?.mechanicNamed(`skill:${metaskill}`, this.nodes);
         if (lambda) {
             return { mechanic: lambda, metaskill, lambda: true as const };
         }
-        return { mechanic: registry?.getMechanicByName('skill'), metaskill };
+        return { mechanic: registry?.mechanicNamed('skill', this.nodes), metaskill };
     }
 
     /** What the cursor is on, once the line is read up to the end of the word at it. */

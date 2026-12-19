@@ -209,12 +209,12 @@ suite('Composed Enums', () => {
         });
 
         const text = 'a:\n  Gadget: ';
-        const labels = (completionsAt(text, text.length, gadgets, undefined) ?? []).map(
+        const labels = (completionsAt(text, text.length, gadgets, undefined, store) ?? []).map(
             ({ label }) => label
         );
         assert.deepStrictEqual(labels.sort(), ['g:Zed', 'none']);
 
-        const links = findLinks('a:\n  Gadget: g:Zed\nb:\n  Gadget: none\n', gadgets);
+        const links = findLinks('a:\n  Gadget: g:Zed\nb:\n  Gadget: none\n', gadgets, store);
         assert.deepStrictEqual(
             links.map(({ nodeKinds, name }) => `${nodeKinds.join('|')} ${name}`),
             ['mob Zed']
@@ -230,7 +230,7 @@ suite('Composed Enums', () => {
             Gadget: { type: 'enum', enum: identifier, description },
         });
         const text = values.map((value, index) => `n${index}:\n  Gadget: ${value}\n`).join('');
-        return findLinks(text, type).map((link) => {
+        return findLinks(text, type, store).map((link) => {
             const named = isNamed(link, store) ? 'named' : 'missing';
             return `${link.fromEnum?.word} ${link.nodeKinds.join('|')} ${link.name} ${named}`;
         });
@@ -328,7 +328,7 @@ suite('Composed Enums', () => {
             Enchantment: { type: 'enum', enum: 'enchantment', description },
         });
 
-        const links = findLinks('a:\n  Enchantment: Zing\n', gadgets);
+        const links = findLinks('a:\n  Enchantment: Zing\n', gadgets, store);
         assert.deepStrictEqual(links, []);
     });
 });

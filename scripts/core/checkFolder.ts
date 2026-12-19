@@ -11,7 +11,6 @@ import { URI } from 'vscode-uri';
 
 import { setNodesInFiles } from '../../src/core/datasets/composedEnums';
 import { builtInBuild, readAndUseDatasets } from '../../src/core/datasets/datasetLoader';
-import { setLambdaMechanics } from '../../src/core/datasets/ScribeMechanic';
 import { PUBLISHED_DATASETS_FILE } from '../../src/core/datasets/publishedDatasets';
 import { mobVariables } from '../../src/core/datasets/schemaDatasets';
 import { NodeStore } from '../../src/core/mythicnodes/nodeStore';
@@ -186,7 +185,6 @@ export async function findingsOfFolder(
         pathsIgnoreCase: process.platform === 'win32' || process.platform === 'darwin',
     });
     mobVariables.value = (context) => getMobVariables(context, store);
-    setLambdaMechanics(store);
     setNodesInFiles(store);
 
     const reads: Reads = { read: new Set(), unread: new Set(), unlisted: new Set() };

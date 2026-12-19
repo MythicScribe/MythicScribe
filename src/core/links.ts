@@ -20,6 +20,7 @@ import {
     objectsOfMechanicLines,
     readMechanicLines,
 } from '@core/mechanicLine';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import { Schema, SchemaElement, SchemaElementTypes } from '@core/objectInfos';
 import { findKeys } from '@core/schemas/schemaElement';
 import {
@@ -178,24 +179,26 @@ export function isNamed(
 // --- Finding the Links ---
 
 /**
- * Each Link of a text of the file type, in the order of the rules. Whether a Built-in name is
- * one depends on the other files: see `isLink`. A caller that has read the objects of the text's
- * Mechanic lines (`objectsOfMechanicLines` of `blankComments(text)` and `linesOfKeys(fileType)`)
+ * Each Link of a text of the file type, in the order of the rules, with the Nodes in use, whose
+ * Lambda Mechanics a Mechanic line can call. Whether a Built-in name is one depends on the other
+ * files: see `isLink`. A caller that has read the objects of the text's Mechanic lines
+ * (`objectsOfMechanicLines` of `blankComments(text)`, `linesOfKeys(fileType)` and the same Nodes)
  * passes them, so they are not read twice. They must come from the comment-blanked text: an
  * inline comment before a value that goes on to another row hides that row's objects.
  */
 export function findLinks(
     text: string,
     fileType: LinkFileType,
+    nodes: NodesInUse,
     mechanicObjects?: LineObject[]
 ): Link[] {
     const code = blankComments(text);
     const linesOf = linesOfKeys(fileType);
     return [
         ...findOptionLinks(code, fileType),
-        ...findAttributeLinks(code, linesOf),
-        ...findSkillLinks(mechanicObjects ?? objectsOfMechanicLines(code, linesOf)),
-        ...findConditionActionLinks(code, linesOf),
+        ...findAttributeLinks(code, linesOf, nodes),
+        ...findSkillLinks(mechanicObjects ?? objectsOfMechanicLines(code, linesOf, nodes)),
+        ...findConditionActionLinks(code, linesOf, nodes),
         ...findPlaceholderLinks(code),
         ...findCommentLinks(text),
     ];
@@ -203,9 +206,14 @@ export function findLinks(
 
 /**
  * The Link at an offset of a text, as the user sees it now. Only the Node around the offset is
- * read: from its top-level key to the next one.
+ * read: from its top-level key to the next one, with the Nodes in use, as {@link findLinks}.
  */
-export function findLinkAt(text: string, offset: number, fileType: LinkFileType): Link | undefined {
+export function findLinkAt(
+    text: string,
+    offset: number,
+    fileType: LinkFileType,
+    nodes: NodesInUse
+): Link | undefined {
     let start = 0;
     let end = text.length;
     for (const key of nodeKeys(text)) {
@@ -217,7 +225,7 @@ export function findLinkAt(text: string, offset: number, fileType: LinkFileType)
             break;
         }
     }
-    const link = findLinks(text.substring(start, end), fileType).find(
+    const link = findLinks(text.substring(start, end), fileType, nodes).find(
         (found) => found.start + start <= offset && offset <= found.end + start
     );
     return link && { ...link, start: link.start + start, end: link.end + start };
@@ -408,7 +416,7 @@ function wordsOf(identifier: string | undefined, words: Word[]): EnumWord[] {
  * of an attribute whose Enum names Nodes, not the weight or amount after it. A word that is no name,
  * such as `Boss_<caster.var.x>` or a lone `-`, gives none.
  */
-function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
+function findAttributeLinks(text: string, linesOf: LinesOfKey, nodes: NodesInUse): Link[] {
     // The regex finds the words after a `=` or a `,`, where an entry starts. The reader says which
     // of them are words of a value: none is a part of a longer word, or in quotes. A lone `-` is
     // not asked: the reader reads its list from the start again for each one.
@@ -419,7 +427,8 @@ function findAttributeLinks(text: string, linesOf: LinesOfKey): Link[] {
     const places = readMechanicLines(
         text,
         values.map(({ start }) => start),
-        linesOf
+        linesOf,
+        nodes
     );
     return values.flatMap(({ name, start }, index) => {
         const here = places[index];
@@ -445,7 +454,7 @@ function findSkillLinks(objects: LineObject[]): Link[] {
 }
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
-function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
+function findConditionActionLinks(text: string, linesOf: LinesOfKey, nodes: NodesInUse): Link[] {
     const actions = getConditionActions().filter((action) =>
         drawsFromNodes(getArgumentEnum(action))
     );
@@ -458,7 +467,8 @@ function findConditionActionLinks(text: string, linesOf: LinesOfKey): Link[] {
     const places = readMechanicLines(
         text,
         matches.map((match) => match.index),
-        linesOf
+        linesOf,
+        nodes
     );
     return matches.flatMap((match, index) => {
         if (places[index]?.lines !== 'condition') {
