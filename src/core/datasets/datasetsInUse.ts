@@ -159,19 +159,20 @@ function built(files: DatasetFiles | undefined): DatasetsInUse {
     const { datasets, minecraftVersion } = builtIn;
     const objectTypes = new ObjectTypes(datasets.objectTypes, customObjectTypes(custom));
 
-    const later: { registries?: Registries; schemas?: Schemas; fileTypes?: FileTypes } = {};
+    // The parts that the Composed Enums read, which are built after the Enums: none until then.
+    const readByEnums: { registries?: Registries; schemas?: Schemas; fileTypes?: FileTypes } = {};
     const enums = new ScribeEnumHandlerImpl({
-        schema: (name) => later.schemas?.get(name) ?? {},
+        schema: (name) => readByEnums.schemas?.get(name) ?? {},
         mechanicsOf: (objectType, nodes) =>
-            later.registries?.of(objectType)?.mechanicsWith(nodes) ?? [],
-        isNodeKind: (name) => later.fileTypes?.isNodeKind(name) ?? false,
+            readByEnums.registries?.of(objectType)?.mechanicsWith(nodes) ?? [],
+        isNodeKind: (name) => readByEnums.fileTypes?.isNodeKind(name) ?? false,
     });
     addBuiltInEnums(enums, builtIn);
     enums.initializeFormatEnums();
     addCustomEnums(enums, custom, minecraftVersion);
 
     const registries = new Registries(objectTypes, enums);
-    later.registries = registries;
+    readByEnums.registries = registries;
     addBuiltInMechanics(registries, datasets);
     addCustomMechanics(registries, custom);
     registries.inheritAttributes();
@@ -181,7 +182,7 @@ function built(files: DatasetFiles | undefined): DatasetsInUse {
         enums,
         objectTypes
     );
-    later.schemas = schemas;
+    readByEnums.schemas = schemas;
     const conditionActions = new ConditionActions(enums);
     const placeholders = placeholdersOrNone(datasets, custom, enums);
     const wikiSources = new WikiSources(datasets.wikiSources, customWikiSources(custom));
@@ -191,7 +192,7 @@ function built(files: DatasetFiles | undefined): DatasetsInUse {
         customSpecialCharacters(custom)
     );
     const fileTypes = new FileTypes({ ...datasets.fileTypes, ...customFileTypes(custom) }, schemas);
-    later.fileTypes = fileTypes;
+    readByEnums.fileTypes = fileTypes;
     return {
         files,
         objectTypes,
