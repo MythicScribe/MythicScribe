@@ -298,3 +298,4 @@ How dev builds are published: [docs/releasing.md](docs/releasing.md#dev-builds).
   - Caro Asercion
     - [furniture](/assets/nodegraph/furniture.png) ([source](https://game-icons.net/1x1/caro-asercion/armchair.html))
     - [reagent](/assets/nodegraph/reagent.png) ([source](https://game-icons.net/1x1/caro-asercion/round-potion.html))
+- [Fraunces](https://github.com/undercasetype/Fraunces), by the Fraunces Project Authors, for the headings of the Node Graph. It is licensed under the [SIL Open Font License 1.1](/assets/fonts/OFL.txt)
