@@ -182,6 +182,59 @@ suite('The look of a Node', () => {
         assert.strictEqual(looks[key].parchment.color, readableColor(red, graphLooks.parchment));
     });
 
+    test('a Custom dataset gives a File type and an Enum their icon', () => {
+        useDatasets(
+            {},
+            {
+                custom: [
+                    {
+                        fileTypes: {
+                            thing: { ...thing, icon: { image: picture('M1 1'), color: blue } },
+                        },
+                        enums: {
+                            picked: {
+                                ...holdsThings,
+                                icon: { image: picture('M2 2'), color: red },
+                            },
+                        },
+                    },
+                ],
+            }
+        );
+
+        const { key, looks } = drawn();
+
+        assert.strictEqual(key, 'thing/picked');
+        assert.strictEqual(looks.thing.ink.color, readableColor(blue, graphLooks.ink));
+        assert.match(svgOf(looks[key].ink.image), /<path d='M2 2'\/>/);
+    });
+
+    test('a Custom dataset with an icon that is no SVG data: URI is left out', () => {
+        const report = useDatasets(
+            {},
+            {
+                custom: [
+                    {
+                        fileTypes: {
+                            thing: { ...thing, icon: { image: 'https://example.com/a.svg' } },
+                        },
+                    },
+                    {
+                        enums: {
+                            picked: {
+                                ...holdsThings,
+                                icon: { image: picture('M2 2'), color: 'red' },
+                            },
+                        },
+                    },
+                ],
+            }
+        );
+
+        assert.ok(!datasetsInUse().fileTypes.isNodeKind('thing'), JSON.stringify(report));
+        assert.deepStrictEqual(datasetsInUse().enums.iconsByName(), []);
+    });
+
     test('an Enum that does not hold the Node gives it nothing', () => {
         useDatasets({
             fileTypes: { thing: { ...thing, icon: { image: picture('M1 1'), color: blue } } },

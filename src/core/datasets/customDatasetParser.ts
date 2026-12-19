@@ -16,6 +16,7 @@ import { type Attribute } from './types/Attribute';
 import {
     type ExternalTool,
     type ObjectType,
+    type Icon,
     type SpecialCharacterDataset,
     type WikiSource,
 } from './types/generated';
@@ -153,10 +154,12 @@ export function readEnumDataset(data: unknown): Enum {
     if (!isObject(data)) {
         throw new Error('It is not an Enum');
     }
-    const { parts, values } = data;
+    checkFields(data, 'The Enum', { icon: ICON_RULE });
+    const { parts, values, icon } = data;
     return {
         ...(parts === undefined ? {} : { parts: readParts(parts) }),
         ...(values === undefined ? {} : { values: readEnumValues(values) }),
+        ...(icon === undefined ? {} : { icon: icon as Icon }),
     };
 }
 
@@ -289,6 +292,7 @@ export function readFileTypeDataset(data: unknown): FileType {
         sections: [isObjectOfText, 'a set of Schema names'],
         namesIgnoreCase: [isTrueOrFalse, 'true or false'],
         builtInNames: [isText, 'text'],
+        icon: ICON_RULE,
     });
     return data as unknown as FileType;
 }
@@ -564,6 +568,32 @@ function isWikiBase(base: string): boolean {
 function isText(value: unknown): value is string {
     return typeof value === 'string';
 }
+
+/**
+ * An `icon` as the Node graph reads it: an SVG `image` as a `data:` URI, never a URL, and a
+ * `#RRGGBB` `color`, if any.
+ */
+function isIcon(value: unknown): boolean {
+    return (
+        isObject(value) &&
+        isSvgUri(value.image) &&
+        (value.color === undefined || isHexColor(value.color))
+    );
+}
+
+function isSvgUri(value: unknown): boolean {
+    return isText(value) && value.startsWith('data:image/svg+xml');
+}
+
+/** `#RRGGBB`. */
+function isHexColor(value: unknown): boolean {
+    return isText(value) && value.startsWith('#') && /^[\da-f]{6}$/i.test(value.slice(1));
+}
+
+const ICON_RULE: FieldRule = [
+    isIcon,
+    'an SVG `image` as a data: URI, with a #RRGGBB `color` or none',
+];
 
 function isTrueOrFalse(value: unknown): boolean {
     return typeof value === 'boolean';
