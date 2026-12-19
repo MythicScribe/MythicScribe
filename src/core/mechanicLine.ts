@@ -201,7 +201,7 @@ export function readMechanicLine(
 }
 
 /** A key, where its row starts, and where it ends in its row. */
-interface KeyAt {
+interface KeyOfRow {
     name: string;
     at: number;
     end: number;
@@ -372,8 +372,8 @@ export function fileTextOf<T extends LinesFileType>(
 }
 
 /** Each key of the text, in order. */
-function allKeys(text: string): KeyAt[] {
-    const keys: KeyAt[] = [];
+function allKeys(text: string): KeyOfRow[] {
+    const keys: KeyOfRow[] = [];
     for (let start = 0; start < text.length; start = rowEnd(text, start) + 1) {
         const key = keyOfLine(text.substring(start, rowEnd(text, start)));
         if (key) {
@@ -384,7 +384,7 @@ function allKeys(text: string): KeyAt[] {
 }
 
 /** The nearest key in a row above the row that starts at `below`, read up from that row. */
-function keyAbove(text: string, below: number): KeyAt | undefined {
+function keyAbove(text: string, below: number): KeyOfRow | undefined {
     let end = below - 1;
     while (end > 0) {
         const start = rowStart(text, end);

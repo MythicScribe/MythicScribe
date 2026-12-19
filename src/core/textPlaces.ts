@@ -15,6 +15,12 @@ export interface Word {
     start: number;
 }
 
+/** Where something starts and ends in a text. */
+export interface TextPlace {
+    start: number;
+    end: number;
+}
+
 // --- Rows ---
 
 /** Where the row that holds the offset starts. A line break is in the row that it ends. */

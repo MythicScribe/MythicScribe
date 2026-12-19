@@ -11,14 +11,8 @@ import { keysOfLines, linesOfKeys, readMechanicLine } from './mechanicLine';
 import type { NodeInUse, NodesInUse } from './mythicnodes/nodesInUse';
 import type { SchemaElement } from './objectInfos';
 import { findElement } from './schemas/schemaElement';
-import { rowStart } from './textPlaces';
+import { lineStarts, rowStart, type TextPlace } from './textPlaces';
 import { toolHookLinksAt, type ToolHookLinks } from './toolHooks';
-
-/** Where something starts and ends in the text. */
-interface TextPlace {
-    start: number;
-    end: number;
-}
 
 /** A key of the Schema whose name the offset is on, and its element, if the Schema has one. */
 interface KeyAt extends TextPlace {
@@ -133,7 +127,10 @@ function keyAt(
     }
     const row = rowStart(text, offset);
     const column = offset - row;
-    const key = findElement(text, rowIndex(text, row), fileType.schema, { uri, nodes })?.key;
+    const key = findElement(text, lineStarts(text).indexOf(row), fileType.schema, {
+        uri,
+        nodes,
+    })?.key;
     return key && column >= key.start && column < key.end
         ? { name: key.name, element: key.element, start: row + key.start, end: row + key.end }
         : undefined;
@@ -154,15 +151,6 @@ function linkAt(
         .map((kind) => nodes.getNodes(kind, found.name))
         .find((defined) => defined.length > 0);
     return named && { link: found, nodes: named };
-}
-
-/** The index of the row that starts at the offset. */
-function rowIndex(text: string, start: number): number {
-    let row = 0;
-    for (let i = text.indexOf('\n'); i !== -1 && i < start; i = text.indexOf('\n', i + 1)) {
-        row++;
-    }
-    return row;
 }
 
 /** A read that runs the first time it is asked for, and gives the same thing after. */

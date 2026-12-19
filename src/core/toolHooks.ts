@@ -16,14 +16,8 @@ import { attributeValueOf, type FileText, fileTextOf, type ObjectAttributes } fr
 import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from './outgoingUrls';
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
-import { rowStart } from './textPlaces';
+import { rowStart, type TextPlace } from './textPlaces';
 import { withSpecialCharactersTurnedBack, datasetsInUse } from './datasets/datasetsInUse';
-
-/** Where something starts and ends in a text. */
-interface TextPlace {
-    start: number;
-    end: number;
-}
 
 /**
  * A value of a config file that a Tool hook can match: of an attribute on a Mechanic line, or of
