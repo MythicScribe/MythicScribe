@@ -196,7 +196,7 @@ export function initialPicture(title: string, color: string): string {
 const NEUTRAL_GREY = '#9a9a9a';
 
 /** How a Node is drawn in one look: its picture, and the colour of its ring and of its kind's text. */
-export interface DrawnLook {
+interface DrawnLook {
     /** An SVG as a `data:image/svg+xml` URI, in `color`. */
     image: string;
     /** `#rrggbb`, with 4.5:1 against the look's canvas and panels. */
