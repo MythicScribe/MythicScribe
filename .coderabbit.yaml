@@ -19,7 +19,6 @@ reviews:
   # file limit on files nobody edits by hand.
   path_filters:
     - "!pnpm-lock.yaml"
-    - "!generated/**"
     - "!data/**"
     - "!assets/**"
     - "!demos/**"

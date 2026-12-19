@@ -23,7 +23,6 @@ esbuild.js
 .idea/**
 qodana.yaml
 scripts/**
-generated/**
 .scratch/**
 docs/**
 CLAUDE.md

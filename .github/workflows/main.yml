@@ -92,8 +92,8 @@ jobs:
           pnpm exec vsce package --no-dependencies --out "$file"
           echo "file=$file" >> "$GITHUB_OUTPUT"
 
-      # Packaging runs `pnpm run scripts`, which writes package.json and generated/enumList/ from
-      # the data: the release ships the generated files of its commit. What to do: docs/releasing.md.
+      # Packaging runs `pnpm run scripts`, which writes package.json from the data: the release
+      # ships the package.json of its commit. What to do: docs/releasing.md.
       - name: Check the newest data changes no tracked file
         run: |
           if ! git diff --quiet; then
