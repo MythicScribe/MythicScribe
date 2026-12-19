@@ -19,6 +19,13 @@ interface GraphData {
     edges: { data: { id: string; source: string; target: string; type: string } }[];
 }
 
+/** What the extension posts to the webview: the graph, and the choices of its left panel. */
+interface GraphMessage {
+    type: string;
+    data: GraphData;
+    choices?: { scope: string; hidden: string[] };
+}
+
 // The extension runs the command; the webview is a stand-in that keeps what it is sent, and
 // sends what the graph's page would.
 suite('The graph view', () => {
@@ -27,9 +34,11 @@ suite('The graph view', () => {
     const settings = () => vscode.workspace.getConfiguration('MythicScribe');
     let files: vscode.Uri[] = [];
     /** What the extension posted to the webview. */
-    let posted: { type: string; data: GraphData }[];
+    let posted: GraphMessage[];
     /** The listener of the messages of the webview. */
-    let receive: (message: unknown) => void;
+    let receive: ((message: unknown) => void) | undefined;
+    /** The HTML of the page that the extension wrote in the webview. */
+    let page: () => string;
 
     async function createFile(file: string, text: string): Promise<vscode.Uri> {
         const uri = vscode.Uri.file(path.join(root, file));
@@ -60,23 +69,37 @@ suite('The graph view', () => {
     /** A webview panel that keeps what the extension posts. */
     function fakePanel(): vscode.WebviewPanel {
         const nothing = { dispose: () => undefined };
-        return {
-            webview: {
-                html: '',
-                cspSource: '',
-                asWebviewUri: (uri: vscode.Uri) => uri,
-                postMessage: (message: { type: string; data: GraphData }) => {
-                    posted.push(message);
-                    return Promise.resolve(true);
-                },
-                onDidReceiveMessage: (listener: (message: unknown) => void) => {
-                    receive = listener;
-                    return nothing;
-                },
+        const webview = {
+            html: '',
+            cspSource: 'vscode-resource:',
+            asWebviewUri: (uri: vscode.Uri) => uri,
+            postMessage: (message: GraphMessage) => {
+                posted.push(message);
+                return Promise.resolve(true);
             },
+            onDidReceiveMessage: (listener: (message: unknown) => void) => {
+                receive = listener;
+                return nothing;
+            },
+        };
+        page = () => webview.html;
+        return {
+            webview,
             onDidDispose: () => nothing,
             dispose: () => undefined,
         } as unknown as vscode.WebviewPanel;
+    }
+
+    /** The last message that the extension posted. */
+    function latest(): GraphMessage {
+        assert.ok(posted.length > 0, 'the extension posted nothing');
+        return posted[posted.length - 1];
+    }
+
+    /** Sends the extension a message of the graph's page. */
+    function send(type: string, data?: unknown): void {
+        assert.ok(receive, 'the graph is not open');
+        receive({ type, data });
     }
 
     /** Each Node as `id colour discoverable`, sorted. */
@@ -86,7 +109,12 @@ suite('The graph view', () => {
             .sort();
     }
 
-    /** Each edge as `source -type-> target`, sorted. */
+    /** The ids of the Nodes, sorted. */
+    function nodeIds({ data }: { data: GraphData }): string[] {
+        return data.nodes.map(({ data: node }) => node.id).sort();
+    }
+
+    /** Each edge as `source -type-> target`, the source naming the target, sorted. */
     function edges({ data }: { data: GraphData }): string[] {
         return data.edges
             .map(({ data: edge }) => `${edge.source} -${edge.type}-> ${edge.target}`)
@@ -103,14 +131,20 @@ suite('The graph view', () => {
         await api.whenDatasetsLoaded();
     });
 
-    /** Runs the command on the selected document, with no filter, into a fake webview. */
-    async function showGraph(): Promise<void> {
-        const pick = sinon.stub(vscode.window, 'showQuickPick');
-        pick.onFirstCall().resolves('Selected Document' as unknown as vscode.QuickPickItem);
-        pick.onSecondCall().resolves([] as unknown as vscode.QuickPickItem);
+    /** Runs the command into a fake webview; returns what would ask a question. */
+    async function openGraph(): Promise<sinon.SinonStub> {
+        sinon.restore();
+        const pick = sinon.stub(vscode.window, 'showQuickPick').rejects(new Error('a question'));
         sinon.stub(vscode.window, 'createWebviewPanel').returns(fakePanel());
 
         await vscode.commands.executeCommand('MythicScribe.showNodeGraph');
+        return pick;
+    }
+
+    /** Opens the graph, and chooses the selected document as its scope in the left panel. */
+    async function showGraph(): Promise<void> {
+        await openGraph();
+        send('setScope', 'selectedDocument');
     }
 
     setup(async () => {
@@ -119,6 +153,9 @@ suite('The graph view', () => {
     });
 
     teardown(async () => {
+        // The hidden kinds are kept for the workspace: show them all for the next test.
+        receive?.({ type: 'setHiddenKinds', data: [] });
+        receive = undefined;
         sinon.restore();
         const edit = new vscode.WorkspaceEdit();
         files.forEach((uri) => edit.deleteFile(uri, { ignoreIfNotExists: true }));
@@ -145,28 +182,28 @@ suite('The graph view', () => {
 
         assert.deepStrictEqual(
             posted.map(({ type }) => type),
-            ['graphData']
+            ['graphData', 'updatedGraph']
         );
-        assert.deepStrictEqual(nodes(posted[0]), [
+        assert.deepStrictEqual(nodes(posted[1]), [
             'mob_GraphBase #807e7a true',
             'mob_GraphGhost #000000 false',
             'mob_GraphHorse #807e7a true',
             'mob_GraphRider #007acc false',
         ]);
-        assert.deepStrictEqual(edges(posted[0]), [
-            'mob_GraphHorse -association-> mob_GraphRider',
+        assert.deepStrictEqual(edges(posted[1]), [
+            'mob_GraphRider -association-> mob_GraphHorse',
             'mob_GraphRider -inheritance-> mob_GraphBase',
             'mob_GraphRider -inheritance-> mob_GraphGhost',
         ]);
 
-        receive({ type: 'discoverNode', data: { registry: 'mob', label: 'GraphHorse' } });
+        send('discoverNode', { registry: 'mob', label: 'GraphHorse' });
 
-        assert.strictEqual(posted[1]?.type, 'addGraphData');
-        assert.deepStrictEqual(nodes(posted[1]), [
+        assert.strictEqual(posted[2]?.type, 'addGraphData');
+        assert.deepStrictEqual(nodes(posted[2]), [
             'mob_GraphFoal #807e7a true',
             'mob_GraphHorse #007acc false',
         ]);
-        assert.deepStrictEqual(edges(posted[1]), ['mob_GraphFoal -association-> mob_GraphHorse']);
+        assert.deepStrictEqual(edges(posted[2]), ['mob_GraphHorse -association-> mob_GraphFoal']);
     });
 
     test('a kind of Node with no look of its own is drawn with the default one', async function () {
@@ -182,7 +219,7 @@ suite('The graph view', () => {
 
         await showGraph();
 
-        const drawn = posted[0].data.nodes.map(({ data }) => data);
+        const drawn = latest().data.nodes.map(({ data }) => data);
         assert.deepStrictEqual(
             drawn.map(({ id, color, shape, image }) => `${id} ${color} ${shape} ${image}`),
             ['dialog_GraphTalk #a0a0a0 round-octagon archetype']
@@ -199,13 +236,102 @@ suite('The graph view', () => {
 
         await showGraph();
 
-        const graph = posted[0];
+        const graph = latest();
         assert.deepStrictEqual(edges(graph), [
-            'mob_PairHorse -association-> mob_PairRider',
+            'mob_PairRider -association-> mob_PairHorse',
             'mob_PairRider -inheritance-> mob_PairHorse',
         ]);
         const ids = graph.data.edges.map(({ data }) => data.id);
         assert.strictEqual(new Set(ids).size, 2, `one id for both: ${ids.join(', ')}`);
+    });
+
+    test('opens with no question, at the last scope and hidden kinds of the workspace', async function () {
+        this.timeout(20000);
+        await createFile('skills/graphkept.yml', 'KeptSkill:\n  Skills:\n  - delay 1\n');
+        const rider = await createFile(
+            'mobs/graphkeptrider.yml',
+            'KeptRider:\n  Skills:\n  - skill:KeptSkill\n'
+        );
+        await scanned(rider, new vscode.Position(2, 12));
+        await showGraph();
+        assert.ok(nodeIds(latest()).includes('metaskill_KeptSkill'), nodeIds(latest()).join());
+
+        send('setHiddenKinds', ['metaskill']);
+        posted = [];
+        const pick = await openGraph();
+
+        assert.strictEqual(pick.callCount, 0, 'the graph asked a question');
+        assert.deepStrictEqual(
+            posted.map(({ type }) => type),
+            ['graphData']
+        );
+        assert.deepStrictEqual(posted[0].choices, {
+            scope: 'selectedDocument',
+            hidden: ['metaskill'],
+        });
+        assert.deepStrictEqual(nodeIds(posted[0]), ['mob_KeptRider']);
+    });
+
+    test('hiding a kind drops the Nodes that only it reached', async function () {
+        this.timeout(20000);
+        await createFile('mobs/graphdropminion.yml', 'DropMinion:\n  Health: 1\n');
+        const skill = await createFile(
+            'skills/graphdrop.yml',
+            'DropSkill:\n  # @mob: DropMinion\n  Skills:\n  - delay 1\n'
+        );
+        const rider = await createFile('mobs/graphdroprider.yml', 'DropRider:\n  Health: 1\n');
+        await scanned(skill, new vscode.Position(1, 12));
+        // Both stay open: a preview tab would give its place to the next document.
+        for (const uri of [skill, rider]) {
+            const document = await vscode.workspace.openTextDocument(uri);
+            await vscode.window.showTextDocument(document, { preview: false });
+        }
+        await openGraph();
+        send('setScope', 'openDocuments');
+        const before = nodeIds(latest());
+        for (const id of ['metaskill_DropSkill', 'mob_DropMinion', 'mob_DropRider']) {
+            assert.ok(before.includes(id), `${id} is not in ${before.join()}`);
+        }
+
+        send('setHiddenKinds', ['metaskill']);
+
+        assert.strictEqual(latest().type, 'updatedGraph');
+        assert.deepStrictEqual(latest().choices?.hidden, ['metaskill']);
+        const after = nodeIds(latest());
+        assert.ok(after.includes('mob_DropRider'), after.join());
+        assert.ok(!after.includes('metaskill_DropSkill'), after.join());
+        assert.ok(!after.includes('mob_DropMinion'), after.join());
+    });
+
+    test('a scope chosen in the panel is used on Refresh', async function () {
+        this.timeout(20000);
+        const other = await createFile('mobs/graphother.yml', 'OtherMob:\n  Health: 1\n');
+        const chosen = await createFile('mobs/graphchosen.yml', 'ChosenMob:\n  Mount: OtherMob\n');
+        await scanned(chosen, new vscode.Position(1, 10));
+        await showGraph();
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(other));
+
+        send('refresh');
+
+        assert.strictEqual(latest().type, 'updatedGraph');
+        assert.deepStrictEqual(nodeIds(latest()), ['mob_ChosenMob', 'mob_OtherMob']);
+    });
+
+    test('the page fetches no font or image from outside the extension', async function () {
+        this.timeout(20000);
+        await showGraph();
+
+        const policy = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(page())?.[1];
+        assert.ok(policy, 'the page has no Content-Security-Policy');
+        const directives = new Map(
+            policy
+                .split(';')
+                .map((directive) => directive.trim().split(/\s+/))
+                .map(([name, ...sources]) => [name, sources])
+        );
+        assert.deepStrictEqual(directives.get('default-src'), ["'none'"]);
+        assert.deepStrictEqual(directives.get('font-src'), ['vscode-resource:']);
+        assert.deepStrictEqual(directives.get('img-src'), ['vscode-resource:', 'data:']);
     });
 
     suite('of a kind whose names ignore capital letters', () => {
@@ -249,11 +375,11 @@ suite('The graph view', () => {
 
             await showGraph();
 
-            assert.deepStrictEqual(edges(posted[0]), [
-                'dialog_GraphCase -association-> mob_GraphShouter',
+            assert.deepStrictEqual(edges(latest()), [
+                'mob_GraphShouter -association-> dialog_GraphCase',
             ]);
 
-            receive({ type: 'goToEdge', data: posted[0].data.edges[0].data });
+            send('goToEdge', latest().data.edges[0].data);
 
             const selected = await waitFor(
                 'the editor to select the Link',

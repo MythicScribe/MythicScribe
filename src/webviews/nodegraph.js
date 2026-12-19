@@ -1,12 +1,24 @@
+import './nodegraph.css';
+
 import cytoscape from 'cytoscape';
 import contextMenus from 'cytoscape-context-menus';
 import fcose from 'cytoscape-fcose';
 
+import { focusDetails, renderCounts, renderDetails, renderKinds } from './nodegraph/panels';
+import { graphStyle, onThemeChange, readTheme } from './nodegraph/theme';
+
 cytoscape.use(contextMenus);
 cytoscape.use(fcose);
 
+const vscode = acquireVsCodeApi();
+
 let cy = null;
 let cyContextMenuInstance = null;
+
+/** The kinds of Node of the Datasets in use, each with its title and colour. */
+let kinds = [];
+/** What the left panel chose: the scope, and the hidden kinds. */
+let choices = { scope: 'all', hidden: [] };
 
 // The image of each name, from the hidden inputs `<name>ImgUri` that the page is written with.
 const imgMap = Object.fromEntries(
@@ -25,6 +37,17 @@ if (Number.isNaN(wheelSensitivity) || wheelSensitivity <= 0) {
     wheelSensitivity = 2;
 }
 
+const elements = {
+    search: document.getElementById('search'),
+    scope: document.getElementById('scope'),
+    kinds: document.getElementById('kinds'),
+    counts: document.getElementById('counts'),
+    details: document.getElementById('details'),
+    zoomLevel: document.getElementById('zoom-level'),
+};
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 const cylayout = {
     name: 'fcose',
     animate: false,
@@ -34,43 +57,296 @@ const cylayout = {
     gravity: 0.2, // pulls nodes towards the center
     idealEdgeLength: 4,
     nodeDimensionsIncludeLabels: true,
+    // The view fits the part of the canvas between the panels instead: `fitView`.
+    fit: false,
 };
 
 // Listen for messages from the extension
 window.addEventListener('message', (event) => {
     const message = event.data;
     if (message.type === 'graphData') {
+        takeChoices(message);
         renderGraph(message.data);
+    } else if (message.type === 'updatedGraph') {
+        takeChoices(message);
+        if (cy) {
+            updateGraph(message.data);
+        } else {
+            renderGraph(message.data);
+        }
     } else if (message.type === 'addGraphData') {
-        updateOrAddNodes(message.data.nodes);
-        cy.add(message.data.edges);
-    } else if (message.type === 'refreshedData') {
-        cy.json({ elements: message.data });
-        cy.layout(cylayout).run();
+        updateOrAddNodes(message.data.nodes, message.data.edges);
     } else if (message.type === 'importedData') {
-        cy.json(message.data);
-        cy.fit();
+        importGraph(message.data);
     }
 });
 
-const vscode = acquireVsCodeApi();
+/** Takes the left panel's choices and the kinds of Node from a message of the extension. */
+function takeChoices(message) {
+    choices = message.choices ?? choices;
+    kinds = message.kinds ?? kinds;
+    elements.scope.value = choices.scope;
+}
 
-function updateOrAddNodes(newNodes) {
-    const addedNodes = [];
-    newNodes.forEach((newNode) => {
-        const existingNode = cy.getElementById(newNode.data.id);
-        if (existingNode.nonempty()) {
-            if (existingNode.data('unknown') === true) {
-                existingNode.data({
-                    ...existingNode.data(),
-                    ...newNode.data,
-                });
+/** The title and colour of a kind of Node. */
+function kindOf(kind) {
+    return kinds.find((known) => known.kind === kind) ?? { kind, title: kind, color: '#a0a0a0' };
+}
+
+/**
+ * How much wider the connections are drawn than at a zoom of 100%: as much as the graph is zoomed
+ * out, so that they keep about the same width on the screen.
+ */
+let edgeScale = 1;
+
+function theStyle() {
+    return graphStyle(readTheme(), imgMap, () => edgeScale);
+}
+
+/** Draws the connections again once the zoom changed their width by a tenth or more. */
+function scaleEdges() {
+    const scale = Math.max(1, 1 / cy.zoom());
+    if (Math.abs(scale - edgeScale) / edgeScale >= 0.1) {
+        edgeScale = scale;
+        cy.style().update();
+    }
+}
+
+/** The part of the canvas that no panel covers, in rendered pixels. */
+function freeArea() {
+    const canvas = cy.container().getBoundingClientRect();
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const area = {
+        x1: box('.side.left').right - canvas.left,
+        x2: box('.side.right').left - canvas.left,
+        y1: box('.toolbar').bottom - canvas.top,
+        y2: box('.zoom').top - canvas.top,
+    };
+    // In a narrow window the panels leave little between them: use the whole width.
+    return area.x2 - area.x1 < 200 ? { ...area, x1: 0, x2: canvas.width } : area;
+}
+
+/** The pan that puts a point of the graph in the middle of the free area, at a zoom level. */
+function panTo(point, level) {
+    const area = freeArea();
+    return {
+        x: (area.x1 + area.x2) / 2 - level * point.x,
+        y: (area.y1 + area.y2) / 2 - level * point.y,
+    };
+}
+
+/** Fits the graph in the part of the canvas between the panels. */
+function fitView() {
+    const drawn = cy.elements();
+    if (drawn.empty()) {
+        return;
+    }
+    const area = freeArea();
+    const padding = 40;
+    const box = drawn.boundingBox();
+    const level = Math.min(
+        2,
+        Math.max(
+            cy.minZoom(),
+            Math.min(
+                Math.max(area.x2 - area.x1 - 2 * padding, 50) / Math.max(box.w, 1),
+                Math.max(area.y2 - area.y1 - 2 * padding, 50) / Math.max(box.h, 1)
+            )
+        )
+    );
+    cy.viewport({
+        zoom: level,
+        pan: panTo({ x: box.x1 + box.w / 2, y: box.y1 + box.h / 2 }, level),
+    });
+}
+
+/** Lays out the whole graph, and fits it. */
+function layOutAll() {
+    cy.layout(cylayout).run();
+    fitView();
+}
+
+/**
+ * Starts each new Node beside a Node it is connected to, then lays out the new ones only: the
+ * Nodes that were there keep their places.
+ */
+function layOutNew(added) {
+    if (added.empty()) {
+        return;
+    }
+    const kept = cy.nodes().difference(added);
+    if (kept.empty()) {
+        layOutAll();
+        return;
+    }
+    const middle = kept.boundingBox();
+    added.forEach((node, index) => {
+        const anchor = node.neighborhood('node').intersection(kept).first();
+        const base = anchor.nonempty()
+            ? anchor.position()
+            : { x: (middle.x1 + middle.x2) / 2, y: (middle.y1 + middle.y2) / 2 };
+        // A spiral by the golden angle, so that no two new Nodes start on the same spot.
+        const angle = index * 2.39996;
+        const radius = 60 + 12 * Math.sqrt(index);
+        node.position({
+            x: base.x + radius * Math.cos(angle),
+            y: base.y + radius * Math.sin(angle),
+        });
+    });
+    cy.layout({
+        ...cylayout,
+        randomize: false,
+        quality: 'proof',
+        fit: false,
+        fixedNodeConstraint: kept.map((node) => ({
+            nodeId: node.id(),
+            position: { ...node.position() },
+        })),
+    }).run();
+}
+
+/** Adds the Nodes that Discover found, fills in the Node it discovered, and their edges. */
+function updateOrAddNodes(newNodes, newEdges) {
+    const added = cy.collection();
+    cy.batch(() => {
+        newNodes.forEach((newNode) => {
+            const existingNode = cy.getElementById(newNode.data.id);
+            if (existingNode.nonempty()) {
+                if (existingNode.data('unknown') === true) {
+                    const { id: _id, ...data } = newNode.data;
+                    existingNode.data(data);
+                }
+            } else {
+                added.merge(cy.add(newNode));
             }
-        } else {
-            addedNodes.push(...cy.add(newNode));
+        });
+        cy.add(newEdges.filter((edge) => cy.getElementById(edge.data.id).empty()));
+    });
+    layOutNew(added);
+    showSelection();
+}
+
+/**
+ * Draws the graph of new choices or of a Refresh: removes what is gone, keeps the places of the
+ * Nodes still there, and lays out those that appear.
+ */
+function updateGraph(graphData) {
+    const wanted = new Set([...graphData.nodes, ...graphData.edges].map(({ data }) => data.id));
+    const added = cy.collection();
+    cy.batch(() => {
+        cy.elements()
+            .filter((element) => !wanted.has(element.id()))
+            .remove();
+        graphData.nodes.forEach((node) => {
+            const existing = cy.getElementById(node.data.id);
+            if (existing.nonempty()) {
+                const { id: _id, ...data } = node.data;
+                existing.data(data);
+            } else {
+                added.merge(cy.add(node));
+            }
+        });
+        cy.add(graphData.edges.filter((edge) => cy.getElementById(edge.data.id).empty()));
+    });
+    layOutNew(added);
+    showSelection();
+}
+
+/** Draws an exported graph in the current look: a file's own style, if any, is left out. */
+function importGraph(graph) {
+    if (!cy) {
+        return;
+    }
+    const { style: _style, ...rest } = graph;
+    cy.json(rest);
+    cy.style(theStyle());
+    fitView();
+    showSelection();
+}
+
+/**
+ * Centres the view on a Node, between the panels; at once where the system asks for reduced
+ * motion.
+ */
+function centre(node) {
+    const pan = panTo(node.position(), cy.zoom());
+    if (reducedMotion.matches) {
+        cy.pan(pan);
+    } else {
+        cy.animate({ pan }, { duration: 250 });
+    }
+}
+
+/** Selects a Node, alone, and centres it. */
+function selectAndCentre(node) {
+    cy.nodes(':selected').not(node).unselect();
+    node.select();
+    centre(node);
+}
+
+/** Posts a message about a Node, named as the extension finds it. */
+function postAbout(type, node) {
+    vscode.postMessage({
+        type,
+        data: { registry: node.data('registry'), label: node.data('label') },
+    });
+}
+
+/**
+ * Shows the selection: what the selected Node names in the uses colour, what names it in the used
+ * colour, the rest faded; then the panels.
+ */
+function showSelection() {
+    const selected = cy.nodes(':selected').first();
+    cy.batch(() => {
+        cy.elements().removeClass('faded uses used');
+        if (selected.nonempty()) {
+            selected.outgoers('edge').addClass('uses');
+            selected.incomers('edge').addClass('used');
+            cy.elements().difference(selected.closedNeighborhood()).addClass('faded');
         }
     });
-    cy.layout({ ...cylayout, animate: false, fit: false, eles: cy.collection(addedNodes) }).run();
+    showPanels(selected);
+}
+
+/** Writes the panels anew from the elements and the choices. */
+function showPanels(selected = cy.nodes(':selected').first()) {
+    const counts = new Map();
+    cy.nodes().forEach((node) => {
+        const kind = node.data('registry');
+        counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    });
+    renderKinds(elements.kinds, {
+        kinds,
+        hidden: choices.hidden,
+        counts,
+        onToggle: (kind) => {
+            const hidden = choices.hidden.includes(kind)
+                ? choices.hidden.filter((other) => other !== kind)
+                : [...choices.hidden, kind];
+            vscode.postMessage({ type: 'setHiddenKinds', data: hidden });
+        },
+    });
+    renderCounts(elements.counts, cy);
+    renderDetails(elements.details, selected.nonempty() ? selected : undefined, {
+        kindOf,
+        onSelect: (node) => {
+            selectAndCentre(node);
+            focusDetails(elements.details);
+        },
+        onGoTo: (node) => postAbout('goToNode', node),
+        onDiscover: (node) => postAbout('discoverNode', node),
+    });
+}
+
+function showZoom() {
+    elements.zoomLevel.textContent = `${Math.round(cy.zoom() * 100)}%`;
+}
+
+/** Zooms by a factor about the middle of the canvas. */
+function zoomBy(factor) {
+    const level = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * factor));
+    cy.zoom({ level, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
 }
 
 const contextMenusOptions = {
@@ -82,15 +358,7 @@ const contextMenusOptions = {
             content: 'Go to Definition',
             tooltipText: 'Navigate to the node in the source code',
             selector: 'node',
-            onClickFunction: (event) => {
-                const node = event.target;
-                const nodeData = node.data();
-                const message = {
-                    type: 'goToNode',
-                    data: nodeData,
-                };
-                vscode.postMessage(message);
-            },
+            onClickFunction: (event) => postAbout('goToNode', event.target),
         },
         {
             id: 'goToEdge',
@@ -98,13 +366,7 @@ const contextMenusOptions = {
             tooltipText: 'Navigate to the edge in the source code',
             selector: 'edge',
             onClickFunction: (event) => {
-                const edge = event.target;
-                const edgeData = edge.data();
-                const message = {
-                    type: 'goToEdge',
-                    data: edgeData,
-                };
-                vscode.postMessage(message);
+                vscode.postMessage({ type: 'goToEdge', data: event.target.data() });
             },
         },
         {
@@ -114,182 +376,72 @@ const contextMenusOptions = {
             selector: 'node',
             show: false,
             onClickFunction: (event) => {
-                const node = event.target;
-                const nodeData = node.data();
-                if (nodeData.unknown) {
-                    const message = {
-                        type: 'discoverNode',
-                        data: nodeData,
-                    };
-                    vscode.postMessage(message);
+                if (event.target.data('unknown')) {
+                    postAbout('discoverNode', event.target);
                 }
             },
         },
     ],
 };
 
+/** The Nodes whose name holds the search, an exact name first, then by name. */
+function matchesOf(query) {
+    return cy
+        .nodes()
+        .filter((node) => node.data('label').toLowerCase().includes(query))
+        .sort((a, b) => {
+            const exact = (node) => (node.data('label').toLowerCase() === query ? 0 : 1);
+            return exact(a) - exact(b) || a.data('label').localeCompare(b.data('label'));
+        });
+}
+
+/** Fades what does not match the search. */
+function searchNodes() {
+    const query = elements.search.value.trim().toLowerCase();
+    cy.batch(() => {
+        cy.elements().removeClass('searched-out');
+        if (query !== '') {
+            const matched = matchesOf(query);
+            cy.elements()
+                .difference(matched.union(matched.connectedEdges()))
+                .addClass('searched-out');
+        }
+    });
+}
+
+/** Enter in the search box: selects the first match, centres it, and moves to the right panel. */
+function selectFirstMatch() {
+    const query = elements.search.value.trim().toLowerCase();
+    const first = query === '' ? cy.collection() : matchesOf(query).first();
+    if (first.nonempty()) {
+        selectAndCentre(first);
+        focusDetails(elements.details);
+    }
+}
+
+function exportGraph() {
+    vscode.postMessage({ type: 'export', data: cy.json() });
+}
+
 // Function to initialize and render the graph using Cytoscape
 function renderGraph(graphData) {
     cy = cytoscape({
         container: document.getElementById('cy'),
         elements: [...graphData.nodes, ...graphData.edges],
-        style: [
-            {
-                selector: 'node',
-                style: {
-                    label: 'data(label)',
-                    'font-size': function (ele) {
-                        return 20 + ele.degree() * 2;
-                    },
-                    'text-valign': 'bottom',
-                    'background-color': 'data(color)',
-                    color: '#fff',
-                    'border-width': 0,
-                    shape: 'data(shape)',
-                    // 'shape-polygon-points': function (ele) {
-                    //     return ele.data('shapePolygonPoints') || 'none';
-                    // },
-                    'background-image': function (ele) {
-                        const image = ele.data('image');
-                        if (image && image in imgMap) {
-                            return imgMap[image];
-                        }
-                        return 'none';
-                    },
-                    'background-image-opacity': 0.7,
-                    'background-fit': 'contain',
-                    'text-outline-color': '#000000',
-                    'text-outline-width': function (ele) {
-                        return 2 + ele.degree() / 10;
-                    },
-                    width: function (ele) {
-                        return 30 + ele.degree() * 2;
-                    },
-                    height: function (ele) {
-                        return 30 + ele.degree() * 2;
-                    },
-                },
-            },
-            {
-                selector: 'edge',
-                style: {
-                    width: 'data(width)',
-                    'line-fill': 'linear-gradient',
-                    'line-gradient-stop-colors': 'data(lineColors)',
-                    'curve-style': 'bezier',
-                    'source-arrow-shape': 'data(sourceArrowShape)',
-                    'source-arrow-color': 'data(sourceColor)',
-                    'source-arrow-fill': 'filled',
-                    'target-arrow-shape': 'data(targetArrowShape)',
-                    'target-arrow-color': 'data(targetColor)',
-                    'target-arrow-fill': 'filled',
-                    opacity: 'data(opacity)',
-                },
-            },
-            {
-                selector: '.faded',
-                style: {
-                    opacity: 0.25,
-                    'transition-property': 'opacity',
-                    'transition-duration': '0.5s',
-                },
-            },
-            {
-                selector: 'node:selected',
-                style: {
-                    'border-color': '#FFD700',
-                    'border-width': '20%',
-                },
-            },
-        ],
-        layout: cylayout,
-        zoom: 10,
+        style: theStyle(),
+        minZoom: 0.02,
+        maxZoom: 8,
+        boxSelectionEnabled: false,
+        selectionType: 'single',
         wheelSensitivity: wheelSensitivity,
     });
 
     cyContextMenuInstance = cy.contextMenus(contextMenusOptions);
 
-    function resetNodesAndEdges(opacity = null) {
-        cy.batch(() => {
-            cy.elements().style('opacity', opacity);
-            cy.nodes().style('border-width', null);
-            cy.edges().style('line-gradient-stop-colors', null);
-        });
-    }
+    cy.on('select unselect', 'node', () => showSelection());
 
-    cy.on('select', 'node', function (evt) {
-        let selectedNode = evt.target;
-
-        resetNodesAndEdges(0.25);
-
-        const inboundNodes = selectedNode.incomers('node');
-        const inboundEdges = selectedNode.incomers('edge');
-
-        const outboundNodes = selectedNode.outgoers('node');
-        const outboundEdges = selectedNode.outgoers('edge');
-
-        cy.batch(() => {
-            inboundNodes.style({
-                opacity: 0.9,
-                'border-width': 4,
-                'border-color': 'orange',
-            });
-            inboundEdges.forEach((edge) => {
-                if (edge.data('type') === 'inheritance') {
-                    edge.style({
-                        opacity: 0.9,
-                        'line-gradient-stop-colors': 'red',
-                    });
-                    edge.source().style({
-                        'border-color': 'red',
-                        'border-width': 4,
-                    });
-                } else {
-                    edge.style({
-                        opacity: 0.9,
-                        'line-gradient-stop-colors': 'orange',
-                    });
-                }
-            });
-
-            outboundNodes.style({
-                opacity: 0.9,
-                'border-width': 4,
-                'border-color': 'blue',
-            });
-            outboundEdges.forEach((edge) => {
-                if (edge.data('type') === 'inheritance') {
-                    edge.style({
-                        opacity: 0.9,
-                        'line-gradient-stop-colors': 'green',
-                    });
-                    edge.target().style({
-                        'border-color': 'green',
-                        'border-width': 4,
-                    });
-                } else {
-                    edge.style({
-                        opacity: 0.9,
-                        'line-gradient-stop-colors': 'blue',
-                    });
-                }
-            });
-
-            selectedNode.style('border-color', '#FFD700');
-            selectedNode.style('border-width', 4);
-            selectedNode.style('opacity', 1);
-        });
-    });
-
-    cy.on('unselect', 'node', function () {
-        resetNodesAndEdges();
-    });
-
-    cy.on('zoom', function () {
-        const zoom = cy.zoom();
-        const newEdgeWidth = Math.max(2, 1.2 * zoom);
-        cy.edges().style('width', newEdgeWidth);
-    });
+    // Double-click is Go to Definition.
+    cy.on('dbltap', 'node', (event) => postAbout('goToNode', event.target));
 
     cy.on('cxttap', 'node', function (event) {
         const unknown = event.target.data('unknown');
@@ -300,53 +452,37 @@ function renderGraph(graphData) {
         }
     });
 
-    function searchNode() {
-        const query = document.getElementById('search').value.trim().toLowerCase();
-        if (query === '') {
-            // Reset all elements to full opacity when no search is active.
-            cy.elements().style('opacity', null);
-        } else {
-            // Fade out all elements first.
-            cy.elements().style('opacity', 0.25);
-            // For nodes whose label includes the search query, restore full opacity.
-            cy.nodes()
-                .filter((node) => {
-                    return node.data('label').toLowerCase().includes(query);
-                })
-                .style('opacity', null);
-            // Optionally, you can also restore opacity for edges connected to matching nodes:
-            cy.edges()
-                .filter((edge) => {
-                    const src = edge.source().data('label').toLowerCase();
-                    const tgt = edge.target().data('label').toLowerCase();
-                    return src.includes(query) || tgt.includes(query);
-                })
-                .style('opacity', null);
-        }
-    }
-
-    function reshuffle() {
-        cy.layout(cylayout).run();
-    }
-
-    function refresh() {
-        vscode.postMessage({ type: 'refresh' });
-    }
-
-    function exportGraph() {
-        let graphJson = cy.json();
-        vscode.postMessage({ type: 'export', data: graphJson });
-    }
-
-    function importGraph() {
-        vscode.postMessage({ type: 'import' });
-    }
-
-    // Setup search functionality:
-    document.getElementById('search').addEventListener('input', searchNode);
-    document.getElementById('search-button').addEventListener('click', searchNode);
-    document.getElementById('reshuffle-button').addEventListener('click', reshuffle);
-    document.getElementById('export-button').addEventListener('click', exportGraph);
-    document.getElementById('import-button').addEventListener('click', importGraph);
-    document.getElementById('refresh-button').addEventListener('click', refresh);
+    cy.on('zoom', () => {
+        showZoom();
+        scaleEdges();
+    });
+    layOutAll();
+    showZoom();
+    showSelection();
 }
+
+onThemeChange(() => {
+    cy?.style(theStyle());
+});
+
+elements.search.addEventListener('input', () => cy && searchNodes());
+elements.search.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && cy) {
+        event.preventDefault();
+        selectFirstMatch();
+    }
+});
+elements.scope.addEventListener('change', () => {
+    vscode.postMessage({ type: 'setScope', data: elements.scope.value });
+});
+document.getElementById('layout-button').addEventListener('click', () => cy && layOutAll());
+document.getElementById('fit-button').addEventListener('click', () => cy && fitView());
+document.getElementById('refresh-button').addEventListener('click', () => {
+    vscode.postMessage({ type: 'refresh' });
+});
+document.getElementById('export-button').addEventListener('click', () => cy && exportGraph());
+document.getElementById('import-button').addEventListener('click', () => {
+    vscode.postMessage({ type: 'import' });
+});
+document.getElementById('zoom-in').addEventListener('click', () => cy && zoomBy(1.25));
+document.getElementById('zoom-out').addEventListener('click', () => cy && zoomBy(1 / 1.25));

@@ -53,6 +53,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which Minecraft version's Enums does a load use, and which Plugins does it report?            | `datasets/datasetFiles.ts`                                |
 | What follows from a new set of Datasets?                                                      | `datasetsPutInUse` in `mythicnodes/workspaceSync.ts`      |
 | Which Nodes does a graph show, and how is each reached?                                       | `mythicnodes/nodeGraph.ts`                                |
+| How is a graph drawn, and with which scope and hidden kinds does it open?                     | `src/common/mythicnodes/nodeView.ts`, `src/webviews/`     |
 | Which URL goes to a site that MythicScribe does not run, with which tags?                     | `outgoingUrl` in `outgoingUrls.ts`                        |
 | Which URL does a link of a hover's or a completion's Markdown open?                           | `outgoingMarkdown` in `outgoingUrls.ts`                   |
 | How does Markdown write a link that shows a text as written?                                  | `markdownLink` in `outgoingUrls.ts`                       |

@@ -91,6 +91,11 @@ export class FileTypes {
             : name;
     }
 
+    /** The title of a kind of Node, as its File type writes it, or the kind if it is none. */
+    titleOf(kind: NodeKind): string {
+        return this.isNodeKind(kind) ? this.types[kind].title : kind;
+    }
+
     /** The kinds of Node, in the order of the list of File types. */
     nodeKinds(): NodeKind[] {
         return Object.keys(this.types).filter((name) => this.isNodeKind(name));

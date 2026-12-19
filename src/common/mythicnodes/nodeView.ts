@@ -34,6 +34,8 @@ function createWebView(context: vscode.ExtensionContext) {
             retainContextWhenHidden: true,
             localResourceRoots: [
                 vscode.Uri.joinPath(context.extensionUri, 'assets', 'nodegraph'),
+                vscode.Uri.joinPath(context.extensionUri, 'assets', 'fonts'),
+                vscode.Uri.joinPath(context.extensionUri, 'assets', 'icon128x128.png'),
                 vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews'),
             ],
         }
@@ -75,6 +77,7 @@ type Shape =
     | 'vee'
     | 'polygon';
 
+/** A template connection is an `inheritance` edge, a Link an `association` one. */
 type EdgeType = 'inheritance' | 'association';
 
 interface NodeCompulsoryData {
@@ -109,17 +112,6 @@ const nodeImages = [
 type NodeImage = (typeof nodeImages)[number];
 
 type NodeData = NodeCompulsoryData & NodeAdditionalData;
-
-type EdgeAdditionalData = {
-    lineColors: string;
-    sourceColor: string;
-    targetColor: string;
-    width: number;
-    sourceArrowShape: string;
-    targetArrowShape: string;
-    type: EdgeType;
-    opacity: number;
-};
 
 /** The look of each kind of Node, by its File type. A kind with none has `defaultLook`. */
 const looksOfKinds: Partial<Record<NodeKind, NodeData>> = {
@@ -174,76 +166,75 @@ function composedLookOf(node: MythicNode): NodeAdditionalData | undefined {
     return found && { image: found[1] };
 }
 
-const EdgeTypeToAdditionalData: Record<EdgeType, EdgeAdditionalData> = {
-    inheritance: {
-        lineColors: 'green red',
-        sourceColor: 'green',
-        targetColor: 'red',
-        width: 6,
-        sourceArrowShape: 'triangle-tee',
-        targetArrowShape: 'tee',
-        type: 'inheritance',
-        opacity: 0.85,
-    },
-    association: {
-        lineColors: 'blue orange',
-        sourceColor: 'blue',
-        targetColor: 'orange',
-        width: 3,
-        sourceArrowShape: 'triangle',
-        targetArrowShape: 'none',
-        type: 'association',
-        opacity: 0.65,
-    },
-};
-
 interface CytoscapeNode {
     data: NodeData & {
         id: string;
         label: string;
         registry: NodeKind;
+        bucket: NodeBucket;
+        /** Where the Node is defined, as the workspace names its file, with its line: none if undefined. */
+        file?: string;
+        line?: number;
     };
 }
 
+/** A connection: its source names its target, as a template or by a Link. */
 interface CytoscapeEdge {
-    data: Partial<EdgeAdditionalData> & {
+    data: {
         id: string;
         source: string;
         target: string;
+        type: EdgeType;
     };
 }
 
-enum selectedElementsType {
-    all,
-    openDocuments,
-    selectedDocument,
-    blank,
+/** Which Nodes a graph starts from, as the left panel's Scope menu offers them. */
+type GraphScope = 'all' | 'openDocuments' | 'selectedDocument' | 'blank';
+
+const graphScopes: readonly string[] = [
+    'all',
+    'openDocuments',
+    'selectedDocument',
+    'blank',
+] satisfies GraphScope[];
+
+/** What the left panel chose: the scope, and the kinds of Node it hides. */
+interface GraphChoices {
+    scope: GraphScope;
+    hidden: NodeKind[];
 }
 
-/** A filter that hides each kind of Node of the Datasets in use. */
-function graphFilters(): { label: string; value: NodeKind }[] {
-    return datasetsInUse()
-        .fileTypes.nodeKinds()
-        .map((kind) => ({
-            label: `Hide ${kind.charAt(0).toUpperCase() + kind.slice(1)}`,
-            value: kind,
-        }));
+/** Where `workspaceState` keeps the last choices of the graph. */
+const choicesKey = 'MythicScribe.nodeGraph.choices';
+
+/** The choices that the workspace kept: All files and no kind hidden the first time. */
+function keptChoices(state: vscode.Memento): GraphChoices {
+    const kept = state.get<{ scope?: unknown; hidden?: unknown }>(choicesKey);
+    const scope = graphScopes.find((known) => known === kept?.scope) as GraphScope | undefined;
+    const hidden = Array.isArray(kept?.hidden)
+        ? kept.hidden.filter((kind): kind is NodeKind => typeof kind === 'string')
+        : [];
+    return { scope: scope ?? 'all', hidden };
 }
 
-const GraphOptions = {
-    selectedElements: {
-        query: 'What elements do you want to see in the graph?',
-        options: [
-            { label: 'All', value: selectedElementsType.all },
-            { label: 'Only Open Documents', value: selectedElementsType.openDocuments },
-            { label: 'Selected Document', value: selectedElementsType.selectedDocument },
-            { label: 'Blank Graph', value: selectedElementsType.blank },
-        ],
-    },
-    filters: {
-        query: 'Select the elements to hide',
-    },
-};
+/** The graph that is open: what its panel chose, and the file of a "Selected document" scope. */
+interface GraphSession {
+    state: vscode.Memento;
+    choices: GraphChoices;
+    /** The document that "Selected document" was chosen for: it does not follow the editor. */
+    selectedDocument: string | undefined;
+}
+
+let session: GraphSession | undefined;
+
+/** The URI of the last text editor that was active, as the graph's page takes the focus. */
+let lastTextEditor: string | undefined;
+
+/** The document that a "Selected document" scope chosen now is for. */
+function documentToSelect(): string | undefined {
+    const editor = vscode.window.activeTextEditor;
+    return editor ? fromVsUri(editor.document.uri) : lastTextEditor;
+}
 
 function getIdName(id: NodeKind | MythicNode, name?: string): string {
     if (typeof id === 'string') {
@@ -269,34 +260,29 @@ function isSameName(drawn: { registry: NodeKind; name: string }, name: string): 
     );
 }
 
-/** The URIs of the documents that a scope of the graph starts from. */
-function fetchSelectedElements(selectedElements: selectedElementsType): string[] {
-    switch (selectedElements) {
-        case selectedElementsType.selectedDocument: {
-            const activeEditor = vscode.window.activeTextEditor;
-            return activeEditor ? [fromVsUri(activeEditor.document.uri)] : [];
-        }
-        case selectedElementsType.openDocuments:
-            return vscode.window.tabGroups.all.flatMap((group) =>
-                group.tabs.flatMap((tab) =>
-                    tab.input instanceof vscode.TabInputText ? [fromVsUri(tab.input.uri)] : []
-                )
-            );
-    }
-    return [];
+/** The URIs of the open documents, read when asked. */
+function openDocuments(): string[] {
+    return vscode.window.tabGroups.all.flatMap((group) =>
+        group.tabs.flatMap((tab) =>
+            tab.input instanceof vscode.TabInputText ? [fromVsUri(tab.input.uri)] : []
+        )
+    );
 }
 
 /** The Nodes that the graph of a scope starts from. */
-function startingNodes(selectedElements: selectedElementsType): MythicNode[] {
-    if (selectedElements === selectedElementsType.blank) {
-        return [];
+function startingNodes(scope: GraphScope, selectedDocument: string | undefined): MythicNode[] {
+    switch (scope) {
+        case 'blank':
+            return [];
+        case 'all':
+            return datasetsInUse()
+                .fileTypes.nodeKinds()
+                .flatMap((type) => nodeStore.nodesOf(type));
+        case 'openDocuments':
+            return nodeStore.nodesIn(openDocuments());
+        case 'selectedDocument':
+            return nodeStore.nodesIn(selectedDocument ? [selectedDocument] : []);
     }
-    if (selectedElements === selectedElementsType.all) {
-        return datasetsInUse()
-            .fileTypes.nodeKinds()
-            .flatMap((type) => nodeStore.nodesOf(type));
-    }
-    return nodeStore.nodesIn(fetchSelectedElements(selectedElements));
 }
 
 /** How each bucket of the graph is drawn, over the colour and shape of its kind. */
@@ -306,98 +292,143 @@ const BucketToAdditionalData: Record<NodeBucket, NodeAdditionalData> = {
     undefined: { color: '#000000', unknown: false },
 };
 
+/** Where a Node is defined, for the right panel: none for a template that no file defines. */
+function placeOf(node: MythicNode, bucket: NodeBucket): { file?: string; line?: number } {
+    if (bucket === 'undefined') {
+        return {};
+    }
+    return {
+        file: vscode.workspace.asRelativePath(toVsUri(node.uri)),
+        line: node.name.range.start.line + 1,
+    };
+}
+
 /** The elements that Cytoscape draws for the graph of the Nodes. */
 function buildCytoscapeElements(
     startNodes: MythicNode[],
-    selectedFilters: NodeKind[]
+    hiddenKinds: NodeKind[]
 ): {
     nodes: CytoscapeNode[];
     edges: CytoscapeEdge[];
 } {
-    const graph = nodeGraph(nodeStore, startNodes, selectedFilters);
+    const graph = nodeGraph(nodeStore, startNodes, hiddenKinds);
     const nodes = graph.nodes.map(({ node, bucket }) => ({
         data: {
             id: getIdName(node),
             label: node.name.text,
             registry: node.type,
+            bucket,
+            ...placeOf(node, bucket),
             ...lookOf(node.type),
             ...composedLookOf(node),
             ...BucketToAdditionalData[bucket],
         },
     }));
-    // Each connection is a Cytoscape edge. A template edge goes from the Node to its template, a
-    // Link edge from the linked Node. The id names the kind of connection too: a Node can take
-    // another as its template and link to it, and Cytoscape keeps one edge of an id.
+    // Each connection is a Cytoscape edge, from the Node that names to the Node it names, which
+    // the arrow points at. The id names the kind of connection too: a Node can take another as its
+    // template and link to it, and Cytoscape keeps one edge of an id.
     const edges = graph.connections.map(({ from, to, via }) => ({
         data: {
             id: `${getIdName(from)}_${via}_to_${getIdName(to)}`,
-            ...(via === 'template'
-                ? { source: getIdName(from), target: getIdName(to) }
-                : { source: getIdName(to), target: getIdName(from) }),
-            ...EdgeTypeToAdditionalData[via === 'template' ? 'inheritance' : 'association'],
+            source: getIdName(from),
+            target: getIdName(to),
+            type: via === 'template' ? ('inheritance' as const) : ('association' as const),
         },
     }));
     return { nodes, edges };
 }
 
-export async function showNodeGraph(context: vscode.ExtensionContext): Promise<void> {
-    const selectedElements = await vscode.window
-        .showQuickPick(
-            GraphOptions.selectedElements.options.map((option) => option.label),
-            { title: GraphOptions.selectedElements.query }
-        )
-        .then((selected) => {
-            if (!selected) {
-                return;
-            }
-            const selectedOption = GraphOptions.selectedElements.options.find(
-                (option) => option.label === selected
-            );
-            if (!selectedOption) {
-                return;
-            }
-            return selectedOption.value;
-        });
-    const filters = graphFilters();
-    const selectedFilters = await vscode.window
-        .showQuickPick(
-            filters.map((option) => option.label),
-            { title: GraphOptions.filters.query, canPickMany: true }
-        )
-        .then((selected) => {
-            if (!selected) {
-                return;
-            }
-            return selected
-                .map((selected) => {
-                    const selectedOption = filters.find((option) => option.label === selected);
-                    if (!selectedOption) {
-                        return undefined;
-                    }
-                    return selectedOption.value;
-                })
-                .filter((value) => value !== undefined);
-        });
-
-    createWebView(context);
-
-    openWebView!.webview.html = getWebviewContent(context);
-
-    const data = buildCytoscapeElements(
-        startingNodes(selectedElements ?? selectedElementsType.all),
-        selectedFilters ?? []
-    );
-    openWebView!.webview.postMessage({ type: 'graphData', data: data });
-    processMessage(selectedElements, selectedFilters);
+/** Each kind of Node of the Datasets in use, with its title and colour, for the kind toggles. */
+function kindsOfPanel(): { kind: NodeKind; title: string; color: string }[] {
+    const { fileTypes } = datasetsInUse();
+    return fileTypes.nodeKinds().map((kind) => ({
+        kind,
+        title: fileTypes.titleOf(kind),
+        color: lookOf(kind).color,
+    }));
 }
 
-function processMessage(
-    selectedElements: selectedElementsType | undefined,
-    selectedFilters: NodeKind[] | undefined
-) {
+/**
+ * Posts the graph of the session's choices: `graphData` draws it anew, `updatedGraph` keeps the
+ * places of the Nodes still in it.
+ */
+function postGraph(type: 'graphData' | 'updatedGraph'): void {
+    if (!openWebView || !session) {
+        return;
+    }
+    const { choices, selectedDocument } = session;
+    void openWebView.webview.postMessage({
+        type,
+        data: buildCytoscapeElements(
+            startingNodes(choices.scope, selectedDocument),
+            choices.hidden
+        ),
+        choices,
+        kinds: kindsOfPanel(),
+    });
+}
+
+/** Keeps the session's choices for the workspace. */
+function keepChoices(current: GraphSession): void {
+    void current.state.update(choicesKey, current.choices);
+}
+
+export function showNodeGraph(context: vscode.ExtensionContext): void {
+    const editor = vscode.window.activeTextEditor;
+    if (editor) {
+        lastTextEditor = fromVsUri(editor.document.uri);
+    }
+    const choices = keptChoices(context.workspaceState);
+    session = {
+        state: context.workspaceState,
+        choices,
+        selectedDocument: choices.scope === 'selectedDocument' ? documentToSelect() : undefined,
+    };
+
+    createWebView(context);
+    openWebView!.webview.html = getWebviewContent(context);
+    postGraph('graphData');
+    processMessage();
+    vscode.window.onDidChangeActiveTextEditor(
+        (active) => {
+            if (active) {
+                lastTextEditor = fromVsUri(active.document.uri);
+            }
+        },
+        undefined,
+        webViewDisposables
+    );
+}
+
+function processMessage() {
     openWebView!.webview.onDidReceiveMessage(
         (message) => {
             switch (message.type) {
+                case 'setScope': {
+                    const scope = graphScopes.find((known) => known === message.data) as
+                        GraphScope | undefined;
+                    if (!session || !scope) {
+                        return;
+                    }
+                    session.choices = { ...session.choices, scope };
+                    session.selectedDocument =
+                        scope === 'selectedDocument' ? documentToSelect() : undefined;
+                    keepChoices(session);
+                    postGraph('updatedGraph');
+                    break;
+                }
+                case 'setHiddenKinds': {
+                    if (!session || !Array.isArray(message.data)) {
+                        return;
+                    }
+                    const hidden = (message.data as unknown[]).filter(
+                        (kind): kind is NodeKind => typeof kind === 'string'
+                    );
+                    session.choices = { ...session.choices, hidden };
+                    keepChoices(session);
+                    postGraph('updatedGraph');
+                    break;
+                }
                 case 'goToNode':
                     const node = drawnNode(
                         message.data.registry as NodeKind,
@@ -421,15 +452,16 @@ function processMessage(
                             name,
                         };
                     }
+                    // The source names the target, as a template or by a Link.
                     const type = message.data.type as EdgeType;
                     const source = getData('source');
                     const target = getData('target');
+                    const sourceNode = drawnNode(source.registry, source.name);
+                    if (!sourceNode) {
+                        return;
+                    }
 
                     if (type === 'inheritance') {
-                        const sourceNode = drawnNode(source.registry, source.name);
-                        if (!sourceNode) {
-                            return;
-                        }
                         const template = [...sourceNode.templates].find(([name]) =>
                             isSameName(target, name)
                         )?.[1][0];
@@ -441,19 +473,15 @@ function processMessage(
                         return;
                     }
 
-                    const targetNode = drawnNode(target.registry, target.name);
-                    if (!targetNode) {
-                        return;
-                    }
                     const link = nodeStore
-                        .linksOf(targetNode)
+                        .linksOf(sourceNode)
                         .find(
                             ({ link }) =>
-                                link.nodeKinds.includes(source.registry) &&
-                                isSameName(source, link.name)
+                                link.nodeKinds.includes(target.registry) &&
+                                isSameName(target, link.name)
                         );
                     if (link) {
-                        vscode.window.showTextDocument(toVsUri(targetNode.uri), {
+                        vscode.window.showTextDocument(toVsUri(sourceNode.uri), {
                             selection: toVsRange(link.range),
                         });
                     }
@@ -466,18 +494,14 @@ function processMessage(
                     if (!newNode) {
                         return;
                     }
-                    const updatedData = buildCytoscapeElements([newNode], selectedFilters ?? []);
+                    const updatedData = buildCytoscapeElements(
+                        [newNode],
+                        session?.choices.hidden ?? []
+                    );
                     openWebView!.webview.postMessage({ type: 'addGraphData', data: updatedData });
                     break;
                 case 'refresh':
-                    const refreshedData = buildCytoscapeElements(
-                        startingNodes(selectedElements ?? selectedElementsType.all),
-                        selectedFilters ?? []
-                    );
-                    openWebView!.webview.postMessage({
-                        type: 'refreshedData',
-                        data: refreshedData,
-                    });
+                    postGraph('updatedGraph');
                     break;
                 case 'export':
                     const messageData = message.data;
@@ -516,163 +540,139 @@ function processMessage(
     );
 }
 
-function processWebViewImageUri(
-    webviewPanel: vscode.WebviewPanel,
-    target: string,
-    context: vscode.ExtensionContext
-) {
-    const imagePathOnDisk = vscode.Uri.joinPath(
-        context.extensionUri,
-        'assets',
-        'nodegraph',
-        target
-    );
-    return webviewPanel.webview.asWebviewUri(imagePathOnDisk);
+/** The labels of the scopes, in the order of the Scope menu. */
+const scopeLabels: Record<GraphScope, string> = {
+    all: 'All files',
+    openDocuments: 'Open documents',
+    selectedDocument: 'Selected document',
+    blank: 'Blank graph',
+};
+
+/** A line icon of the toolbar, drawn in the colour of its text. */
+function lineIcon(path: string, size = 18): string {
+    return /*html*/ `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${path}"></path></svg>`;
 }
+
+/** The legend's line of each connection and bucket, by its class in `nodegraph.css`. */
+const legend: [string, string][] = [
+    ['template', 'Template'],
+    ['link', 'Link'],
+    ['uses', 'Uses (selected)'],
+    ['used', 'Used by (selected)'],
+    ['outside', 'Outside the scope'],
+    ['undefined', 'Undefined'],
+];
 
 function getWebviewContent(context: vscode.ExtensionContext): string {
     if (!openWebView) {
         getLogger().error('Webview is not declared! Something has gone very wrong!');
         return '';
     }
-    const scriptPathOnDisk = vscode.Uri.joinPath(
-        context.extensionUri,
-        'dist',
-        'webviews',
-        'nodegraph.js'
-    );
-    const scriptUri = openWebView.webview.asWebviewUri(scriptPathOnDisk);
-
+    const webview = openWebView.webview;
+    const uriOf = (...path: string[]) =>
+        webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, ...path));
+    const scriptUri = uriOf('dist', 'webviews', 'nodegraph.js');
+    const styleUri = uriOf('dist', 'webviews', 'nodegraph.css');
+    const logoUri = uriOf('assets', 'icon128x128.png');
+    const frauncesUri = uriOf('assets', 'fonts', 'Fraunces-600.woff2');
+    const frauncesItalicUri = uriOf('assets', 'fonts', 'Fraunces-500-italic.woff2');
     const imageUriMap = Object.fromEntries(
-        nodeImages.map((name) => [
-            name,
-            processWebViewImageUri(openWebView!, `${name}.png`, context),
-        ])
+        nodeImages.map((name) => [name, uriOf('assets', 'nodegraph', `${name}.png`)])
     ) as Record<NodeImage, vscode.Uri>;
+    const scope = session?.choices.scope ?? 'all';
     return /*html*/ `
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${openWebView.webview.cspSource} https: data:; script-src ${openWebView.webview.cspSource};">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource}; script-src ${webview.cspSource};">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mythic Node Graph</title>
     <style>
-        html,
-        body,
-        #cy {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            padding: 0;
+        @font-face {
+            font-family: 'Fraunces';
+            font-style: normal;
+            font-weight: 600;
+            font-display: swap;
+            src: url('${frauncesUri}') format('woff2');
         }
-        .context-menu {
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-            font-family: 'Roboto', sans-serif;
-            width: 150px;
-            z-index: 10000;
-            padding: 0;
-            margin: 0;
-        }
-
-        .context-menu ul {
-            list-style: none;
-            margin: 0;
-            padding: 0;
-        }
-
-        .context-menu-li {
-            display: block;
-            width: 100%;
-            box-sizing: border-box;
-            padding: 8px 12px;
-            color: #252525;
-            cursor: pointer;
-            transition: background 0.2s ease;
-            white-space: nowrap;
-        }
-
-        .context-menu-li:hover {
-            background: #0056b3;
-        }
-
-        .context-menu-li.divider {
-            border-bottom: 1px solid #eee;
-            margin-bottom: 5px;
-            padding-bottom: 5px;
-        }
-
-        .context-menu-li.disabled {
-            color: #aaa;
-            cursor: not-allowed;
-        }
-
-        .custom-context-menu-cls {
-            width: 150px;
-            font-family: 'Roboto', sans-serif;
-        }
-
-
-        .search-container {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            display: flex;
-            align-items: center;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-            border-radius: 25px;
-            overflow: hidden;
-            z-index: 2;
-        }
-        .search-input {
-            border: none;
-            padding: 10px 15px;
-            outline: none;
-            font-size: 1rem;
-        }
-        .search-button {
-            border: none;
-            padding: 10px 15px;
-            background-color: #ffda8f;
-            color: white;
-            font-size: 1rem;
-            cursor: pointer;
-            transition: background-color 0.3s ease;
-        }
-        .search-button:hover {
-            background-color: #dd9c47;
-        }
-        .separator {
-          width: 1px;
-          height: 30px;
-          background-color: #ccc;
-          margin: 0 5px;
+        @font-face {
+            font-family: 'Fraunces';
+            font-style: italic;
+            font-weight: 500;
+            font-display: swap;
+            src: url('${frauncesItalicUri}') format('woff2');
         }
     </style>
+    <link rel="stylesheet" href="${styleUri}">
 </head>
 
 <body>
-    <div class="search-container">
-        <input type="text" class="search-input" placeholder="Search..." id="search">
-        <button id="search-button" class="search-button" title="Search for a node">🔎</button>
-        <div class="separator"></div>
-        <button id="reshuffle-button" class="search-button" title="Reshuffle the graph">🧩</button>
-        <div class="separator"></div>
-        <button id="export-button" class="search-button" title="Export the graph">⏬</button>
-        <div class="separator"></div>
-        <button id="import-button" class="search-button" title="Import a graph">⏫</button>
-        <div class="separator"></div>
-        <button id="refresh-button" class="search-button" title="Refresh the graph">🔄</button>
-    </div>
     <div id="cy"></div>
-    
+
+    <div class="panel toolbar" role="toolbar" aria-label="Graph">
+        <label class="search">
+            ${lineIcon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', 16)}
+            <input type="text" id="search" placeholder="Search Nodes" aria-label="Search Nodes" autocomplete="off" spellcheck="false">
+        </label>
+        <span class="divider" aria-hidden="true"></span>
+        <button type="button" id="layout-button" class="icon-button" aria-label="Lay out again" title="Lay out again">${lineIcon('M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5')}</button>
+        <button type="button" id="fit-button" class="icon-button" aria-label="Fit to screen" title="Fit to screen">${lineIcon('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')}</button>
+        <button type="button" id="refresh-button" class="icon-button" aria-label="Refresh" title="Refresh">${lineIcon('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7')}</button>
+        <button type="button" id="export-button" class="icon-button" aria-label="Export the graph" title="Export">${lineIcon('M12 4v11M7 10l5 5 5-5M5 20h14')}</button>
+        <button type="button" id="import-button" class="icon-button" aria-label="Import a graph" title="Import">${lineIcon('M12 20V9M7 14l5-5 5 5M5 4h14')}</button>
+    </div>
+
+    <aside class="panel side left" aria-label="Scope and kinds of Node">
+        <div class="brand">
+            <img src="${logoUri}" alt="" width="38" height="38">
+            <div class="brand-text">
+                <span class="eyebrow">MythicScribe</span>
+                <span class="display">Node Graph</span>
+            </div>
+        </div>
+        <label class="scope">
+            <span class="scope-label">Scope</span>
+            <select id="scope">
+                ${Object.entries(scopeLabels)
+                    .map(
+                        ([value, label]) =>
+                            `<option value="${value}"${value === scope ? ' selected' : ''}>${label}</option>`
+                    )
+                    .join('')}
+            </select>
+        </label>
+        <section class="kinds-section">
+            <h2 class="heading">Node kinds</h2>
+            <div id="kinds" class="kinds"></div>
+        </section>
+        <section class="legend">
+            <h2 class="heading">Connections</h2>
+            <ul>
+                ${legend
+                    .map(
+                        ([kind, label]) =>
+                            `<li><span class="legend-mark legend-${kind}" aria-hidden="true"></span>${label}</li>`
+                    )
+                    .join('')}
+            </ul>
+        </section>
+        <p id="counts" class="counts mono"></p>
+    </aside>
+
+    <aside id="details" class="panel side right" aria-label="Selected Node"></aside>
+
+    <div class="panel zoom" role="group" aria-label="Zoom">
+        <button type="button" id="zoom-out" class="icon-button small" aria-label="Zoom out" title="Zoom out">${lineIcon('M5 12h14', 14)}</button>
+        <span id="zoom-level" class="mono">100%</span>
+        <button type="button" id="zoom-in" class="icon-button small" aria-label="Zoom in" title="Zoom in">${lineIcon('M12 5v14M5 12h14', 14)}</button>
+    </div>
+
     ${nodeImages
         .map(
             (key) => `
-        <input type="hidden" id="${key}ImgUri" value="${imageUriMap[key]}">`
+    <input type="hidden" id="${key}ImgUri" value="${imageUriMap[key]}">`
         )
         .join('\n')}
     <input type="hidden" id="wheelSensitivity" value="${ConfigProvider.registry.nodeGraph.get('wheelSensitivity') || 2}">
