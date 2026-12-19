@@ -21,7 +21,8 @@ import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { checkoutRoot, shippedDatasets } from '../shippedDatasets';
 import { customDatasetFile, nameInLog } from '../testDatasets';
-import { datasetsInUse, type LoadReport } from '../../../src/core/datasets/datasetsInUse';
+import type { LoadReport } from '../../../src/core/datasets/datasetFiles';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
 function mechanic(name: string, description = '') {

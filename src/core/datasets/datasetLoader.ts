@@ -7,10 +7,10 @@ import {
     type BuiltInFile,
     builtInFileOf,
     type DatasetFiles,
-    datasetsInUse,
     type LoadReport,
-    putInUse,
-} from './datasetsInUse';
+    reportOf,
+} from './datasetFiles';
+import { datasetsInUse, putInUse } from './datasetsInUse';
 import { builtInDatasets, type PublishedDatasets } from './publishedDatasets';
 
 let latestLoad = 0;
@@ -42,7 +42,7 @@ export function builtInBuild(): number | undefined {
  * Reads a whole new set of Datasets, the built-in ones and the Custom datasets, then puts it in
  * use at once, in place of the old one, and tells the {@link onDidPutInUse} listeners: the
  * documents are not scanned again. Until then the old set stays in use, and nothing of it stays
- * after. It gives the report of the new set (`putInUse`), for the extension to write the settings,
+ * after. It gives the report of the new set (`reportOf`), for the extension to write the settings,
  * and none when a later load started meanwhile, whose set is put in use instead.
  * When no Published datasets can be read, the built-in Datasets in use stay, with the new Custom
  * datasets: broken data never replaces working data.
@@ -96,7 +96,8 @@ function readBuiltInFile(published: PublishedDatasets | undefined): BuiltInFile 
  */
 function useDatasets(files: DatasetFiles): LoadReport {
     try {
-        return putInUse(files);
+        putInUse(files);
+        return reportOf(files);
     } catch (error) {
         getLogger().error(error, "Couldn't load the new Datasets: the ones in use before stay");
         return { plugins: [], minecraftVersionNotFound: false };

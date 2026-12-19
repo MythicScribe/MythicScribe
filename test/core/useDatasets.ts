@@ -1,5 +1,11 @@
 import { type DatasetOfCustom, datasetsOfCustomFile } from '../../src/core/datasets/customDatasets';
-import { builtInFileOf, type LoadReport, putInUse } from '../../src/core/datasets/datasetsInUse';
+import {
+    builtInFileOf,
+    type DatasetFiles,
+    type LoadReport,
+    reportOf,
+} from '../../src/core/datasets/datasetFiles';
+import { putInUse } from '../../src/core/datasets/datasetsInUse';
 import {
     type BuiltInDatasets,
     builtInDatasets,
@@ -31,7 +37,7 @@ export interface DatasetsToUse {
  * sections of the shipped Datasets that `shipped` names, read once per process, with these Datasets
  * in place of those of their kind and name, then the Custom datasets. With nothing given, an empty
  * set. It replaces the whole set in use: nothing of the one before stays. It gives the report of
- * `putInUse`.
+ * the load, as the loader does (`reportOf`).
  */
 export function useDatasets(
     datasets: Datasets = {},
@@ -44,7 +50,7 @@ export function useDatasets(
             : builtInDatasets(
                   Object.fromEntries(shipped.map((section) => [section, file!.datasets[section]]))
               );
-    return putInUse({
+    const files: DatasetFiles = {
         builtIn: builtInFileOf(withDatasets(from, datasets), file?.build),
         custom: [
             ...custom.flatMap((each, index) =>
@@ -52,7 +58,9 @@ export function useDatasets(
             ),
             ...read,
         ],
-    });
+    };
+    putInUse(files);
+    return reportOf(files);
 }
 
 /**
