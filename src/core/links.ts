@@ -406,28 +406,16 @@ function wordsOf(identifier: string | undefined, words: Word[]): EnumWord[] {
  * of an attribute whose Enum names Nodes, not the weight or amount after it. A word that is no name,
  * such as `Boss_<caster.var.x>` or a lone `-`, gives none.
  */
-function findAttributeLinks({ blanked: text, valueWords }: FileText): Link[] {
-    // Of the words of values, those where an entry starts, after a `=` or a `,`, and that end at a
-    // blank or the end of an entry. No sign is made of such characters, so none names an object.
-    const name = /[\w-]+(?=[\s,;}])/y;
-    return valueWords.flatMap(({ start, attribute }) => {
-        name.lastIndex = start;
-        const word = name.exec(text)?.[0];
-        if (word === undefined || word === '-' || !startsEntry(text, start)) {
+function findAttributeLinks({ valueWords }: FileText): Link[] {
+    // Of the words that start an entry, those of word characters and `-`: no sign is made of
+    // them, so none names an object.
+    return valueWords.flatMap(({ text, start, startsEntry, attribute }) => {
+        if (!startsEntry || text === '-' || !/^[\w-]+$/.test(text)) {
             return [];
         }
-        const named = nameInEnum(attribute?.enum?.identifier, { text: word, start });
+        const named = nameInEnum(attribute?.enum?.identifier, { text, start });
         return named ? [enumLink('attribute', named)] : [];
     });
-}
-
-/** Whether a word of a value starts an entry: what is before it, past the blanks, is `=` or `,`. */
-function startsEntry(text: string, start: number): boolean {
-    let before = start - 1;
-    while (before >= 0 && /\s/.test(text[before])) {
-        before--;
-    }
-    return text[before] === '=' || text[before] === ',';
 }
 
 /**

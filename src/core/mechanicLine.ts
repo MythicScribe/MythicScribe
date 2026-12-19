@@ -275,10 +275,13 @@ interface ListOfLines {
     end: number;
 }
 
-/** A word of the value of an attribute, as `readMechanicLine` says it (`valueWordStart`). */
-interface ValueWord {
-    /** Where it starts in the text. */
-    start: number;
+/**
+ * A word of the value of an attribute, as `readMechanicLine` says it (`valueWordStart`), up to the
+ * first blank, where a blank, a `,` or the end of the value ends it.
+ */
+interface ValueWord extends Word {
+    /** Whether it starts an entry of the value: past the blanks, a `=` or a `,` is before it. */
+    startsEntry: boolean;
     /** What the dataset says about its attribute, if it knows the object and the name. */
     attribute?: MythicAttribute;
 }
@@ -316,8 +319,10 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
     /** Each list of Mechanic lines, in the order of the text. */
     readonly listsOfLines: readonly ListOfLines[];
     /**
-     * Each word of the value of an attribute, in the order of the text: on the Mechanic lines, and
-     * wherever else `readMechanicLine` reads a value, such as after a key on its row.
+     * Each word of the value of an attribute that a blank, a `,` or the end of the value ends, in
+     * the order of the text: on the Mechanic lines, and wherever else `readMechanicLine` reads a
+     * value, such as after a key on its row. A word that braces or a quote cut, as `Foo` of
+     * `Foo{...}`, is none.
      */
     readonly valueWords: readonly ValueWord[];
 }
@@ -400,6 +405,8 @@ function keyAbove(text: string, below: number): KeyOfRow | undefined {
 /** Ends a word, a name or a value: all but the spaces are taken by the reader. */
 const STOPS = new Set('{}[]()|&;,="');
 const isSpace = (char: string) => char === ' ' || char === '\t' || char === '\r' || char === '\n';
+/** Any blank, as a space or a no-break space, which a word of a value ends at as well. */
+const isBlank = (char: string) => char.trim() === '';
 
 function endOfWord(text: string, offset: number): number {
     let end = offset;
@@ -449,9 +456,13 @@ interface ArgsFrame {
 /** The value of an attribute, up to the next `;` or `}`. */
 interface ValueFrame {
     kind: 'value';
-    word?: Word;
+    /** The attribute whose value it is, if the dataset knows it. */
+    attribute?: MythicAttribute;
+    word?: Word & { startsEntry: boolean };
     /** Whether it has more than spaces. */
     started: boolean;
+    /** Whether a word starts an entry here: past the blanks, what is before is a `=` or a `,`. */
+    entryNext: boolean;
 }
 
 /** Text that is skipped up to its end: a quote, or braces that are not of an object. */
@@ -468,7 +479,7 @@ interface Listeners {
     object?: (object: LineObject) => void;
     /** Each object with braces, once they close, with the attributes written in them. */
     braces?: (object: ObjectAttributes) => void;
-    /** Each word of the value of an attribute, once it starts. */
+    /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
     valueWord?: (word: ValueWord) => void;
 }
 
@@ -623,7 +634,12 @@ class Reader {
         } else if (char === '=') {
             frame.attribute ??= this.attributeOf(frame, '', this.at);
             frame.valueStart = this.at + 1;
-            this.stack.push({ kind: 'value', started: false });
+            this.stack.push({
+                kind: 'value',
+                attribute: frame.attribute.attribute,
+                started: false,
+                entryNext: true,
+            });
         } else if (isSpace(char)) {
             return;
         } else if (!this.skipOpened(char)) {
@@ -650,6 +666,7 @@ class Reader {
 
     private readValue(frame: ValueFrame, char: string) {
         if (char === ';' || char === '}') {
+            this.endValueWord(frame);
             this.stack.pop();
             const args = this.top as ArgsFrame;
             if (this.listeners.braces) {
@@ -675,24 +692,48 @@ class Reader {
                 object ? { kind: 'args', object, written: [] } : { kind: 'skip', closer: '}' }
             );
         } else if (isSpace(char) || char === ',') {
-            frame.word = undefined;
+            this.endValueWord(frame);
+            frame.entryNext ||= char === ',';
             return;
         } else if (!this.skipOpened(char)) {
             if (frame.word) {
                 frame.word.text += char;
             } else {
-                frame.word = { text: char, start: this.at };
-                const args = this.stack[this.stack.length - 2] as ArgsFrame;
-                this.listeners.valueWord?.({
-                    start: this.at,
-                    attribute: args.attribute?.attribute,
-                });
+                frame.word = { text: char, start: this.at, startsEntry: frame.entryNext };
             }
         }
         if (char === '[' || char === '{' || char === '"') {
-            frame.word = undefined;
+            this.endValueWord(frame);
         }
         frame.started = true;
+        if (!isBlank(char)) {
+            frame.entryNext = char === '=';
+        }
+    }
+
+    /**
+     * Ends the word of the value at the character that is read, and tells it up to its first blank
+     * if a blank, a `,`, a `;` or a `}` ends it there: the character that is read, or one in the
+     * word, which the reading parts at spaces, tabs and line breaks alone. At the end of the
+     * reading, the character that is read is the one after it, and none at the end of the text.
+     */
+    private endValueWord(frame: ValueFrame) {
+        const { word } = frame;
+        frame.word = undefined;
+        if (!word) {
+            return;
+        }
+        const blank = word.text.search(/\s/);
+        const after = this.text.charAt(this.at);
+        if (blank !== -1) {
+            this.listeners.valueWord?.({
+                ...word,
+                text: word.text.substring(0, blank),
+                attribute: frame.attribute,
+            });
+        } else if (isSpace(after) || (after !== '' && ',;}'.includes(after))) {
+            this.listeners.valueWord?.({ ...word, attribute: frame.attribute });
+        }
     }
 
     /** Keeps the value of the attribute of the braces, which ends here. */
@@ -752,7 +793,7 @@ class Reader {
             }
             frame.word = undefined;
         } else if (frame.kind === 'value') {
-            frame.word = undefined;
+            this.endValueWord(frame);
         }
     }
 
