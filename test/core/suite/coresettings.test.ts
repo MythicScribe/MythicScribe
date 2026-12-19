@@ -31,6 +31,7 @@ function givenSettings(fileRegex: Record<string, string | undefined>) {
         attributeAliasUsedInCompletions: () => undefined,
         wikiSource: () => undefined,
         toolHookShown: () => undefined,
+        decorationShown: () => true,
         onDidChange: (listener) => listeners.push(listener),
     };
     return { settings, changed: () => listeners.forEach((listener) => listener()) };

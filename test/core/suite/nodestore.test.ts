@@ -987,6 +987,21 @@ suite('The document store', () => {
             ]);
         });
 
+        test('MythicScribe.decorationOptions turns a kind of mark off, with no new reading', () => {
+            const shown: Record<string, boolean> = {};
+            setSettings(defaultSettings({ decorationShown: (kind) => shown[kind] ?? true }));
+            const shownMarks = () => store.shownMarksOf(a).map(({ kind }) => kind);
+
+            shown.delayTracking = false;
+            assert.deepStrictEqual(shownMarks(), ['createMetaskillDocumentation']);
+
+            shown.createMetaskillDocumentation = false;
+            assert.deepStrictEqual(shownMarks(), []);
+
+            shown.delayTracking = true;
+            assert.deepStrictEqual(shownMarks(), ['delayTracking', 'delayTracking']);
+        });
+
         test('typing within one row drops only the delay of that row', () => {
             assert.strictEqual(store.edited(a, [change([2, 11], [2, 11], '0')]), true);
 

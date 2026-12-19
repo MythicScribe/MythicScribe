@@ -17,7 +17,6 @@ export const heldFindings = new HeldFindings(reportFindingsTo(NodeDiagnosticColl
  */
 export const nodeStore = new NodeStore({
     findings: heldFindings,
-    showMark: (kind) => !!ConfigProvider.registry.decorationOptions.get(kind),
     pathsIgnoreCase: process.platform === 'win32' || process.platform === 'darwin',
 });
 

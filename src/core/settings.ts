@@ -10,6 +10,7 @@ import type {
     CustomDatasetElementType,
     CustomDatasetSource,
     DatasetSource,
+    DecorationKind,
 } from './packageData';
 
 /**
@@ -66,6 +67,11 @@ export interface CoreSettings {
      */
     toolHookShown(key: string): boolean | undefined;
     /**
+     * Whether `MythicScribe.decorationOptions` shows the marks of a kind. Read each time the marks
+     * are drawn, so that a change reaches the next drawing.
+     */
+    decorationShown(kind: DecorationKind): boolean;
+    /**
      * Calls `listener` each time a setting that the core keeps something of may have changed: the
      * file types and the plugins. The levels of the Checks are read each time they are needed.
      */
@@ -75,7 +81,7 @@ export interface CoreSettings {
 /**
  * No setting set: the newest version, every plugin, the data's patterns, no Custom dataset, the
  * defaults of `fileParsingPolicy` in `package.json`, every Check off, no Wiki source, so that
- * links stay as the data writes them, and each Tool hook as its Dataset says.
+ * links stay as the data writes them, each Tool hook as its Dataset says, and every kind of mark.
  */
 const noSettings: CoreSettings = {
     datasetSource: () => undefined,
@@ -93,6 +99,7 @@ const noSettings: CoreSettings = {
     attributeAliasUsedInCompletions: () => undefined,
     wikiSource: () => undefined,
     toolHookShown: () => undefined,
+    decorationShown: () => true,
     onDidChange: () => undefined,
 };
 

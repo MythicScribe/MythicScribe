@@ -16,19 +16,19 @@ import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
 import { type NodeKind } from '@core/fileType';
 import { getLogger } from '@core/log';
 import { getMobVariables } from '@core/schemas/actions/getMobVariables';
-import { isToolHookShown } from '@core/toolHooks';
 import { lookedUpName, optionsAskedOf } from '@core/datasets/datasetsInUse';
 
 import { MythicNode, NodeLink } from './MythicNode';
 import type { NodeInUse, NodesInUse } from './nodesInUse';
 import {
-    type DecorationKind,
     type FileReading,
     lambdaMechanicOf,
     lambdaMechanicsIn,
+    markKindOf,
     NodeFileType,
     NodeMark,
     readNodes,
+    type RowEdit,
 } from './readNodes';
 
 /** A document of Nodes, as the store reads it. */
@@ -280,11 +280,6 @@ export class NodeStore implements NodesInUse {
         private readonly options: {
             /** Where the Findings go. */
             findings?: FindingsReport;
-            /**
-             * Whether `decorationOptions` turns a kind of mark on. All are on by default. A Tool
-             * hook's Mark is shown as `MythicScribe.toolHooks` says, through the core's settings.
-             */
-            showMark?: (kind: DecorationKind) => boolean;
             /**
              * Whether two `file:` URIs whose paths differ only in case name one document, as on
              * the disks of Windows and macOS.
@@ -551,23 +546,16 @@ export class NodeStore implements NodesInUse {
         return this.documents.get(this.keyOf(uri))?.marks ?? [];
     }
 
-    /** The marks of a document that the settings turn on. */
+    /** The marks of a document that the settings turn on, as the kind of each says. */
     shownMarksOf(uri: string): NodeMark[] {
-        const { showMark } = this.options;
-        return this.marksOf(uri).filter((mark) =>
-            mark.kind === 'toolHook'
-                ? isToolHookShown(mark.toolHook.key, mark.toolHook.shown)
-                : !showMark || showMark(mark.kind)
-        );
+        return this.marksOf(uri).filter((mark) => markKindOf(mark).shown(mark));
     }
 
     /**
      * Drops the marks of a document that an edit made wrong, until it is read again, and says
-     * whether it dropped any. A change that adds or takes away a line break moves the rows below
-     * it: every mark from its row down goes, and each Tool hook's Mark above it that opens its
-     * tool with values from its row down, as one of scope `node` on the Node's name, or one of
-     * scope `line` on the first row of a list. One within a row drops the delay of that row, and
-     * each Tool hook's Mark that opens its tool with a value of that row.
+     * whether it dropped any. A change that adds or takes away a line break moves the rows from
+     * its own down; one within a row types in that row. The kind of each mark says which of those
+     * make it wrong (`markKindOf` in `readNodes.ts`).
      */
     edited(uri: string, changes: readonly TextChange[]): boolean {
         const document = this.documents.get(this.keyOf(uri));
@@ -585,16 +573,12 @@ export class NodeStore implements NodesInUse {
             }
         }
         const count = document.marks.length;
-        const movedIn = ({ end }: Range) =>
-            firstMovedRow !== undefined && end.line >= firstMovedRow;
-        const typedIn = ({ start, end }: Range) =>
-            [...typedRows].some((row) => start.line <= row && row <= end.line);
-        document.marks = document.marks.filter(
-            (mark) =>
-                !movedIn(mark.range) &&
-                !(mark.kind === 'delayTracking' && typedRows.has(mark.range.start.line)) &&
-                !(mark.kind === 'toolHook' && (movedIn(mark.reads) || typedIn(mark.reads)))
-        );
+        const edit: RowEdit = {
+            moved: ({ end }) => firstMovedRow !== undefined && end.line >= firstMovedRow,
+            typedIn: ({ start, end }) =>
+                [...typedRows].some((row) => start.line <= row && row <= end.line),
+        };
+        document.marks = document.marks.filter((mark) => !markKindOf(mark).wrongAfter(mark, edit));
         return document.marks.length < count;
     }
 

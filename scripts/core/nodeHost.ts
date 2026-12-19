@@ -14,6 +14,7 @@ import type {
     attributeAliasUsedInCompletions,
     Check,
     CheckLevel,
+    DecorationKind,
 } from '../../src/core/packageData';
 import { type CoreSettings } from '../../src/core/settings';
 
@@ -84,6 +85,8 @@ const checks: Record<Check, CheckLevel> = settings['MythicScribe.checks'].defaul
     Check,
     CheckLevel
 >;
+const decorationOptions: Record<DecorationKind, boolean> =
+    settings['MythicScribe.decorationOptions'].default;
 
 /**
  * The settings that the extension gives the core when the user set none, with `datasetSource`
@@ -108,6 +111,7 @@ export function defaultSettings(more: Partial<CoreSettings> = {}): CoreSettings 
                 attributeAliasUsedInCompletions | undefined,
         wikiSource: () => settings['MythicScribe.wikiSource'].default,
         toolHookShown: () => undefined,
+        decorationShown: (kind) => decorationOptions[kind],
         onDidChange: () => undefined,
         ...more,
     };

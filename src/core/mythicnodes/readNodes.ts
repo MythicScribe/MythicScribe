@@ -1,6 +1,7 @@
 /**
  * Reads the plain text of a file into its Nodes, their Links, the findings and the marks. It
- * draws nothing and warns of nothing: the document store keeps what it gives.
+ * draws nothing and warns of nothing: the document store keeps what it gives, and asks each mark's
+ * kind which edits make it wrong and whether the settings show it (`markKindOf`).
  * Every range is counted from the start of the file.
  */
 import type { Command, Range } from 'vscode-languageserver-types';
@@ -10,8 +11,10 @@ import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
 import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
+import type { DecorationKind } from '@core/packageData';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
-import { type ToolHookMark, toolHookMarks } from '@core/toolHooks';
+import { getSettings } from '@core/settings';
+import { isToolHookShown, type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
     indentPattern,
     keyRows,
@@ -31,9 +34,6 @@ import type { NodesInUse } from './nodesInUse';
 
 /** What a file type needs for its Nodes to be read: its kind of Node, and its Links. */
 export type NodeFileType = LinkFileType & { kind: NodeKind };
-
-/** A kind of mark that a setting of `decorationOptions` turns on, by its name there. */
-export type DecorationKind = 'delayTracking' | 'createMetaskillDocumentation';
 
 /** Something drawn on a range: a text after it, a CodeLens, or both. */
 interface DrawnMark {
@@ -63,6 +63,55 @@ interface ToolHookNodeMark extends DrawnMark {
 
 /** A mark: of a kind of `decorationOptions`, or a Tool hook's. */
 export type NodeMark = DecorationMark | ToolHookNodeMark;
+
+/**
+ * The edits of a document since it was read, as the rows they touch: a change that adds or takes
+ * away a line break moves every row from its own down, and one within a row types in that row.
+ */
+export interface RowEdit {
+    /** Whether the edits moved a row of the range. */
+    moved(range: Range): boolean;
+    /** Whether the edits typed in a row of the range. */
+    typedIn(range: Range): boolean;
+}
+
+/** The rules of a kind of mark. */
+interface MarkKind<M extends NodeMark> {
+    /** Whether the edits made the mark wrong, until the document is read again. */
+    wrongAfter(mark: M, edit: RowEdit): boolean;
+    /** Whether the settings show the mark. */
+    shown(mark: M): boolean;
+}
+
+/** The rules of each kind of mark, by its `kind`. */
+const markKinds: { [K in NodeMark['kind']]: MarkKind<Extract<NodeMark, { kind: K }>> } = {
+    /** A delay goes when its row moves, or is typed in. */
+    delayTracking: {
+        wrongAfter: ({ range }, edit) => edit.moved(range) || edit.typedIn(range),
+        shown: ({ kind }) => getSettings().decorationShown(kind),
+    },
+    /** The CodeLens on a metaskill's name goes when its row moves. */
+    createMetaskillDocumentation: {
+        wrongAfter: ({ range }, edit) => edit.moved(range),
+        shown: ({ kind }) => getSettings().decorationShown(kind),
+    },
+    /**
+     * A Tool hook's Mark goes when its row moves, and when a row of the values that it opens its
+     * tool with moves or is typed in: as one of scope `node` on the Node's name, or one of scope
+     * `line` on the first row of a list, its values can be below it.
+     */
+    toolHook: {
+        wrongAfter: ({ range, reads }, edit) =>
+            edit.moved(range) || edit.moved(reads) || edit.typedIn(reads),
+        shown: ({ toolHook }) => isToolHookShown(toolHook.key, toolHook.shown),
+    },
+};
+
+/** The rules of the kind of a mark: the store asks them of each mark, of any kind. */
+export function markKindOf(mark: NodeMark): MarkKind<NodeMark> {
+    // Each kind's rules take the marks of that kind alone, which `mark.kind` picks.
+    return markKinds[mark.kind] as MarkKind<NodeMark>;
+}
 
 export interface FileReading {
     nodes: MythicNode[];

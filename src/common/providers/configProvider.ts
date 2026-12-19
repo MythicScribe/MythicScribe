@@ -6,10 +6,10 @@ import {
     Check,
     CheckLevel,
     DatasetSource,
+    type DecorationKind,
     LogLevel,
 } from '../../core/packageData';
 import { CallbackProvider } from './callbackProvider';
-import type { DecorationKind } from '../../core/mythicnodes/readNodes';
 import type { CoreSettings } from '../../core/settings';
 import { customDatasetsOfSettings } from '../datasets/customDatasetCommands';
 import { hasWorkspaceSettings } from '../utils/workspaceSettings';
@@ -346,6 +346,7 @@ export const extensionSettings: CoreSettings = {
         ConfigProvider.registry.generic.get('attributeAliasUsedInCompletions'),
     wikiSource: () => ConfigProvider.registry.generic.get('wikiSource'),
     toolHookShown,
+    decorationShown: (kind) => !!ConfigProvider.registry.decorationOptions.get(kind),
     onDidChange(listener) {
         ConfigProvider.registry.fileRegex.registerCallback('configChange', listener);
         ConfigProvider.registry.generic.registerCallback('configChange', listener);
