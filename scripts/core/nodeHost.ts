@@ -10,6 +10,7 @@ import { URI } from 'vscode-uri';
 
 import packageJson from '../../package.json';
 import { type CoreFileSystem, type DatasetHost } from '../../src/core/datasets/datasetHost';
+import { type EnabledPlugins, pluginIsOn } from '../../src/core/enabledPlugins';
 import type {
     attributeAliasUsedInCompletions,
     Check,
@@ -79,8 +80,7 @@ export function nodeDatasetHost({
 const settings = packageJson.contributes.configuration.properties;
 const fileRegex: Record<string, string | undefined> = settings['MythicScribe.fileRegex'].default;
 const fileParsingPolicy = settings['MythicScribe.fileParsingPolicy'].default;
-const enabledPlugins: Record<string, boolean | undefined> =
-    settings['MythicScribe.enabledPlugins'].default;
+const enabledPlugins: EnabledPlugins = settings['MythicScribe.enabledPlugins'].default;
 const checks: Record<Check, CheckLevel> = settings['MythicScribe.checks'].default as Record<
     Check,
     CheckLevel
@@ -95,8 +95,8 @@ const decorationOptions: Record<DecorationKind, boolean> =
 export function defaultSettings(more: Partial<CoreSettings> = {}): CoreSettings {
     return {
         datasetSource: () => 'Local',
-        minecraftVersion: (versions) => versions[0],
-        isPluginEnabled: (plugin) => plugin === undefined || enabledPlugins[plugin] !== false,
+        minecraftVersion: () => settings['MythicScribe.minecraftVersion'].default,
+        isPluginEnabled: (plugin) => pluginIsOn(enabledPlugins, plugin),
         fileRegex: (name) => fileRegex[name],
         alwaysEnabled: () => settings['MythicScribe.alwaysEnabled'].default,
         customDatasets: () => Promise.resolve([]),

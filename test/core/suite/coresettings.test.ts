@@ -17,7 +17,7 @@ function givenSettings(fileRegex: Record<string, string | undefined>) {
     const listeners: (() => void)[] = [];
     const settings: CoreSettings = {
         datasetSource: () => 'Local',
-        minecraftVersion: (versions) => versions[0],
+        minecraftVersion: () => 'latest',
         isPluginEnabled: () => true,
         fileRegex: (name) => fileRegex[name],
         alwaysEnabled: () => false,
@@ -58,7 +58,7 @@ suite('The settings of the core', () => {
     test('until the extension sets settings, the core reads none', () => {
         const settings = settingsBeforeAnySet();
         assert.strictEqual(settings.datasetSource(), undefined);
-        assert.strictEqual(settings.minecraftVersion(['1.21', '1.20']), '1.21');
+        assert.strictEqual(settings.minecraftVersion(), undefined);
         assert.strictEqual(settings.isPluginEnabled('MythicCrucible'), true);
         assert.strictEqual(settings.fileRegex('MythicMobs'), undefined);
         assert.strictEqual(settings.alwaysEnabled(), undefined);

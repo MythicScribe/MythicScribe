@@ -29,11 +29,14 @@ export interface CoreSettings {
     /** Where the Datasets come from. */
     datasetSource(): DatasetSource | undefined;
     /**
-     * The Minecraft version in use, of the versions that the Datasets have, newest first: the
-     * extension resets a setting that names none of them.
+     * `MythicScribe.minecraftVersion`, as written: `latest`, or a version. Which of the Datasets'
+     * versions is used is the core's choice, which the load reports when it lacks this one.
      */
-    minecraftVersion(versions: readonly string[]): string | undefined;
-    /** Whether the elements of a plugin are used: those of no plugin always are. */
+    minecraftVersion(): string | undefined;
+    /**
+     * Whether the elements of a plugin are used: those of no plugin always are, and so are those of
+     * a plugin that `MythicScribe.enabledPlugins` does not name. A read: asking writes nothing.
+     */
     isPluginEnabled(plugin: string | undefined): boolean;
     /** The pattern of `MythicMobs`, or of a file type by its title, if the settings give one. */
     fileRegex(name: string): string | undefined;
@@ -85,7 +88,7 @@ export interface CoreSettings {
  */
 const noSettings: CoreSettings = {
     datasetSource: () => undefined,
-    minecraftVersion: (versions) => versions[0],
+    minecraftVersion: () => undefined,
     isPluginEnabled: () => true,
     fileRegex: () => undefined,
     alwaysEnabled: () => undefined,

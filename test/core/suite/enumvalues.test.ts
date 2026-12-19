@@ -18,11 +18,11 @@ suite('The values of an Enum', () => {
 
     /**
      * Puts these Datasets in use, with this Minecraft version in the settings, and a Custom
-     * dataset of each of the `custom` ones, in their order.
+     * dataset of each of the `custom` ones, in their order: it gives the report of the load.
      */
     function load(datasets: Datasets, minecraftVersion?: string, ...custom: Datasets[]) {
         setSettings(defaultSettings({ minecraftVersion: () => minecraftVersion }));
-        useDatasets(datasets, { custom });
+        return useDatasets(datasets, { custom });
     }
 
     /** Each value of the Enum in use of this name, with its description. */
@@ -77,9 +77,19 @@ suite('The values of an Enum', () => {
         assert.deepStrictEqual(valuesOf('zzzenum'), {});
     });
 
-    test('in a Minecraft version that the data lacks, and with none, an Enum has the values of every version alone', () => {
+    test('a Minecraft version of the setting that the data lacks gives the newest of the data, and the load says so; `latest` and one that the data has do not', () => {
+        const datasets = ofEnum({ values: { NEW: { description: '', versions: ['3'] } } });
+
+        assert.strictEqual(load(datasets, '99').minecraftVersionNotFound, true);
+        assert.deepStrictEqual(valuesOf('zzzenum'), { NEW: '' });
+        assert.strictEqual(load(datasets, 'latest').minecraftVersionNotFound, false);
+        assert.deepStrictEqual(valuesOf('zzzenum'), { NEW: '' });
+        assert.strictEqual(load(datasets, '1').minecraftVersionNotFound, false);
+        assert.deepStrictEqual(valuesOf('zzzenum'), {});
+    });
+
+    test('with data that lists no Minecraft version, the setting is kept: in a version that no value has, and with none, an Enum has the values of every version alone', () => {
         const datasets: Datasets = {
-            minecraftVersions,
             enums: {
                 zzzenum: {
                     values: {
@@ -94,7 +104,7 @@ suite('The values of an Enum', () => {
             },
         };
 
-        load(datasets, '99');
+        assert.strictEqual(load(datasets, '99').minecraftVersionNotFound, false);
         assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: '' });
         load(datasets);
         assert.deepStrictEqual(valuesOf('zzzenum'), { ALWAYS: '' });

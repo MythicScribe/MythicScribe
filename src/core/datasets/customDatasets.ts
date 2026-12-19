@@ -466,6 +466,25 @@ export function customSpecialCharacters(files: DatasetOfCustom[]): SpecialCharac
     return ofKind(files, 'special characters').map(({ specialCharacters }) => specialCharacters);
 }
 
+/**
+ * The Plugins of the Mechanics, the Placeholder Datasets and the File types of the Custom
+ * datasets, in their order, as they write them: a Plugin may come more than once.
+ */
+export function customPlugins(files: DatasetOfCustom[]): string[] {
+    return files.flatMap((file) => {
+        switch (file.kind) {
+            case 'mechanics':
+                return file.mechanics.map(({ plugin }) => plugin);
+            case 'placeholders':
+                return [file.plugin];
+            case 'file type':
+                return [file.fileType.plugin];
+            default:
+                return [];
+        }
+    });
+}
+
 /** Those of a kind, in their order. */
 function ofKind<Kind extends DatasetOfCustom['kind']>(
     files: DatasetOfCustom[],

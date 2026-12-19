@@ -29,6 +29,7 @@ import {
     registryOf,
     withSpecialCharactersTurnedBack,
     datasetsInUse,
+    type LoadReport,
 } from '../../../src/core/datasets/datasetsInUse';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
@@ -175,10 +176,12 @@ suite('Custom datasets in the Dataset shape', () => {
         return URI.file(file).toString();
     }
 
-    /** Loads the shipped Datasets with these Custom datasets, as the extension does. */
-    async function load(...entries: CustomDataset[]) {
+    /** Loads the shipped Datasets with these Custom datasets, as the extension does: its report. */
+    async function load(...entries: CustomDataset[]): Promise<LoadReport> {
         customDatasets = entries;
-        assert.ok(await readAndUseDatasets(nodeDatasetHost(folder)));
+        const report = await readAndUseDatasets(nodeDatasetHost(folder));
+        assert.ok(report, 'a later load replaced it');
+        return report;
     }
 
     /** An entry of the setting without `elementType`, which is read by its content. */
@@ -1114,7 +1117,7 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual(errors, []);
     });
 
-    test('turning Plugins on and off asks of each Placeholder Dataset its Plugin as the data names it, so MythicScribe.enabledPlugins gains no lower-case key', async function () {
+    test('turning Plugins on and off asks of each Placeholder Dataset its Plugin as the data names it, which the load reports, so MythicScribe.enabledPlugins gains no lower-case key', async function () {
         this.timeout(60000);
         const entry = entryOf(
             'askedplugins.json',
@@ -1125,11 +1128,12 @@ suite('Custom datasets in the Dataset shape', () => {
         const plugins = [...pluginsWithPlaceholders(), 'ZzzPlugin'];
         await load(entry);
         disabled = new Set(plugins);
-        await load(entry);
+        const report = await load(entry);
 
         for (const plugin of plugins) {
             assert.ok(asked.has(plugin), plugin);
-            const otherCase = [...asked].filter(
+            assert.ok(report.plugins.includes(plugin), plugin);
+            const otherCase = [...asked, ...report.plugins].filter(
                 (name) => name !== plugin && name.toLowerCase() === plugin.toLowerCase()
             );
             assert.deepStrictEqual(otherCase, [], plugin);

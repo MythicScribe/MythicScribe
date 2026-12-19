@@ -1,0 +1,90 @@
+import * as assert from 'assert';
+
+import { registryOf } from '../../../src/core/datasets/datasetsInUse';
+import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
+import {
+    type EnabledPlugins,
+    pluginIsOn,
+    pluginsTurnedOnOrOff,
+    withPluginsFound,
+} from '../../../src/core/enabledPlugins';
+import { setSettings } from '../../../src/core/settings';
+import { defaultSettings } from '../defaultSettings';
+import { useDatasets } from '../useDatasets';
+
+/** A Mechanic of this name and Plugin, with no attributes. */
+function mechanicOf(name: string, plugin: string): Mechanic {
+    return { plugin, class: name, name: [name], description: '', link: '', attributes: [] };
+}
+
+// `MythicScribe.enabledPlugins`: which Plugins it turns on, and what a load adds to it.
+suite('The enabled plugins', () => {
+    teardown(() => {
+        setSettings(defaultSettings());
+        useDatasets();
+    });
+
+    /** Puts these Datasets in use as the extension does, with this `MythicScribe.enabledPlugins`. */
+    function useWith(setting: EnabledPlugins, ...args: Parameters<typeof useDatasets>) {
+        setSettings(defaultSettings({ isPluginEnabled: (plugin) => pluginIsOn(setting, plugin) }));
+        return useDatasets(...args);
+    }
+
+    test('a Plugin that the setting does not name is on, and the load names every Plugin of its Datasets, to be added to the setting', () => {
+        const setting = { A: false };
+        const report = useWith(
+            setting,
+            {
+                plugins: ['A', 'B'],
+                objects: { mechanic: { A: [mechanicOf('aaa', 'A')], B: [mechanicOf('bbb', 'B')] } },
+            },
+            { shipped: ['objectTypes'] }
+        );
+
+        const mechanics = registryOf('mechanic')!;
+        assert.strictEqual(mechanics.getMechanicByName('aaa'), undefined, 'A is on');
+        assert.ok(mechanics.getMechanicByName('bbb'), 'B is off');
+        assert.deepStrictEqual(report.plugins, ['A', 'B']);
+        assert.deepStrictEqual(withPluginsFound(setting, report.plugins), { A: false, B: true });
+    });
+
+    test('the load names the Plugins of the Custom datasets’ Mechanics, Placeholders and File types, each once, after the built-in ones, even those turned off', () => {
+        const report = useWith(
+            { C: false },
+            { plugins: ['A'] },
+            {
+                shipped: ['objectTypes'],
+                custom: [
+                    { objects: { mechanic: { C: [mechanicOf('ccc', 'C')] } } },
+                    {
+                        placeholders: {
+                            D: { 'zzz.name': { aliases: [], description: '', returnType: 'X' } },
+                        },
+                        fileTypes: { zzz: { title: 'Zzz', plugin: 'E', folder: 'Zzzs' } },
+                        objects: { mechanic: { A: [mechanicOf('aaa', 'A')] } },
+                    },
+                ],
+            }
+        );
+
+        assert.deepStrictEqual(report.plugins, ['A', 'C', 'D', 'E']);
+    });
+
+    test('the setting gains nothing when it names every Plugin found, whatever it turns off', () => {
+        assert.strictEqual(withPluginsFound({ A: false, B: true }, ['B', 'A']), undefined);
+    });
+
+    suite('a change of the setting', () => {
+        test('that turns a Plugin off, or back on by no longer naming it, turns it on or off', () => {
+            assert.strictEqual(pluginsTurnedOnOrOff({ A: true }, { A: false }), true);
+            assert.strictEqual(pluginsTurnedOnOrOff({}, { A: false }), true);
+            assert.strictEqual(pluginsTurnedOnOrOff({ A: false, B: true }, { B: true }), true);
+        });
+
+        test('that only adds or drops Plugins that are on, as a load writes them, turns none on or off', () => {
+            assert.strictEqual(pluginsTurnedOnOrOff({ A: false }, { A: false, B: true }), false);
+            assert.strictEqual(pluginsTurnedOnOrOff({ A: false, B: true }, { A: false }), false);
+            assert.strictEqual(pluginsTurnedOnOrOff({}, {}), false);
+        });
+    });
+});

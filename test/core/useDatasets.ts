@@ -1,5 +1,5 @@
 import { type DatasetOfCustom, datasetsOfCustomFile } from '../../src/core/datasets/customDatasets';
-import { builtInFileOf, putInUse } from '../../src/core/datasets/datasetsInUse';
+import { builtInFileOf, type LoadReport, putInUse } from '../../src/core/datasets/datasetsInUse';
 import {
     type BuiltInDatasets,
     builtInDatasets,
@@ -30,12 +30,13 @@ export interface DatasetsToUse {
  * The one way the tests put a set of Datasets in use, as the loader puts one (`putInUse`): the
  * sections of the shipped Datasets that `shipped` names, read once per process, with these Datasets
  * in place of those of their kind and name, then the Custom datasets. With nothing given, an empty
- * set. It replaces the whole set in use: nothing of the one before stays.
+ * set. It replaces the whole set in use: nothing of the one before stays. It gives the report of
+ * `putInUse`.
  */
 export function useDatasets(
     datasets: Datasets = {},
     { shipped = [], custom = [], read = [] }: DatasetsToUse = {}
-): void {
+): LoadReport {
     const file = shipped.length > 0 ? readShippedFile() : undefined;
     const from =
         shipped === 'all'
@@ -43,7 +44,7 @@ export function useDatasets(
             : builtInDatasets(
                   Object.fromEntries(shipped.map((section) => [section, file!.datasets[section]]))
               );
-    putInUse({
+    return putInUse({
         builtIn: builtInFileOf(withDatasets(from, datasets), file?.build),
         custom: [
             ...custom.flatMap((each, index) =>

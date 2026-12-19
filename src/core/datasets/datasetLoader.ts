@@ -8,6 +8,7 @@ import {
     builtInFileOf,
     type DatasetFiles,
     datasetsInUse,
+    type LoadReport,
     putInUse,
 } from './datasetsInUse';
 import { builtInDatasets, type PublishedDatasets } from './publishedDatasets';
@@ -41,20 +42,21 @@ export function builtInBuild(): number | undefined {
  * Reads a whole new set of Datasets, the built-in ones and the Custom datasets, then puts it in
  * use at once, in place of the old one, and tells the {@link onDidPutInUse} listeners: the
  * documents are not scanned again. Until then the old set stays in use, and nothing of it stays
- * after. It is false when a later load started meanwhile, whose set is put in use instead.
+ * after. It gives the report of the new set (`putInUse`), for the extension to write the settings,
+ * and none when a later load started meanwhile, whose set is put in use instead.
  * When no Published datasets can be read, the built-in Datasets in use stay, with the new Custom
  * datasets: broken data never replaces working data.
  * The host gives the copies of the Published datasets, and reads the files of the Custom datasets.
  */
-export async function readAndUseDatasets(host: DatasetHost): Promise<boolean> {
+export async function readAndUseDatasets(host: DatasetHost): Promise<LoadReport | undefined> {
     const load = ++latestLoad;
     const time = timeCounter();
     const files = await readDatasetFiles(host);
     if (load !== latestLoad) {
         getLogger().debug('A later load of the Datasets replaces this one');
-        return false;
+        return undefined;
     }
-    useDatasets(files);
+    const report = useDatasets(files);
     // The bench, scripts/bench/scan.ts, parses this line.
     getLogger().debug('Loaded the Datasets in', time.stop());
     for (const listener of putInUseListeners) {
@@ -65,7 +67,7 @@ export async function readAndUseDatasets(host: DatasetHost): Promise<boolean> {
         }
     }
     markLoaded();
-    return true;
+    return report;
 }
 
 async function readDatasetFiles(host: DatasetHost): Promise<DatasetFiles> {
@@ -76,7 +78,8 @@ async function readDatasetFiles(host: DatasetHost): Promise<DatasetFiles> {
     const inUse = datasetsInUse().files;
     if (!published && inUse) {
         getLogger().warn('No Published datasets could be read: the built-in Datasets in use stay');
-        return { builtIn: inUse.builtIn, custom };
+        // Their Minecraft version is chosen again, from the setting as it is now.
+        return { builtIn: builtInFileOf(inUse.builtIn.datasets, inUse.builtIn.build), custom };
     }
     return { builtIn: readBuiltInFile(published), custom };
 }
@@ -87,13 +90,15 @@ function readBuiltInFile(published: PublishedDatasets | undefined): BuiltInFile 
 }
 
 /**
- * Puts a new set of Datasets in use, in one step. If an error stops its build, it logs the error,
- * and the set in use before stays: no one sees a set made of parts of both.
+ * Puts a new set of Datasets in use, in one step, and gives its report. If an error stops its
+ * build, it logs the error, and the set in use before stays: no one sees a set made of parts of
+ * both. The report then says nothing: no Plugin, and no version to reset.
  */
-function useDatasets(files: DatasetFiles): void {
+function useDatasets(files: DatasetFiles): LoadReport {
     try {
-        putInUse(files);
+        return putInUse(files);
     } catch (error) {
         getLogger().error(error, "Couldn't load the new Datasets: the ones in use before stay");
+        return { plugins: [], minecraftVersionNotFound: false };
     }
 }

@@ -35,6 +35,7 @@ import {
     customFileTypes,
     customObjectTypes,
     customPlaceholders,
+    customPlugins,
     customSchemas,
     customSpecialCharacters,
     customWikiSources,
@@ -57,6 +58,8 @@ export interface BuiltInFile {
     build: number | undefined;
     /** The Minecraft version whose Enums are in use, of those the Published datasets have. */
     minecraftVersion: string | undefined;
+    /** Whether the version of `MythicScribe.minecraftVersion` was not among them. */
+    minecraftVersionNotFound: boolean;
     datasets: BuiltInDatasets;
 }
 
@@ -82,13 +85,34 @@ export interface DatasetsInUse {
     readonly fileTypes: FileTypes;
 }
 
-/** The built-in Datasets of a file of build `build`, with their Enums for the Minecraft version. */
+/**
+ * The built-in Datasets of a file of build `build`, with their Enums for the Minecraft version of
+ * the settings, chosen now ({@link minecraftVersionOf}).
+ */
 export function builtInFileOf(datasets: BuiltInDatasets, build?: number): BuiltInFile {
     return {
         build,
-        minecraftVersion: getSettings().minecraftVersion(datasets.minecraftVersions),
+        ...minecraftVersionOf(getSettings().minecraftVersion(), datasets.minecraftVersions),
         datasets,
     };
+}
+
+/**
+ * The Minecraft version of the setting, of the versions that the Datasets have, newest first:
+ * `latest`, or no setting, is the newest of them, and so is a version that they lack, which the
+ * extension then resets. When they list none, the setting is kept, for the next load.
+ */
+function minecraftVersionOf(
+    setting: string | undefined,
+    versions: readonly string[]
+): Pick<BuiltInFile, 'minecraftVersion' | 'minecraftVersionNotFound'> {
+    if (setting === undefined || setting === 'latest') {
+        return { minecraftVersion: versions[0], minecraftVersionNotFound: false };
+    }
+    if (versions.length === 0 || versions.includes(setting)) {
+        return { minecraftVersion: setting, minecraftVersionNotFound: false };
+    }
+    return { minecraftVersion: versions[0], minecraftVersionNotFound: true };
 }
 
 let inUse = built(undefined);
@@ -109,14 +133,43 @@ export function datasetsInUse(): DatasetsInUse {
  * Schemas. The Composed Enums read each part that comes after them once it is built. The Custom
  * datasets come after the built-in ones, so that theirs win.
  */
-export function putInUse(files: DatasetFiles): void {
+export function putInUse(files: DatasetFiles): LoadReport {
     inUse = built(files);
+    return reportOf(files);
+}
+
+/** What putting a set of Datasets in use tells the extension, which writes the settings. */
+export interface LoadReport {
+    /**
+     * Each Plugin that its Datasets name, once, in their order: those that the built-in Datasets
+     * list (`plugins`), then the Plugins of the Custom datasets' Mechanics, Placeholders and File
+     * types, whether or not `MythicScribe.enabledPlugins` turns them off.
+     */
+    plugins: string[];
+    /**
+     * Whether `MythicScribe.minecraftVersion` named a version that the built-in Datasets lack, so
+     * that the newest of theirs is in use: the extension resets the setting.
+     */
+    minecraftVersionNotFound: boolean;
+}
+
+/** The report of these files. */
+function reportOf({ builtIn, custom }: DatasetFiles): LoadReport {
+    return {
+        plugins: [...new Set([...builtIn.datasets.plugins, ...customPlugins(custom)])],
+        minecraftVersionNotFound: builtIn.minecraftVersionNotFound,
+    };
 }
 
 /** The set of these files: an empty one for none. */
 function built(files: DatasetFiles | undefined): DatasetsInUse {
     const { builtIn, custom } = files ?? {
-        builtIn: { build: undefined, minecraftVersion: undefined, datasets: builtInDatasets() },
+        builtIn: {
+            build: undefined,
+            minecraftVersion: undefined,
+            minecraftVersionNotFound: false,
+            datasets: builtInDatasets(),
+        },
         custom: [],
     };
     const { datasets, minecraftVersion } = builtIn;

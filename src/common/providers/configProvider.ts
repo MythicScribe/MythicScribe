@@ -11,6 +11,7 @@ import {
 } from '../../core/packageData';
 import { CallbackProvider } from './callbackProvider';
 import type { CoreSettings } from '../../core/settings';
+import { type EnabledPlugins, pluginIsOn, withPluginsFound } from '../../core/enabledPlugins';
 import { customDatasetsOfSettings } from '../datasets/customDatasetCommands';
 import { hasWorkspaceSettings } from '../utils/workspaceSettings';
 
@@ -187,125 +188,68 @@ export const ConfigProvider = new ConfigProviderImpl();
 // }
 
 /**
- * The Minecraft version of the setting, of the versions that the Datasets have, newest first:
- * `latest` is the newest of them. A version that they lack resets the setting to `latest`,
- * unless they have none.
+ * Resets `MythicScribe.minecraftVersion` to its default, `latest`, in the scope that set it, and
+ * logs it: what the extension does when the load reports that the Datasets lack its version.
  */
-function getMinecraftVersion(versions: readonly string[]): string | undefined {
+export async function resetMinecraftVersion(): Promise<void> {
     const config = vscode.workspace.getConfiguration('MythicScribe');
-    const value = ConfigProvider.registry.generic.get('minecraftVersion');
-
-    if (value === 'latest') {
-        return versions[0];
+    const inspected = config.inspect<string>('minecraftVersion');
+    let target: vscode.ConfigurationTarget;
+    if (inspected?.workspaceFolderValue !== undefined) {
+        target = vscode.ConfigurationTarget.WorkspaceFolder;
+    } else if (inspected?.workspaceValue !== undefined) {
+        target = vscode.ConfigurationTarget.Workspace;
+    } else {
+        target = vscode.ConfigurationTarget.Global;
     }
-    // The list could not be read: the setting is kept for the next load.
-    if (versions.length === 0) {
-        return typeof value === 'string' ? value : undefined;
-    }
-
-    // Check if the value is invalid
-    if (typeof value !== 'string' || !versions.includes(value)) {
-        const inspected = config.inspect<string>('minecraftVersion');
-        let target: vscode.ConfigurationTarget | undefined;
-
-        // Determine the scope where the value is defined
-        if (inspected?.workspaceFolderValue !== undefined) {
-            target = vscode.ConfigurationTarget.WorkspaceFolder;
-        } else if (inspected?.workspaceValue !== undefined) {
-            target = vscode.ConfigurationTarget.Workspace;
-        } else {
-            target = vscode.ConfigurationTarget.Global;
-        }
-
-        // Update the value only in the defined scope
-        config.update('minecraftVersion', undefined, target);
-        getLogger().warn(
-            'Invalid MythicScribe.minecraftVersion configuration value detected. Resetting to default value "latest".'
-        );
-        return versions[0];
-    }
-
-    return value;
+    getLogger().warn(
+        'Invalid MythicScribe.minecraftVersion configuration value detected. Resetting to default value "latest".'
+    );
+    await config.update('minecraftVersion', undefined, target);
 }
 
-function getEnabledPlugins(): { [key: string]: boolean } {
-    const config = vscode.workspace.getConfiguration('MythicScribe');
-    return config.get<{ [key: string]: boolean }>('enabledPlugins') || {};
-}
-
-let enabledPluginsCacheWasModified = false;
-/** Read at the first question, so that importing this file reads no setting. */
-let enabledPluginsCache: { [key: string]: boolean | undefined } | undefined;
-function getEnabledPluginsCache(): { [key: string]: boolean | undefined } {
-    enabledPluginsCache ??= getEnabledPlugins();
-    return enabledPluginsCache;
-}
-function setEnabledPlugin(plugin: string, enabled: boolean = true) {
-    getEnabledPluginsCache()[plugin] = enabled;
-    enabledPluginsCacheWasModified = true;
-}
-
-/**
- * Reads `MythicScribe.enabledPlugins` again, in place of what was read before: whether that turned
- * a plugin on or off. A plugin that the setting does not name is on, so those that a load found
- * stay, to be written by {@link finallySetEnabledPlugins}.
- */
-export function readEnabledPluginsAgain(): boolean {
-    const before = getEnabledPluginsCache();
-    const after: { [key: string]: boolean | undefined } = {
-        ...Object.fromEntries(Object.entries(before).filter(([, enabled]) => enabled === true)),
-        ...getEnabledPlugins(),
-    };
-    enabledPluginsCache = after;
-    return Object.keys({ ...before, ...after }).some(
-        (plugin) => (before[plugin] ?? true) !== (after[plugin] ?? true)
+/** `MythicScribe.enabledPlugins`, read now. */
+function readEnabledPlugins(): EnabledPlugins {
+    return (
+        vscode.workspace.getConfiguration('MythicScribe').get<EnabledPlugins>('enabledPlugins') ??
+        {}
     );
 }
 
 /**
- * Writes the plugins that a load found into `MythicScribe.enabledPlugins`: in the workspace
- * settings, or in the user settings when no folder is open, as there are no workspace settings then.
+ * `MythicScribe.enabledPlugins` as last read: at the first question, so that importing this file
+ * reads no setting, then again at each change of it ({@link readEnabledPluginsAgain}). A load asks
+ * it of each Mechanic, so it is not read each time.
  */
-export async function finallySetEnabledPlugins() {
-    if (enabledPluginsCacheWasModified) {
-        const target = hasWorkspaceSettings() ? undefined : vscode.ConfigurationTarget.Global;
-        await vscode.workspace
-            .getConfiguration('MythicScribe')
-            .update('enabledPlugins', getEnabledPluginsCache(), target);
-        enabledPluginsCacheWasModified = false;
-    }
+let enabledPlugins: EnabledPlugins | undefined;
+function enabledPluginsRead(): EnabledPlugins {
+    enabledPlugins ??= readEnabledPlugins();
+    return enabledPlugins;
 }
 
 /**
- * Determines whether a specified plugin is enabled.
- *
- * If the plugin is not specified (`undefined`), it is considered enabled by default.
- * If the plugin's enabled state is cached, the cached value is returned.
- * Otherwise, the function checks the enabled plugins list, updates the cache,
- * and returns the plugin's enabled state.
- *
- * @param plugin - The name of the plugin to check, or `undefined` to default to enabled.
- * @returns `true` if the plugin is enabled, `false` otherwise.
+ * Reads `MythicScribe.enabledPlugins` again, in place of what was read before: it gives both, for
+ * the caller to ask whether the change turned a plugin on or off.
  */
-function isPluginEnabled(plugin: string | undefined) {
-    if (plugin === undefined) {
-        return true;
-    }
-    const cache = getEnabledPluginsCache();
-    if (cache[plugin] !== undefined) {
-        return cache[plugin];
-    }
+export function readEnabledPluginsAgain(): { before: EnabledPlugins; after: EnabledPlugins } {
+    const before = enabledPluginsRead();
+    enabledPlugins = readEnabledPlugins();
+    return { before, after: enabledPlugins };
+}
 
-    const enabledPlugins = getEnabledPlugins();
-    const maybePlugin = enabledPlugins[plugin];
-
-    if (maybePlugin === undefined) {
-        setEnabledPlugin(plugin, true);
-        return true;
+/**
+ * Adds to `MythicScribe.enabledPlugins` each of these plugins, found by a load, that it does not
+ * name, as on, and writes it only when it added one: in the workspace settings, or in the user
+ * settings when no folder is open, as there are no workspace settings then.
+ */
+export async function addPluginsFound(plugins: readonly string[]): Promise<void> {
+    const added = withPluginsFound(readEnabledPlugins(), plugins);
+    if (added) {
+        const target = hasWorkspaceSettings() ? undefined : vscode.ConfigurationTarget.Global;
+        await vscode.workspace
+            .getConfiguration('MythicScribe')
+            .update('enabledPlugins', added, target);
     }
-
-    cache[plugin] = maybePlugin;
-    return maybePlugin;
 }
 
 /** The level of a Check in `MythicScribe.checks`: one that is not a level is `off`. */
@@ -330,8 +274,8 @@ function toolHookShown(key: string): boolean | undefined {
 /** The settings that the core reads, from those of the extension: `activate` gives them to it. */
 export const extensionSettings: CoreSettings = {
     datasetSource: () => ConfigProvider.registry.generic.get('datasetSource'),
-    minecraftVersion: getMinecraftVersion,
-    isPluginEnabled,
+    minecraftVersion: () => ConfigProvider.registry.generic.get('minecraftVersion'),
+    isPluginEnabled: (plugin) => pluginIsOn(enabledPluginsRead(), plugin),
     fileRegex: (name) => ConfigProvider.registry.fileRegex.get(name),
     alwaysEnabled: () => ConfigProvider.registry.generic.get('alwaysEnabled'),
     customDatasets: customDatasetsOfSettings,
