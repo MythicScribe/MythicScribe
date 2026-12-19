@@ -1,5 +1,5 @@
 import type { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
-import type { MythicNode } from '@core/mythicnodes/MythicNode';
+import type { NodeInUse } from '@core/mythicnodes/nodesInUse';
 import type { SchemaElement } from '@core/objectInfos';
 import { outgoingMarkdown } from '@core/outgoingUrls';
 import { headingOf } from '@core/datasets/datasetsInUse';
@@ -19,7 +19,7 @@ function hoverText<Subject extends unknown[]>(
 
 /** The hover of a Node: its description, if it has one, over a rule, then its kind. */
 export const nodeHoverText = hoverText(
-    (node: MythicNode) =>
+    (node: NodeInUse) =>
         (node.description.text !== '' ? node.description.text + '\n---\n' : ``) +
         `Type: ${node.type.replace(/s$/, '')}\n\n`
 );

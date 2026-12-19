@@ -5,8 +5,8 @@ import * as vscode from 'vscode';
 
 import { waitFor, waitForMythicScript } from '..';
 
-// The extension itself runs here, on the data it ships with: Go to Definition, hover and the
-// warnings all find Links with one module.
+// The extension itself runs here, on the data it ships with: Go to Definition and the warnings
+// find Links with one module, as the hover does (test/core/suite/hover.test.ts).
 suite('Links in the editor', () => {
     const MOB = 'mobs/testmob.yml';
     const SKILL = 'skills/testskill.yml';
@@ -55,18 +55,6 @@ suite('Links in the editor', () => {
                     : [target.uri, target.range];
             return `${path.basename(uri.fsPath)}:${range.start.line}`;
         });
-    }
-
-    async function hover(document: vscode.TextDocument, at: vscode.Position): Promise<string> {
-        const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
-            'vscode.executeHoverProvider',
-            document.uri,
-            at
-        );
-        return hovers
-            .flatMap(({ contents }) => contents as vscode.MarkdownString[])
-            .map(({ value }) => value)
-            .join('\n');
     }
 
     function warnings(document: vscode.TextDocument): string[] {
@@ -126,7 +114,6 @@ suite('Links in the editor', () => {
 
             const zed = find(document, 'Zed', 1);
             assert.deepStrictEqual(await targets(document, zed), ['testmob.yml:0']);
-            assert.match(await hover(document, zed), /Type: mob/);
         });
 
         test('an option of spells names metaskills: `ChildSpells`', async () => {
@@ -138,7 +125,6 @@ suite('Links in the editor', () => {
             // The second `Child` is now in `ChildSpells`.
             const child = find(document, 'Child', 2);
             assert.deepStrictEqual(await targets(document, child), ['testskill.yml:0']);
-            assert.match(await hover(document, child), /Type: metaskill/);
         });
 
         test('a condition action is a whole word (B16)', async () => {

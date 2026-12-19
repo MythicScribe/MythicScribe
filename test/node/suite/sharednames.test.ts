@@ -4,7 +4,6 @@ import * as vscode from 'vscode';
 import { URI } from 'vscode-uri';
 
 import { completionProvider } from '../../../src/common/completions/completionProvider';
-import { hoverProvider } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
@@ -12,7 +11,6 @@ import { setSettings } from '../../../src/core/settings';
 import { toVsCompletionItem } from '../../../src/common/utils/vscodeValues';
 import {
     completionProviderOf,
-    hoverProviderOf,
     newFile,
     useEditorDatasets,
     useShippedDatasets,
@@ -50,22 +48,6 @@ function offered(): string[] {
         .map(({ label }) =>
             typeof label === 'string' ? label : `${label.label} (${label.description})`
         );
-}
-
-/** The text of the hover at the `|` in the text of a mob file. */
-async function hoverAt(textWithCursor: string): Promise<string> {
-    const offset = textWithCursor.indexOf('|');
-    const document = await newFile(
-        textWithCursor.slice(0, offset) + textWithCursor.slice(offset + 1)
-    );
-    const hover = await hoverProviderOf(hoverProvider).provideHover(
-        document,
-        document.positionAt(offset),
-        new vscode.CancellationTokenSource().token
-    );
-    return (hover?.contents ?? [])
-        .map((content) => (content instanceof vscode.MarkdownString ? content.value : ''))
-        .join('\n');
 }
 
 /** The labels of the attributes offered at the end of the text of a mob file. */
@@ -124,24 +106,12 @@ suite('Shared names', () => {
         ]);
     });
 
-    test('on a Shared name, hover shows both Mechanics, one after the other', async () => {
-        const hover = await hoverAt('Zed:\n  Skills:\n  - sh|are{amount=1}');
-        const first = hover.indexOf(`the share of ${PLUGIN_A}`);
-        const second = hover.indexOf(`the Share of ${PLUGIN_B}`);
-        assert.ok(first >= 0 && second > first, hover);
-        assert.ok(hover.indexOf(`Plugin: ${PLUGIN_A}`) < hover.indexOf(`Plugin: ${PLUGIN_B}`));
-    });
-
     test('on a Shared name, the attributes of both Mechanics are offered, and one of either is no warning', async () => {
         assert.deepStrictEqual((await attributesAtEnd('Zed:\n  Skills:\n  - share{')).sort(), [
             'amount',
             'power',
             'radius',
         ]);
-        assert.match(
-            await hoverAt('Zed:\n  Skills:\n  - share{power=1;rad|ius=2}'),
-            /Attribute.*\n.*radius/
-        );
         assert.deepStrictEqual(
             findingsOf('Zed:\n  Type: ZOMBIE\n  Skills:\n  - share{power=1;radius=2}'),
             []

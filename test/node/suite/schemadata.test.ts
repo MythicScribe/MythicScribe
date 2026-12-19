@@ -41,19 +41,6 @@ suite('Schemas of the real data', () => {
         return list.items.map(({ label }) => (typeof label === 'string' ? label : label.label));
     }
 
-    async function hover(file: string, text: string): Promise<string> {
-        const editor = await open(file, splitCursor(text).text);
-        const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
-            'vscode.executeHoverProvider',
-            editor.document.uri,
-            cursorIn(text)
-        );
-        return hovers
-            .flatMap(({ contents }) => contents as vscode.MarkdownString[])
-            .map(({ value }) => value)
-            .join('\n');
-    }
-
     async function assertCompletions(
         file: string,
         text: string,
@@ -121,14 +108,6 @@ suite('Schemas of the real data', () => {
         await assertCompletions(MOB, 'a:\n  Skills:\n  - message ~|', 'onSpawn');
     });
 
-    test('the hover of an option in a section', async () => {
-        assert.match(await hover(MOB, 'a:\n  BossBar:\n    Ti|tle: x'), /title/i);
-    });
-
-    test('the hover of an option below a chosen name', async () => {
-        assert.match(await hover(MOB, 'a:\n  Trades:\n    first:\n      Max|Uses: 1'), /MaxUses/);
-    });
-
     test('the Triggers of a key of its own type', async () => {
         const found = await completions(ITEM, 'a:\n  FurnitureSkills:\n  - message ~|');
         assert.ok(found.includes('onInteract'), found.slice(0, 40).join());
@@ -138,7 +117,6 @@ suite('Schemas of the real data', () => {
     test('a file that is one entry', async () => {
         const CONFIG = 'config/config-mobs.yml';
         await assertCompletions(CONFIG, 'Configuration:\n  |', 'Mobs');
-        assert.match(await hover(CONFIG, 'Config|uration:\n  Mobs:\n'), /Configuration/);
     });
 
     test('a file whose top-level keys are sections of entries', async () => {
@@ -166,7 +144,6 @@ suite('Schemas of the real data', () => {
         const NONE = 'files/notype.yml';
         const lines = await completions(NONE, 'a:\n  Skills:\n  - |');
         assert.ok(!lines.includes('message'), lines.slice(0, 40).join());
-        assert.strictEqual(await hover(NONE, 'a:\n  Skills:\n  - mess|age{m=hi}'), '');
         await assertCompletions(NONE, 'a:\n  Skills:\n  - message{m=<|', 'caster');
     });
 
@@ -175,12 +152,6 @@ suite('Schemas of the real data', () => {
         return `Set:\n  Bonuses:\n  - ${fields}`;
     }
     const SETS = 'equipment-sets.yml';
-
-    test('the hover of each field of a list entry (B19)', async () => {
-        assert.match(await hover(SETS, bonus('Pie|ces: 2')), /pieces of the set/);
-        const stats = bonus('Pieces: 2\n    Sta|ts:\n    - HEALTH 5 ADDITIVE');
-        assert.match(await hover(SETS, stats), /stats granted/);
-    });
 
     test('a new line in a list entry (B19)', async () => {
         await assertCompletions(SETS, bonus('Pieces: 2\n    |'), 'Stats', 'Skills');
@@ -253,23 +224,6 @@ suite('Schemas of the real data', () => {
         const mechanics = await completions(MOB, 'a:\n  Skills:\n  - |');
         assert.ok(mechanics.includes('potion'), mechanics.slice(0, 40).join());
         assert.ok(!mechanics.includes('night_vision'));
-    });
-
-    test('the hover of a consume effect and of its attributes', async () => {
-        const potion = await hover(ITEM, effect('pot|ion{type=SPEED}'));
-        assert.match(potion, /Consume Effect/);
-        assert.match(potion, /ConsumeEffects\/Potion[?)]/);
-        assert.match(await hover(ITEM, effect('potion{cha|nce=1}')), /probability, chance, c/);
-        const speed = await hover(ITEM, effect('spe|ed{duration=60}'));
-        assert.match(speed, /`speed`/);
-        assert.match(speed, /ConsumeEffects\/PotionEffect/);
-        assert.match(await hover(ITEM, effect('speed{dura|tion=60}')), /in ticks/);
-    });
-
-    test('the hover of the mechanic of the same name', async () => {
-        const potion = await hover(MOB, 'a:\n  Skills:\n  - pot|ion{type=SPEED}');
-        assert.match(potion, /Mechanics\/potion/i);
-        assert.doesNotMatch(potion, /Consume Effect/);
     });
 
     test('the condition actions, and what one takes', async () => {

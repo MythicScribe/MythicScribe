@@ -1,9 +1,6 @@
 import * as assert from 'assert';
 
-import * as vscode from 'vscode';
-
 import { aliasErrors, checkDatasetShape } from '../../../scripts/suite/checkJsons';
-import { getHoverForFileElement } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
 import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
@@ -147,23 +144,6 @@ suite('Aliases of a Schema option', () => {
         const found = findOptions('a:\n  Armour:\n    ', 2, 4, schema, { nodes: noNodesInUse });
         assert.ok(found?.kind === 'options');
         assert.deepStrictEqual(Object.keys(found.options), ['Helmet']);
-    });
-
-    function hover(key: string): string {
-        return getHoverForFileElement(key, schema[key])
-            .contents.map((content) => (content as vscode.MarkdownString).value)
-            .join('\n');
-    }
-
-    test('the hover of an Alias is that of its option, with its name', () => {
-        const text = hover('Armour');
-        assert.match(text, /Alias of `Armor`/);
-        assert.match(text, /What the mob wears/);
-    });
-
-    test('the hover of an option lists its Aliases, but not one that a key wins over', () => {
-        assert.match(hover('Skills'), /Aliases `Skill`\n/);
-        assert.doesNotMatch(hover('Health'), /Alias/);
     });
 
     suite('the data check', () => {

@@ -11,6 +11,7 @@ import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import { type FileTypeInfo } from '../../../src/core/fileType';
+import { hoverAt } from '../../../src/core/hover';
 import { findLinks } from '../../../src/core/links';
 import { setLogger } from '../../../src/core/log';
 import {
@@ -266,6 +267,17 @@ suite('Object types', () => {
             const { withCursor } = shippedObject('trigger');
             assert.strictEqual(inObjectives(`kill{mob=A} ${withCursor}:20`), undefined);
             assert.strictEqual(inSkills('damage{a=1} $mon|ey'), undefined);
+        });
+
+        test('a hover on an object of it has its title, its description and its attributes', () => {
+            const { text, offset } = splitCursor(
+                'A:\n  Objectives:\n  - kill{mob=B} $mon|ey{a=50}\n'
+            );
+            const hover = hoverAt(text, offset, fileTypeOf(quests), new NodeStore(), quests);
+            const markdown = (hover?.contents ?? []).join('\n');
+            assert.match(markdown, /### \[Reward\]/);
+            assert.match(markdown, /Gives money/);
+            assert.match(markdown, /amount/);
         });
 
         test('its objects complete after the dash, and after its sign, typed or not', () => {

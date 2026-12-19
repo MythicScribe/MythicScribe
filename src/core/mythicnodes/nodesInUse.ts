@@ -3,6 +3,7 @@
  * that a read of one document sees (ADR 0007). Its own module, which imports nothing that reads, so
  * that the readers, those of the Datasets included, can name it without a cycle through the store.
  */
+import type { Range } from 'vscode-languageserver-types';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 
 /**
@@ -13,6 +14,10 @@ import type { Mechanic } from '@core/datasets/types/Mechanic';
 export interface NodeInUse {
     /** Its kind, a `NodeKind`. */
     type: string;
+    /** The document that defines it. */
+    uri: string;
+    /** Its name, and where the name is in its document. */
+    name: { text: string; range: Range };
     /** The comment lines above it. */
     description: { text: string };
     /** The value of a top-level option, its own or that of its nearest template that sets it. */
@@ -23,6 +28,8 @@ export interface NodeInUse {
 export interface NodesInUse {
     /** The Node of a kind and a name, as the store looks it up: the first of the name. */
     getNode(type: string, name: string): NodeInUse | undefined;
+    /** Each Node of a kind and a name, one per file that defines the name. */
+    getNodes(type: string, name: string): NodeInUse[];
     /** The Nodes of a kind by name: the first of each name. */
     namedNodesOf(type: string): Map<string, NodeInUse>;
     /**
@@ -42,6 +49,7 @@ export interface NodesInUse {
  */
 export const noNodesInUse: NodesInUse = {
     getNode: () => undefined,
+    getNodes: () => [],
     namedNodesOf: () => new Map(),
     variablesOfMob: () => new Set(),
     lambdaMechanic: () => undefined,

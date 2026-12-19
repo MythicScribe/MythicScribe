@@ -1,7 +1,5 @@
 import * as assert from 'assert';
 
-import * as vscode from 'vscode';
-
 import { splitCursor } from '../../core/cursorMarker';
 import { shippedComposedEnums } from '../../core/shippedDatasets';
 import { useDatasets } from '../../core/useDatasets';
@@ -10,7 +8,6 @@ import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import { CursorLocationAction } from '../../../src/common/cursorLocationActions/cursorLocationAction';
 import {
     keysOfLines,
     linesOfKeys,
@@ -109,26 +106,6 @@ function useObjects(enums: Datasets['enums'] = {}, ...others: [ObjectTypeId, Mec
         (objects[type] ??= { MythicMobs: [] }).MythicMobs.push(mechanic);
     }
     useDatasets({ objects, enums }, { shipped: ['fileTypes', 'objectTypes'] });
-}
-
-/** What a hover says at the `|` in the text: `mechanic <class>` or `attribute <name>`. */
-async function hoverAt(textWithCursor: string): Promise<string | null | undefined> {
-    const { text, offset } = splitCursor(textWithCursor);
-    const document = await vscode.workspace.openTextDocument({
-        language: 'yaml',
-        content: text,
-    });
-    return CursorLocationAction.forSchema<string>(
-        document,
-        document.positionAt(offset),
-        {},
-        {
-            fileElementFunction: (key) => `key ${key}`,
-            attributeFunction: async (attribute) => `attribute ${attribute.name[0]}`,
-            mechanicFunction: async (mechanic) => `mechanic ${mechanic.class}`,
-        },
-        (key) => linesOfKey[key]
-    );
 }
 
 // The module reads plain text: no document, no editor.
@@ -493,50 +470,5 @@ suite('The keys that hold lines', () => {
         for (const key of ['Skills', 'Conditions', 'AIGoalSelectors', 'OnlySchema']) {
             assert.strictEqual(linesOfKeys(undefined)(key), undefined, key);
         }
-    });
-});
-
-suite('Hover on a mechanic line', () => {
-    suiteSetup(() => useObjects());
-    suiteTeardown(() => useShippedDatasets());
-
-    test('a targeter, a trigger and an inline condition under AI goals', async () => {
-        assert.strictEqual(
-            await hoverAt('AIGoalSelectors:\n- meleeattack{speed=1} @P|IR ~onTimer ?incombat'),
-            'mechanic targeter-PlayersInRadius'
-        );
-        assert.strictEqual(
-            await hoverAt('AIGoalSelectors:\n- meleeattack{speed=1} @PIR ~onTi|mer ?incombat'),
-            'mechanic trigger-onTimer'
-        );
-        assert.strictEqual(
-            await hoverAt('AIGoalSelectors:\n- meleeattack{speed=1} @PIR ~onTimer ?incom|bat'),
-            'mechanic condition-incombat'
-        );
-    });
-
-    test('a targeter and its attribute under Conditions', async () => {
-        assert.strictEqual(
-            await hoverAt('Conditions:\n- incombat @Se|lf'),
-            'mechanic targeter-Self'
-        );
-        assert.strictEqual(await hoverAt('Conditions:\n- incombat @PIR{r|=4}'), 'attribute radius');
-    });
-
-    test('a plain skill: shows no mechanic, a Lambda Mechanic shows its own', async () => {
-        useObjects({}, object('mechanic', ['skill:Lambda']));
-        assert.strictEqual(await hoverAt('Skills:\n- skill:Fire|ball'), null);
-        assert.strictEqual(
-            await hoverAt('Skills:\n- skill:Lam|bda'),
-            'mechanic mechanic-skill:Lambda'
-        );
-        assert.strictEqual(await hoverAt('Skills:\n- dam|age'), 'mechanic mechanic-damage');
-    });
-
-    test('B20: an attribute after a space after `;` under Conditions', async () => {
-        assert.strictEqual(
-            await hoverAt('Conditions:\n- health{h=1; incl|usive=true}'),
-            'attribute inclusive'
-        );
     });
 });

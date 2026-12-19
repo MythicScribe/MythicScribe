@@ -188,6 +188,10 @@ class ReadView implements NodesInUse {
         return this.store.getNode(type, name);
     }
 
+    getNodes(type: string, name: string): NodeInUse[] {
+        return this.store.getNodes(type, name);
+    }
+
     namedNodesOf(type: string): Map<string, NodeInUse> {
         return this.store.namedNodesOf(type);
     }
