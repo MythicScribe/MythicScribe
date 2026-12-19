@@ -22,7 +22,7 @@ import {
 import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from './outgoingUrls';
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
-import { rowStart } from './textPlaces';
+import { blankComments, rowStart } from './textPlaces';
 
 /** Where something starts and ends in a text. */
 interface TextPlace {
@@ -84,7 +84,8 @@ function toolHookValues(text: string, type: ValuesFileType, uri?: string): ToolH
             });
         }
     }
-    for (const object of attributesOfMechanicLines(text, linesOfKeys(type))) {
+    // Blanked of comments: one before a value that goes on to another row hides that row's objects.
+    for (const object of attributesOfMechanicLines(blankComments(text), linesOfKeys(type))) {
         for (const { attribute, value, start, end } of object.attributes) {
             if (attribute?.enumName || attribute?.text) {
                 values.push({

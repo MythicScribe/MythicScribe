@@ -115,6 +115,7 @@ ExampleMetaskill:
 - The prompts to play sounds on minecraftsounds.com, the command that opens it and the `decorationOptions.soundPlayback` configuration: the site has closed. A keybinding to `MythicScribe.external.minecraftsounds` or `MythicScribe.external.minecraftsounds.playback` stops working
 
 ### Fixed
+- A Tool hook's link or Mark on a value after an inline comment, in a list that goes on to another row, such as `skills= # note` then `[ - ... ]`, was missing
 - "Create Bundle Dataset" with no entry checked, or in a scope with no entries of its own, saved an empty Bundle and could add it to the setting. It now stops, as "Remove Custom Dataset" does
 - `- meta:Name` on a mechanic line, in any case, read as `- skill:Name`, as MythicMobs does: no `unknown-name`, a Link to the metaskill, and completions of the metaskills after `meta:`. A metaskill with a `@mechanic` comment has its attributes and hover after `meta:` as after `skill:`, and after either one it is a Link to the metaskill, with Go to Definition and a place in the node graph, as one without such a comment is. A mechanic whose name only ends in `skill` or `meta`, such as `- castmeta:`, no longer offers the metaskills after its `:`
 - The name of a condition after `?@` or `?@!`, the signs of MythicMobs 5.14, is coloured as the one after `?` is, and `@name` elsewhere on the line keeps the colour of a targeter

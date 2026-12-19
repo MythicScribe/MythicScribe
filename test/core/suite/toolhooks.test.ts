@@ -259,6 +259,17 @@ suite('Tool hooks', () => {
             ]);
         });
 
+        test('a value in a list that follows an inline comment matches, as the list is read of the text without comments', () => {
+            setExternalTools([tool('Zzz Sounds', play)]);
+
+            assert.deepStrictEqual(
+                urlsAt(
+                    'Sword:\n  Skills:\n  - zzzm{skills= # note\n      [ - zzzm{s=a.b|} ]\n    }\n'
+                ),
+                [`https://zzz.example/?sound=a.b&vol=1&${HOVER_TAGS}`]
+            );
+        });
+
         test("a value of a Custom dataset's attribute matches", () => {
             setExternalTools([tool('Zzz Preview', preview)]);
             const [custom] = readMechanicDataset(
@@ -631,6 +642,20 @@ suite('Tool hooks', () => {
             assert.deepStrictEqual(marksOf('Sword:\n  Skills:\n  - zzzm{s=a.b;s=c.d}\n'), [
                 {
                     row: 2,
+                    title: 'Play here',
+                    url: `https://zzz.example/?sound=a.b&vol=1&${MARK_TAGS}`,
+                },
+            ]);
+        });
+
+        test('a value in a list that follows an inline comment has a Mark', () => {
+            setExternalTools([tool('Zzz Sounds', playOnRows)]);
+            const text =
+                'Sword:\n  Skills:\n  - zzzm{skills= # note\n      [ - zzzm{s=a.b} ]\n    }\n';
+
+            assert.deepStrictEqual(marksOf(text), [
+                {
+                    row: 3,
                     title: 'Play here',
                     url: `https://zzz.example/?sound=a.b&vol=1&${MARK_TAGS}`,
                 },
