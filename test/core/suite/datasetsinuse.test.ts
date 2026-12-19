@@ -4,9 +4,7 @@ import { URI } from 'vscode-uri';
 
 import {
     datasetsInUse,
-    getConditionActions,
     getFileType,
-    getSchema,
     isConditionAction,
     isNodeKind,
     nodeKinds,
@@ -51,8 +49,8 @@ suite('The Datasets in use', () => {
 
         useDatasets(setNamed('beta'));
 
-        assert.deepStrictEqual(Object.keys(getSchema('beta')), ['betaKey']);
-        assert.deepStrictEqual(Object.keys(getSchema('alpha')), []);
+        assert.deepStrictEqual(Object.keys(datasetsInUse().schemas.get('beta')), ['betaKey']);
+        assert.deepStrictEqual(Object.keys(datasetsInUse().schemas.get('alpha')), []);
 
         const type = getFileType(fileIn('betas'));
         assert.strictEqual(type?.key, 'betas');
@@ -62,7 +60,7 @@ suite('The Datasets in use', () => {
         assert.ok(!isNodeKind('alphas'));
         assert.deepStrictEqual(nodeKinds(), ['betas']);
 
-        assert.deepStrictEqual(getConditionActions(), ['betaaction']);
+        assert.deepStrictEqual(datasetsInUse().conditionActions.names(), ['betaaction']);
         assert.ok(isConditionAction('betaaction'));
         assert.ok(!isConditionAction('alphaaction'));
     });
@@ -70,8 +68,8 @@ suite('The Datasets in use', () => {
     test('a Schema that the set lacks is empty, and asking for it keeps none', () => {
         useDatasets(setNamed('beta'));
 
-        getSchema('nosuch').Added = getSchema('beta').betaKey;
+        datasetsInUse().schemas.get('nosuch').Added = datasetsInUse().schemas.get('beta').betaKey;
 
-        assert.deepStrictEqual(getSchema('nosuch'), {});
+        assert.deepStrictEqual(datasetsInUse().schemas.get('nosuch'), {});
     });
 });

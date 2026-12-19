@@ -28,11 +28,10 @@ import {
     composedEnumHoldsWord,
     drawsFromNodes,
     getArgumentEnum,
-    getConditionActions,
-    getScribeEnumHandler,
     isNodeKind,
     nodeNamesInPlaceholder,
     nodeSourcesOf,
+    datasetsInUse,
 } from '@core/datasets/datasetsInUse';
 
 /** Where a Link is written. */
@@ -140,7 +139,7 @@ export function isBuiltInName(kind: NodeKind, name: string): boolean {
  * of a word that `composedEnumHoldsWord` does not answer for.
  */
 function isInList(list: string, name: string): boolean {
-    const names = getScribeEnumHandler().getEnum(list);
+    const names = datasetsInUse().enums.getEnum(list);
     return !names || names.has(name, noNodesInUse, true);
 }
 
@@ -462,9 +461,9 @@ function findSkillLinks(objects: LineObject[]): Link[] {
 
 /** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
 function findConditionActionLinks(text: string, linesOf: LinesOfKey, nodes: NodesInUse): Link[] {
-    const actions = getConditionActions().filter((action) =>
-        drawsFromNodes(getArgumentEnum(action))
-    );
+    const actions = datasetsInUse()
+        .conditionActions.names()
+        .filter((action) => drawsFromNodes(getArgumentEnum(action)));
     if (actions.length === 0) {
         return [];
     }

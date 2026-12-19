@@ -22,16 +22,13 @@ import { nodeDatasetHost } from '../nodeDatasetHost';
 import { checkoutRoot, shippedDatasets } from '../shippedDatasets';
 import { customDatasetFile, nameInLog } from '../testDatasets';
 import {
-    getExternalTools,
     getFileType,
-    getSchema,
-    getScribeEnumHandler,
     isConditionAction,
     isNodeKind,
-    objectTypeIds,
     placeholderCompletionsAt,
     registryOf,
     withSpecialCharactersTurnedBack,
+    datasetsInUse,
 } from '../../../src/core/datasets/datasetsInUse';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
@@ -107,7 +104,7 @@ function isOfEachVersion(values: NonNullable<Enum['values']>): boolean {
 
 /** The names of the values of the Enum in use of this name, in order: none without the Enum. */
 function enumKeys(name: string): string[] | undefined {
-    const found = getScribeEnumHandler().getEnum(name);
+    const found = datasetsInUse().enums.getEnum(name);
     return found && [...found.getDataset(noNodesInUse).keys()];
 }
 
@@ -205,7 +202,10 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.strictEqual(loaded.getAttributeByName('conditions')?.lines, 'condition');
         assert.ok(enumKeys('mymode')?.includes('FIRST'));
         assert.ok(enumKeys('sound')?.includes('my.custom.sound'));
-        assert.strictEqual(getSchema('mywidget').Mode.description, 'What it starts in');
+        assert.strictEqual(
+            datasetsInUse().schemas.get('mywidget').Mode.description,
+            'What it starts in'
+        );
         assert.ok(isNodeKind('mywidget'));
         assert.ok(completionOf('caster.', 'mystat'));
         assert.ok(completionOf('caster.mystat.', 'twice'));
@@ -364,7 +364,7 @@ suite('Custom datasets in the Dataset shape', () => {
 
     /** The names of the options of a section of the `mob` Schema in use, its own and inherited alike. */
     function optionsOf(key: string): string[] {
-        const { keys } = getSchema('mob')[key] as { keys: SchemaKeys };
+        const { keys } = datasetsInUse().schemas.get('mob')[key] as { keys: SchemaKeys };
         return Object.keys(getKeySchema(keys));
     }
 
@@ -420,7 +420,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const inUse = getScribeEnumHandler().getEnum(identifier)!.getDataset(noNodesInUse);
+        const inUse = datasetsInUse().enums.getEnum(identifier)!.getDataset(noNodesInUse);
         assert.strictEqual(inUse.get(replaced)?.description, 'the custom one');
         for (const kept of builtIn) {
             assert.ok(inUse.has(kept), kept);
@@ -450,7 +450,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const sounds = getScribeEnumHandler().getEnum('sound')!.getDataset(noNodesInUse);
+        const sounds = datasetsInUse().enums.getEnum('sound')!.getDataset(noNodesInUse);
         assert.ok(sounds.has('zzz.custom.sound'));
         assert.ok(!sounds.has('zzz.other.sound'));
         assert.deepStrictEqual(enumKeys('zzzotherversion'), []);
@@ -533,7 +533,9 @@ suite('Custom datasets in the Dataset shape', () => {
         await load(entryOf('entries.json', customDatasetFile(datasets)));
 
         assert.deepStrictEqual(
-            objectTypeIds().filter((id) => id.startsWith('zzz')),
+            datasetsInUse()
+                .objectTypes.ids()
+                .filter((id) => id.startsWith('zzz')),
             ['zzzbefore', 'zzzafter']
         );
         const typeIn = (folder: string) => getFileType(`file:///w/MythicMobs/${folder}/a.yml`)?.key;
@@ -777,7 +779,10 @@ suite('Custom datasets in the Dataset shape', () => {
         const tool = externalTool('zzztool');
         await load(entryOf('tools.json', customDatasetFile({ externalTools: [tool] })));
 
-        assert.deepStrictEqual(getExternalTools(), [...shippedDatasets().externalTools, tool]);
+        assert.deepStrictEqual(datasetsInUse().externalTools, [
+            ...shippedDatasets().externalTools,
+            tool,
+        ]);
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
@@ -795,7 +800,7 @@ suite('Custom datasets in the Dataset shape', () => {
         );
 
         assert.deepStrictEqual(
-            getExternalTools(),
+            datasetsInUse().externalTools,
             builtIn.map((tool, index) => (index === replaced ? later : tool))
         );
         assert.deepStrictEqual([...warnings, ...errors], []);
@@ -820,7 +825,7 @@ suite('Custom datasets in the Dataset shape', () => {
         };
         await load(entryOf('hooked.json', customDatasetFile({ externalTools: [tool] })));
 
-        assert.deepStrictEqual(getExternalTools().at(-1), tool);
+        assert.deepStrictEqual(datasetsInUse().externalTools.at(-1), tool);
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
@@ -833,7 +838,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+        assert.deepStrictEqual(datasetsInUse().externalTools, shippedDatasets().externalTools);
     });
 
     test('an externalTools with an External tool that cannot be read is left out, with an error that names it, and the rest of the file loads', async function () {
@@ -879,7 +884,7 @@ suite('Custom datasets in the Dataset shape', () => {
             );
 
             assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesidebadtools'));
-            assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+            assert.deepStrictEqual(datasetsInUse().externalTools, shippedDatasets().externalTools);
             assert.deepStrictEqual(
                 errors.map(
                     (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
@@ -918,7 +923,7 @@ suite('Custom datasets in the Dataset shape', () => {
                 )
             );
 
-            assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
+            assert.deepStrictEqual(datasetsInUse().externalTools, shippedDatasets().externalTools);
             assert.deepStrictEqual(
                 errors.map(
                     (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]

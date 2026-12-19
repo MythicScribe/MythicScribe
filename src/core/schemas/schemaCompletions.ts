@@ -20,7 +20,7 @@ import {
 } from '../objectInfos';
 import { rangesOf, rowAt, rowStart, spaceAfterDash } from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
-import { getScribeEnumHandler } from '../datasets/datasetsInUse';
+import { datasetsInUse } from '../datasets/datasetsInUse';
 
 /**
  * The completions at an offset of a text, by its Schema, with the Nodes in use, which the values
@@ -302,7 +302,7 @@ function enumValues(
     next: Next,
     nodes: NodesInUse
 ): CompletionItem[] | undefined {
-    const dataset = getScribeEnumHandler().getEnum(enumName);
+    const dataset = datasetsInUse().enums.getEnum(enumName);
     if (!dataset) {
         return undefined;
     }

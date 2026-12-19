@@ -18,8 +18,8 @@ import {
     drawsFromEveryNodeOf,
     getFileType,
     getNodeFileType,
-    getScribeEnumHandler,
     registryOf,
+    datasetsInUse,
 } from '../../../src/core/datasets/datasetsInUse';
 
 const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
@@ -240,7 +240,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
         about = 'The metaskill to run',
         mechanic = true,
     }: { run?: string; about?: string; mechanic?: boolean } = {}): string {
-        const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+        const metaskills = [...datasetsInUse().enums.enums.keys()].find((name) =>
             drawsFromEveryNodeOf(name, 'metaskill')
         );
         assert.ok(metaskills, 'a shipped Enum holds every metaskill');
@@ -423,7 +423,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
             /** `Base`, a Lambda Mechanic, with a `run` of every metaskill if `run` is true. */
             function base(run: boolean): string {
-                const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+                const metaskills = [...datasetsInUse().enums.enums.keys()].find((name) =>
                     drawsFromEveryNodeOf(name, 'metaskill')
                 );
                 return [

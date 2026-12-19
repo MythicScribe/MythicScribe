@@ -33,7 +33,6 @@ import {
 import {
     drawsFromEveryNodeOf,
     getArgumentEnum,
-    getConditionActions,
     headingOf,
     isConditionAction,
     isOnce,
@@ -42,6 +41,7 @@ import {
     signsInValues,
     signsThatFollow,
     titleOf,
+    datasetsInUse,
 } from '@core/datasets/datasetsInUse';
 
 /** A request for completions at an offset of a text. */
@@ -241,7 +241,9 @@ const conditionsOfLine: Part = {
         }
         if ([') ', '} '].includes(charsBefore) || endsWithCondition(request.before)) {
             return [
-                ...getConditionActions().map((action) => snippet(action, `${action} $0`)),
+                ...datasetsInUse()
+                    .conditionActions.names()
+                    .map((action) => snippet(action, `${action} $0`)),
                 ...operators(),
             ];
         }

@@ -6,7 +6,7 @@ import { type Enum } from '../../../src/core/datasets/types/Enum';
 import { setSettings } from '../../../src/core/settings';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { defaultSettings } from '../defaultSettings';
-import { getScribeEnumHandler, registryOf } from '../../../src/core/datasets/datasetsInUse';
+import { registryOf, datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { useDatasets } from '../useDatasets';
 
 // Built-in Datasets of this test alone, with Custom datasets on top.
@@ -27,7 +27,7 @@ suite('The values of an Enum', () => {
 
     /** Each value of the Enum in use of this name, with its description. */
     function valuesOf(name: string): Record<string, string | undefined> {
-        const values = getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse) ?? new Map();
+        const values = datasetsInUse().enums.getEnum(name)?.getDataset(noNodesInUse) ?? new Map();
         return Object.fromEntries([...values].map(([key, about]) => [key, about.description]));
     }
 
@@ -205,7 +205,7 @@ suite('The values of an Enum', () => {
         load(ofEnum({ values }), '3');
 
         assert.deepStrictEqual(
-            [...getScribeEnumHandler().getEnum('zzzenum')!.getDataset(noNodesInUse).keys()],
+            [...datasetsInUse().enums.getEnum('zzzenum')!.getDataset(noNodesInUse).keys()],
             names
         );
     });

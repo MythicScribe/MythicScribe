@@ -17,7 +17,7 @@ import {
     MechanicLineHere,
     readMechanicLine,
 } from '../../../src/core/mechanicLine';
-import { objectTypeIds } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { useShippedDatasets } from '../editorProviders';
 
 const linesOfKey: Record<string, ObjectTypeId> = {
@@ -487,7 +487,7 @@ suite('The keys that hold lines', () => {
     });
 
     test('in a file with no type, no key holds lines', () => {
-        for (const lines of objectTypeIds()) {
+        for (const lines of datasetsInUse().objectTypes.ids()) {
             assert.deepStrictEqual(keysOfLines(undefined, lines), [], lines);
         }
         for (const key of ['Skills', 'Conditions', 'AIGoalSelectors', 'OnlySchema']) {

@@ -10,7 +10,7 @@ import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick, blankRows } from '../quick';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { shippedComposedEnums, shippedDatasets } from '../shippedDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { useDatasets } from '../useDatasets';
 
 const description = '';
@@ -376,9 +376,9 @@ suite('Reading Nodes', () => {
                 const sounds = new Map<string, object>([
                     ['entity.zombie.hurt', { sounds: ['zombie/hurt1'] }],
                 ]);
-                const getEnum = getScribeEnumHandler().getEnum.bind(getScribeEnumHandler());
+                const getEnum = datasetsInUse().enums.getEnum.bind(datasetsInUse().enums);
                 sinon
-                    .stub(getScribeEnumHandler(), 'getEnum')
+                    .stub(datasetsInUse().enums, 'getEnum')
                     .callsFake((name: string) =>
                         name === 'sound'
                             ? ({ getDataset: () => sounds } as unknown as AbstractScribeEnum)

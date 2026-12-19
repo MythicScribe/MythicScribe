@@ -5,7 +5,7 @@ import { parsePublishedDatasets } from '../../../src/core/datasets/publishedData
 import { type ExternalTool } from '../../../src/core/datasets/types/generated';
 import { publishedText } from '../testDatasets';
 import { useDatasets } from '../useDatasets';
-import { getExternalTools } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // The External tools of a Custom dataset, read from its file, are in customdatasetshape.test.ts.
 suite('External tools', () => {
@@ -23,7 +23,7 @@ suite('External tools', () => {
 
         useDatasets(parsePublishedDatasets(publishedText({})).datasets);
 
-        assert.deepStrictEqual(getExternalTools(), []);
+        assert.deepStrictEqual(datasetsInUse().externalTools, []);
     });
 
     test('the built-in External tools are in use in their order, each with its Tool hooks', () => {
@@ -46,7 +46,7 @@ suite('External tools', () => {
 
         useDatasets(published.datasets);
 
-        assert.deepStrictEqual(getExternalTools(), [tool('zzzfirst'), hooked]);
+        assert.deepStrictEqual(datasetsInUse().externalTools, [tool('zzzfirst'), hooked]);
     });
 
     suite('the icon of an External tool', () => {

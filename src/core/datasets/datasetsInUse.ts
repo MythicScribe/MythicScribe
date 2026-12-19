@@ -218,11 +218,6 @@ function placeholdersOrNone(
 
 // --- The parts of the set in use, and what they answer ---
 
-/** The ids of the Object types in use, the built-in ones first. */
-export function objectTypeIds(): ObjectTypeId[] {
-    return inUse.objectTypes.ids();
-}
-
 /** See {@link ObjectTypes.titleOf}, of the Object types in use. */
 export function titleOf(type: ObjectTypeId): string {
     return inUse.objectTypes.titleOf(type);
@@ -256,11 +251,6 @@ export function signsInEntry(type: ObjectTypeId | undefined): readonly Sign[] {
 /** See {@link ObjectTypes.signsInValues}, of the Object types in use. */
 export function signsInValues(): readonly Sign[] {
     return inUse.objectTypes.signsInValues();
-}
-
-/** The Enums in use. */
-export function getScribeEnumHandler(): ScribeEnumHandlerImpl {
-    return inUse.enums;
 }
 
 /** See `nodeSourcesOf` in `composedEnums.ts`, of the Enums in use. */
@@ -302,19 +292,9 @@ export function registryOf(objectType: string): ScribeMechanicRegistry | undefin
     return inUse.registries.of(objectType);
 }
 
-/** A Schema in use by its name, such as `mob` or `config-mobs`: an empty one when none has it. */
-export function getSchema(name: string): Schema {
-    return inUse.schemas.get(name);
-}
-
 /** See {@link Schemas.isWholeFile}, of the Schemas in use. */
 export function isWholeFile(schema: Schema): boolean {
     return inUse.schemas.isWholeFile(schema);
-}
-
-/** The names of the condition actions in use, in lower case, the short ones included. */
-export function getConditionActions(): string[] {
-    return inUse.conditionActions.names();
 }
 
 /** Whether a word is a condition action in use, in any case. */
@@ -356,11 +336,6 @@ export function placeholderCompletionsAt(
 /** See {@link WikiSources.onChosen}, of the Wiki sources in use. */
 export function onChosenWikiSource(link: string): string {
     return inUse.wikiSources.onChosen(link);
-}
-
-/** The External tools in use, each with its Tool hooks, in the order of the list. */
-export function getExternalTools(): readonly ExternalTool[] {
-    return inUse.externalTools;
 }
 
 /** See {@link SpecialCharacters.turnedBack}, with the Special characters in use. */

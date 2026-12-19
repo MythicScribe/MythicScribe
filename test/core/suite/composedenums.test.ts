@@ -10,7 +10,7 @@ import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeFileType } from '../nodeFileType';
 import { type DatasetsToUse, useDatasets } from '../useDatasets';
-import { getNodeFileType, getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
+import { getNodeFileType, datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -53,7 +53,7 @@ suite('Composed Enums', () => {
     }
 
     function values(name: string): string[] {
-        return [...getScribeEnumHandler().getEnum(name)!.getDataset(store).keys()];
+        return [...datasetsInUse().enums.getEnum(name)!.getDataset(store).keys()];
     }
 
     test('every Enum that the code composed before comes from the data, with `drop`', () => {
@@ -69,7 +69,7 @@ suite('Composed Enums', () => {
             ...['menuschema', 'achievementschema'],
         ];
         const missing = [...composedBefore, 'drop', 'boolean', 'color', 'rgbcolor'].filter(
-            (name) => !getScribeEnumHandler().getEnum(name)
+            (name) => !datasetsInUse().enums.getEnum(name)
         );
         assert.deepStrictEqual(missing, []);
     });
@@ -80,8 +80,8 @@ suite('Composed Enums', () => {
             write('MythicMobs/placeholders.yml', 'greeting:\n  Value: hi\n');
             assert.deepStrictEqual(values('mob'), ['Zed', 'Yan']);
             assert.strictEqual(
-                getScribeEnumHandler()
-                    .getEnum('mob')!
+                datasetsInUse()
+                    .enums.getEnum('mob')!
                     .getDataset(store)
                     .get('Zed')
                     ?.description?.trim(),

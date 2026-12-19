@@ -33,8 +33,8 @@ import { useShippedDatasets } from '../editorProviders';
 import { removeTestFolder } from '../removeTestFolder';
 import {
     composedEnumHoldsWord,
-    getScribeEnumHandler,
     registryOf,
+    datasetsInUse,
 } from '../../../src/core/datasets/datasetsInUse';
 
 // Two Attributes in both shapes: one of an Enum, one with a Java class only.
@@ -275,7 +275,7 @@ suite('Custom Datasets', () => {
                     source,
                     pathOrUrl: pathOrUrl(source, `${name}enum.json`),
                 });
-                const found = getScribeEnumHandler().getEnum(`${name}enum`)!;
+                const found = datasetsInUse().enums.getEnum(`${name}enum`)!;
                 const dataset = found.getDataset(noNodesInUse);
                 assert.deepStrictEqual(Array.from(dataset.keys()), ['FIRST', 'SECOND', 'ALIAS']);
                 const fieldsOf = ({ name, type, of, lines, codeType }: Partial<Attribute>) => ({
@@ -787,7 +787,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'versions.json'),
         });
-        const dataset = getScribeEnumHandler().getEnum('versions')!.getDataset(noNodesInUse);
+        const dataset = datasetsInUse().enums.getEnum('versions')!.getDataset(noNodesInUse);
         assert.deepStrictEqual(Array.from(dataset.keys()), ['version', 'data']);
         sinon.assert.notCalled(errors);
     });
@@ -867,7 +867,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'material.json'),
         });
-        const dataset = getScribeEnumHandler().getEnum('material')!.getDataset(noNodesInUse);
+        const dataset = datasetsInUse().enums.getEnum('material')!.getDataset(noNodesInUse);
         assert.deepStrictEqual(Array.from(dataset.keys()), ['STONE', 'DIRT', 'GRASS']);
         sinon.assert.notCalled(errors);
     });
@@ -879,7 +879,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'unknownenum.json'),
         });
-        assert.strictEqual(getScribeEnumHandler().getEnum('unknownenum'), undefined);
+        assert.strictEqual(datasetsInUse().enums.getEnum('unknownenum'), undefined);
         sinon.assert.calledOnce(errors);
         assert.match(String(errors.firstCall.args[1]), /unknownenum\.json/);
     });
@@ -892,7 +892,7 @@ suite('Custom Datasets', () => {
             source: 'File',
             pathOrUrl: pathOrUrl('File', 'material.json'),
         });
-        const dataset = getScribeEnumHandler().getEnum('material')!.getDataset(noNodesInUse);
+        const dataset = datasetsInUse().enums.getEnum('material')!.getDataset(noNodesInUse);
         assert.deepStrictEqual(Array.from(dataset.keys()), ['STONE', 'DIRT']);
         sinon.assert.calledOnce(errors);
         assert.match(String(errors.firstCall.args[1]), /material\.json/);
@@ -908,7 +908,7 @@ suite('Custom Datasets', () => {
 
         /** The values of the Composed Enum `item` now, the built-in ones before a load. */
         function itemValues() {
-            return getScribeEnumHandler().getEnum('item')!.getDataset(noNodesInUse);
+            return datasetsInUse().enums.getEnum('item')!.getDataset(noNodesInUse);
         }
 
         for (const [shape, inShape] of [

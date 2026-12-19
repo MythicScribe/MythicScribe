@@ -23,11 +23,10 @@ import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import {
     getFileType,
     getNodeFileType,
-    getSchema,
-    getScribeEnumHandler,
     isMythicFile,
     isNodeKind,
     nodeKinds,
+    datasetsInUse,
 } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
@@ -113,7 +112,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 schemas: ofMobs({ [replaced]: { type: 'string', description: 'zzz custom' } }),
             });
 
-            const mob = getSchema(shippedFileTypes().mob.schema!);
+            const mob = datasetsInUse().schemas.get(shippedFileTypes().mob.schema!);
             assert.strictEqual(mob[replaced].description, 'zzz custom');
             // It brings all its fields: it has no Aliases, as it lists none.
             assert.strictEqual(mob[replaced].aliases, undefined);
@@ -129,7 +128,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 schemas: ofMobs({ [alias]: { type: 'string', description: 'zzz its own' } }),
             });
 
-            const mob = getSchema(shippedFileTypes().mob.schema!);
+            const mob = datasetsInUse().schemas.get(shippedFileTypes().mob.schema!);
             assert.strictEqual(mob[alias].description, 'zzz its own');
             assert.strictEqual(mob[alias].aliasOf, undefined);
             assert.ok(!(mob[option].aliases ?? []).includes(alias), String(mob[option].aliases));
@@ -198,7 +197,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         /** The values of the Enum in use of this name, in order. */
         function valuesOf(name: string): string[] {
             return [
-                ...(getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse).keys() ?? []),
+                ...(datasetsInUse().enums.getEnum(name)?.getDataset(noNodesInUse).keys() ?? []),
             ];
         }
 

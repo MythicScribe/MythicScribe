@@ -22,7 +22,7 @@ import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { nodeFileType } from '../nodeFileType';
 import { shippedBuiltInNames, shippedDatasets } from '../shippedDatasets';
 import { listing, useDatasets, useNodeDatasets } from '../useDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -232,7 +232,7 @@ suite('Links', () => {
         });
 
         test('an Enum that no Dataset has names nothing, even with the name of a kind of Node', () => {
-            assert.strictEqual(getScribeEnumHandler().getEnum('talenttree'), undefined);
+            assert.strictEqual(datasetsInUse().enums.getEnum('talenttree'), undefined);
             const tree = fileType('mob', {
                 Tree: { type: 'enum', enum: 'talenttree', description },
             });
@@ -846,7 +846,7 @@ suite('Links', () => {
 
         test('a kind whose list is not loaded gives no warnings (B17)', () => {
             assert.strictEqual(
-                getScribeEnumHandler().getEnum(shippedBuiltInNames('reagent')),
+                datasetsInUse().enums.getEnum(shippedBuiltInNames('reagent')),
                 undefined
             );
             assert.ok(isBuiltInName('reagent', 'HEALTH'));

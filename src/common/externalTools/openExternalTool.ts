@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { getLogger } from '@core/log';
 import { openUrl } from '@common/utils/openUrl';
-import { getExternalTools } from '@core/datasets/datasetsInUse';
+import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 /**
  * "Open External Tool": a list of the External tools of the Datasets, each with its name, its
@@ -9,7 +9,7 @@ import { getExternalTools } from '@core/datasets/datasetsInUse';
  * command. With no tool loaded, it says so.
  */
 export async function openExternalTool(): Promise<void> {
-    const tools = getExternalTools();
+    const tools = datasetsInUse().externalTools;
     if (tools.length === 0) {
         getLogger().info('No External tool is loaded: the Datasets have none.');
         return;

@@ -14,7 +14,7 @@ import { shippedDatasets } from '../../core/shippedDatasets';
 import { publishedText } from '../../core/testDatasets';
 import { useDatasets } from '../../core/useDatasets';
 import { useShippedDatasets } from '../editorProviders';
-import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 // An Alias is another name of an option in the same section: the same option, which
 // completion does not offer.
@@ -133,8 +133,8 @@ suite('Aliases of a Schema option', () => {
             { shipped: ['objectTypes'] }
         );
         try {
-            const options = getScribeEnumHandler()
-                .getEnum('testmoboptions')!
+            const options = datasetsInUse()
+                .enums.getEnum('testmoboptions')!
                 .getDataset(noNodesInUse);
             assert.ok(options.has('Armor'));
             assert.ok(!options.has('Armour'));

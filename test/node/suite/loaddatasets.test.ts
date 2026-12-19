@@ -30,13 +30,7 @@ import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { readShippedFile, shippedDatasets } from '../../core/shippedDatasets';
 import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
-import {
-    datasetsInUse,
-    getFileType,
-    getSchema,
-    getScribeEnumHandler,
-    registryOf,
-} from '../../../src/core/datasets/datasetsInUse';
+import { datasetsInUse, getFileType, registryOf } from '../../../src/core/datasets/datasetsInUse';
 
 // The built-in Datasets are those the extension ships with; the Custom datasets are written here.
 suite('Loading the Datasets', () => {
@@ -150,7 +144,7 @@ suite('Loading the Datasets', () => {
 
     function valuesOf(name: string) {
         return Array.from(
-            getScribeEnumHandler().getEnum(name)?.getDataset(noNodesInUse).keys() ?? []
+            datasetsInUse().enums.getEnum(name)?.getDataset(noNodesInUse).keys() ?? []
         );
     }
 
@@ -223,7 +217,7 @@ suite('Loading the Datasets', () => {
                 customDataset('Mechanic', source, `${source}/message.json`),
             ];
             await loadDatasetsAndScan(context);
-            const material = getScribeEnumHandler().getEnum('material')!.getDataset(noNodesInUse);
+            const material = datasetsInUse().enums.getEnum('material')!.getDataset(noNodesInUse);
             assert.strictEqual(material.get('STONE')?.description, 'the Custom STONE');
             assert.ok(material.has('DIRT'), 'the built-in values are gone');
             assert.strictEqual(getMechanic('message')?.description, 'the Custom message');
@@ -255,7 +249,7 @@ suite('Loading the Datasets', () => {
         ];
         const errors = sinon.stub(getLogger(), 'error');
         await loadDatasetsAndScan(context);
-        assert.strictEqual(getScribeEnumHandler().getEnum('brokenenum'), undefined);
+        assert.strictEqual(datasetsInUse().enums.getEnum('brokenenum'), undefined);
         assert.strictEqual(getMechanic('unknownversion'), undefined);
         assert.strictEqual(getMechanic('halfreadmechanic'), undefined);
         assert.deepStrictEqual(valuesOf('goodenum'), ['GOOD']);
@@ -360,7 +354,10 @@ suite('Loading the Datasets', () => {
             assert.deepStrictEqual(valuesOf('onlyhere'), [], 'the Enums of the new set are used');
             assert.strictEqual(getMechanic('brokenmechanic'), undefined);
             assert.ok(getMechanic('message'), 'the built-in Mechanic message is gone');
-            assert.ok(Object.keys(getSchema('mob')).length > 0, 'the Schema mob is empty');
+            assert.ok(
+                Object.keys(datasetsInUse().schemas.get('mob')).length > 0,
+                'the Schema mob is empty'
+            );
             const uri = vscode.Uri.file(
                 path.join(folder, 'MythicMobs', 'Golems', 'big.yml')
             ).toString();

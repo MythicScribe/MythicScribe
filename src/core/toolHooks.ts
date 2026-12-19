@@ -22,7 +22,7 @@ import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from '.
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
 import { blankComments, rowStart } from './textPlaces';
-import { getExternalTools, withSpecialCharactersTurnedBack } from './datasets/datasetsInUse';
+import { withSpecialCharactersTurnedBack, datasetsInUse } from './datasets/datasetsInUse';
 
 /** Where something starts and ends in a text. */
 interface TextPlace {
@@ -134,7 +134,7 @@ function matches(toolHook: ToolHook, value: ToolHookValue): boolean {
  * of their Tool hooks.
  */
 function toolHooksOfForm(form: ToolHook['form']): ToolHookOfExternalTool[] {
-    return getExternalTools().flatMap((tool) =>
+    return datasetsInUse().externalTools.flatMap((tool) =>
         (tool.hooks ?? [])
             .filter((toolHook) => toolHook.form === form)
             .map((toolHook) => ({ tool, toolHook }))

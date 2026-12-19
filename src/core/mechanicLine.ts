@@ -19,10 +19,10 @@ import {
 } from '@core/textPlaces';
 import {
     drawsFromEveryNodeOf,
-    objectTypeIds,
     registryOf,
     signsInEntry,
     signsInValues,
+    datasetsInUse,
 } from '@core/datasets/datasetsInUse';
 
 /**
@@ -168,7 +168,7 @@ export function keysOfLines(
  */
 export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): LinesOfKey {
     const linesByKey = new Map<string, ObjectTypeId>();
-    for (const lines of objectTypeIds()) {
+    for (const lines of datasetsInUse().objectTypes.ids()) {
         for (const key of keysOfLines(type, lines)) {
             if (!linesByKey.has(key)) {
                 linesByKey.set(key, lines);

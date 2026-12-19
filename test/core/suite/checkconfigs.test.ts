@@ -15,10 +15,7 @@ import { PUBLISHED_DATASETS_FILE } from '../../../src/core/datasets/publishedDat
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { checkoutRoot } from '../shippedDatasets';
-import {
-    drawsFromEveryNodeOf,
-    getScribeEnumHandler,
-} from '../../../src/core/datasets/datasetsInUse';
+import { drawsFromEveryNodeOf, datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 
 /** The BOM that some editors write at the start of a file. */
 const BOM = '\uFEFF';
@@ -77,7 +74,7 @@ suite('pnpm run check-configs', () => {
         });
 
         test('a missing metaskill in an attribute of a Lambda Mechanic gives one Finding', async () => {
-            const metaskills = [...getScribeEnumHandler().enums.keys()].find((name) =>
+            const metaskills = [...datasetsInUse().enums.enums.keys()].find((name) =>
                 drawsFromEveryNodeOf(name, 'metaskill')
             );
             assert.ok(metaskills, 'a shipped Enum holds every metaskill');

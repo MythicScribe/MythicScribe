@@ -13,8 +13,8 @@ import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import {
     getNodeFileType,
-    objectTypeIds,
     registryOf,
+    datasetsInUse,
 } from '../../../src/core/datasets/datasetsInUse';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
@@ -144,7 +144,9 @@ suite('disabled-plugin-name', () => {
                 store.findingsOf(skillsFile).map(({ check }) => check),
                 ['unknown-name']
             );
-            for (const registry of objectTypeIds().map((id) => registryOf(id)!)) {
+            for (const registry of datasetsInUse()
+                .objectTypes.ids()
+                .map((id) => registryOf(id)!)) {
                 for (const name of ['model', 'enchant', 'zzzqqqxxx']) {
                     assert.deepStrictEqual(registry.disabledPluginsOf(name), []);
                 }
