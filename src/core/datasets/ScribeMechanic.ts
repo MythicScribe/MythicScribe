@@ -649,33 +649,17 @@ export class MythicAttribute {
         this.text = attribute.text === true;
         this.textKind = attribute.textKind;
 
+        const { registries } = mechanic.registry;
         if (attribute.lines) {
             const of = `The attribute ${attribute.name[0]} of ${mechanic.class}`;
-            this.lines = mechanic.registry.registries.objectTypes.ofLines(attribute.lines, of);
+            this.lines = registries.objectTypes.ofLines(attribute.lines, of);
             return;
         }
 
         const enumName = (attribute.enum ?? attribute.of)?.toLowerCase();
         this.enumName = enumName;
-        this.enum = this.findEnum(mechanic.registry.registries.enums, attribute, enumName);
+        this.enum = registries.enumOf(attribute, enumName);
         this.addEnumAttributesToMechanic(this.enum, mechanic);
-    }
-
-    private findEnum(
-        handler: ScribeEnumHandlerImpl,
-        attribute: Attribute,
-        enumName?: string
-    ): AbstractScribeEnum | undefined {
-        if (enumName) {
-            return handler.getEnum(enumName);
-        }
-        if (attribute.values) {
-            return this.mechanic.registry.registries.listedValuesEnum(attribute);
-        }
-        if (isBoolean(attribute)) {
-            return handler.getEnum(formatEnums.Boolean);
-        }
-        return undefined;
     }
 
     private addEnumAttributesToMechanic(
@@ -728,8 +712,22 @@ export class Registries {
         return this.byType.get(objectType);
     }
 
-    /** The Enum of the values that an Attribute lists itself, the same for each that lists them. */
-    listedValuesEnum(attribute: Attribute): LambdaScribeEnum {
+    /**
+     * The Enum of an Attribute: the one of the set that it names (`enumName`), or else one of the
+     * values that it lists itself, the same for each that lists them, or else `boolean` for a
+     * boolean. None for any other.
+     */
+    enumOf(attribute: Attribute, enumName: string | undefined): AbstractScribeEnum | undefined {
+        if (enumName) {
+            return this.enums.getEnum(enumName);
+        }
+        if (attribute.values) {
+            return this.listedValuesEnum(attribute);
+        }
+        return isBoolean(attribute) ? this.enums.getEnum(formatEnums.Boolean) : undefined;
+    }
+
+    private listedValuesEnum(attribute: Attribute): LambdaScribeEnum {
         const key = getListedValuesKey(attribute).toLowerCase();
         let found = this.listed.get(key);
         if (!found) {
