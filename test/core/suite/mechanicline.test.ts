@@ -1,8 +1,8 @@
 import * as assert from 'assert';
 
-import { splitCursor } from '../../core/cursorMarker';
-import { shippedComposedEnums } from '../../core/shippedDatasets';
-import { useDatasets } from '../../core/useDatasets';
+import { splitCursor } from '../cursorMarker';
+import { shippedComposedEnums } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
 import { type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { Datasets } from '../../../src/core/datasets/types/generated';
@@ -15,7 +15,6 @@ import {
     readMechanicLine,
 } from '../../../src/core/mechanicLine';
 import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
-import { useShippedDatasets } from '../editorProviders';
 
 const linesOfKey: Record<string, ObjectTypeId> = {
     Skills: 'mechanic',
@@ -111,7 +110,7 @@ function useObjects(enums: Datasets['enums'] = {}, ...others: [ObjectTypeId, Mec
 // The module reads plain text: no document, no editor.
 suite('Reading a mechanic line', () => {
     suiteSetup(() => useObjects());
-    suiteTeardown(() => useShippedDatasets());
+    suiteTeardown(() => useDatasets());
 
     suite('The key above decides what the first word is', () => {
         test('each kind of key', () => {
@@ -450,7 +449,7 @@ suite('Reading a mechanic line', () => {
 // Only the Schema of a file type says which keys hold lines; the extension runs on its data here.
 suite('The keys that hold lines', () => {
     suiteSetup(() => useDatasets({}, { shipped: ['objectTypes'] }));
-    suiteTeardown(() => useShippedDatasets());
+    suiteTeardown(() => useDatasets());
 
     /** A file type whose Schema has one key of mechanic lines. */
     const typed = {
