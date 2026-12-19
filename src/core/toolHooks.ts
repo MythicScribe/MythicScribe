@@ -4,8 +4,6 @@
  */
 import type { Command } from 'vscode-languageserver-types';
 
-import { getExternalTools } from './datasets/externalTools';
-import { withSpecialCharactersTurnedBack } from './datasets/specialCharacters';
 import type {
     ExternalTool,
     TextKindValue,
@@ -24,6 +22,7 @@ import { type AddedParameters, markdownLink, outgoingUrl, type ShownAt } from '.
 import { findOptionValues } from './schemas/schemaElement';
 import { getSettings } from './settings';
 import { blankComments, rowStart } from './textPlaces';
+import { getExternalTools, withSpecialCharactersTurnedBack } from './datasets/datasetsInUse';
 
 /** Where something starts and ends in a text. */
 interface TextPlace {

@@ -1,7 +1,7 @@
-import { getNodeFileType } from '@core/fileType';
 import { MobMythicNode, MythicNode } from '@core/mythicnodes/MythicNode';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import { NodeFileType, readNodes } from '@core/mythicnodes/readNodes';
+import { getNodeFileType } from '@core/datasets/datasetsInUse';
 
 /** A document as a Schema is asked in: its URI, and its text as it is now, saved or not. */
 type AskedIn = { uri: string; text: string } | undefined;

@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { isMythicFile } from '@core/fileType';
 import { ConfigProvider } from '@common/providers/configProvider';
 import { completionProvider } from '@common/completions/completionProvider';
 import { lineCommentQuickFix } from '@common/providers/lineCommentQuickFix';
@@ -8,6 +7,8 @@ import { definitionProvider } from '@common/cursorLocationActions/providers/defi
 import { removeBracketsTextListener } from '@common/textchanges/bracketsremover';
 import { shortcutsProvider } from '@common/textchanges/shortcuts';
 import { fromVsUri } from '@common/utils/vscodeValues';
+
+import { isMythicFile } from '../../core/datasets/datasetsInUse';
 
 /**
  * Every provider and listener of the editor, each registered once. Each asks the file type

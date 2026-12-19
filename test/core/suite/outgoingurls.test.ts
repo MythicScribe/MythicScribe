@@ -1,11 +1,10 @@
 import * as assert from 'assert';
 
 import { type WikiSource } from '../../../src/core/datasets/types/generated';
-import { setWikiSources } from '../../../src/core/datasets/wikiSources';
 import { outgoingMarkdown, outgoingUrl, type ShownAt } from '../../../src/core/outgoingUrls';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
-import { useNoWikiSources } from '../linksInDescriptions';
+import { useDatasets } from '../useDatasets';
 
 const fromCommand = { campaign: 'tools', content: 'command' } as const;
 
@@ -321,9 +320,9 @@ function shownUrl(url: string): string {
 // The site that a link to a page of a plugin's wiki opens: the Wiki source of
 // `MythicScribe.wikiSource`, whose base takes the place of the one that the link starts with.
 suite('The Wiki source of outgoing Markdown', () => {
-    suiteSetup(() => setWikiSources(WIKI_SOURCES));
+    suiteSetup(() => useDatasets({ wikiSources: WIKI_SOURCES }));
     suiteTeardown(() => {
-        useNoWikiSources();
+        useDatasets();
         setSettings(defaultSettings());
     });
 
@@ -397,16 +396,18 @@ suite('The Wiki source of outgoing Markdown', () => {
     });
 
     test('the longest base that the link starts with wins', () => {
-        setWikiSources([
-            {
-                name: 'Here',
-                wikis: { Outer: ['https://a.b/wiki/'], Inner: ['https://a.b/wiki/inner/'] },
-            },
-            {
-                name: 'There',
-                wikis: { Outer: ['https://c.d/outer/'], Inner: ['https://c.d/inner/'] },
-            },
-        ]);
+        useDatasets({
+            wikiSources: [
+                {
+                    name: 'Here',
+                    wikis: { Outer: ['https://a.b/wiki/'], Inner: ['https://a.b/wiki/inner/'] },
+                },
+                {
+                    name: 'There',
+                    wikis: { Outer: ['https://c.d/outer/'], Inner: ['https://c.d/inner/'] },
+                },
+            ],
+        });
         choose('There');
         try {
             assert.strictEqual(
@@ -418,7 +419,7 @@ suite('The Wiki source of outgoing Markdown', () => {
                 `https://c.d/outer/Page${HOVER_TAGS}`
             );
         } finally {
-            setWikiSources(WIKI_SOURCES);
+            useDatasets({ wikiSources: WIKI_SOURCES });
         }
     });
 });

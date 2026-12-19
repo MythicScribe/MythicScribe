@@ -6,13 +6,16 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getNodeFileType } from '../../../src/core/fileType';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import type { Check, CheckLevel } from '../../../src/core/packageData';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
+import {
+    getNodeFileType,
+    objectTypeIds,
+    registryOf,
+} from '../../../src/core/datasets/datasetsInUse';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 
@@ -141,7 +144,7 @@ suite('disabled-plugin-name', () => {
                 store.findingsOf(skillsFile).map(({ check }) => check),
                 ['unknown-name']
             );
-            for (const registry of Object.values(ScribeMechanicHandler.registry)) {
+            for (const registry of objectTypeIds().map((id) => registryOf(id)!)) {
                 for (const name of ['model', 'enchant', 'zzzqqqxxx']) {
                     assert.deepStrictEqual(registry.disabledPluginsOf(name), []);
                 }

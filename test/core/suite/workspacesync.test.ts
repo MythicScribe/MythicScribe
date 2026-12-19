@@ -6,7 +6,6 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getFileType, setFileTypes } from '../../../src/core/fileType';
 import type { DiskEvent } from '../../../src/core/mythicnodes/diskBatches';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { WorkspaceSync } from '../../../src/core/mythicnodes/workspaceSync';
@@ -14,12 +13,10 @@ import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { MemoryWorkspace } from '../memoryWorkspace';
 import { nodeDatasetHost } from '../nodeDatasetHost';
-import {
-    shippedFileTypes,
-    shippedNodeFileTypeOfOtherPlugin,
-    useShippedFileTypes,
-} from '../shippedDatasets';
+import { shippedFileTypes, shippedNodeFileTypeOfOtherPlugin } from '../shippedDatasets';
 import { customDatasetFile } from '../testDatasets';
+import { useDatasets } from '../useDatasets';
+import { getFileType } from '../../../src/core/datasets/datasetsInUse';
 
 const mobs = 'file:///w/MythicMobs/Mobs';
 
@@ -47,7 +44,7 @@ suite('The sync of the store with the workspace', () => {
 
     suiteSetup(() => {
         setSettings(defaultSettings());
-        useShippedFileTypes();
+        useDatasets({}, { shipped: ['fileTypes'] });
     });
 
     teardown(() => setSettings(defaultSettings()));
@@ -1535,7 +1532,7 @@ suite('The sync of the store with the workspace', () => {
 
     // A Node's kind is the File type of its file: the File types whose `nodes` is true.
     suite('Kinds of Node', () => {
-        teardown(() => useShippedFileTypes());
+        teardown(() => useDatasets({}, { shipped: ['fileTypes'] }));
 
         /** The names of the Nodes of a kind in the store. */
         function namesOf(kind: string): string[] {
@@ -1547,10 +1544,19 @@ suite('The sync of the store with the workspace', () => {
 
         test('a File type with nodes that no code names gives Nodes, Links and missing-node Findings', async () => {
             setSettings(defaultSettings({ checkLevel: () => 'warning' }));
-            setFileTypes({
-                ...shippedFileTypes(),
-                widget: { title: 'Widget', plugin: 'MythicMobs', folder: 'Widgets', nodes: true },
-            });
+            useDatasets(
+                {
+                    fileTypes: {
+                        widget: {
+                            title: 'Widget',
+                            plugin: 'MythicMobs',
+                            folder: 'Widgets',
+                            nodes: true,
+                        },
+                    },
+                },
+                { shipped: ['fileTypes'] }
+            );
             const widgets = 'file:///w/MythicMobs/Widgets/w.yml';
             workspace.save(widgets, 'Gear:\n  Size: 1\nCog:\n  # @widget: Missing\n  Size: 2\n');
             workspace.save(mobFile('m.yml'), 'Zed:\n  # @widget: Gear\n  Type: ZOMBIE\n');
@@ -1573,7 +1579,7 @@ suite('The sync of the store with the workspace', () => {
         test('a File type whose nodes is absent, or false, gives no Nodes', async () => {
             const types = shippedFileTypes();
             assert.strictEqual(types['config-mobs'].nodes, undefined);
-            setFileTypes({ ...types, mob: { ...types.mob, nodes: false } });
+            useDatasets({ fileTypes: { ...types, mob: { ...types.mob, nodes: false } } });
             const config = 'file:///w/MythicMobs/config/config-mobs.yml';
             workspace.save(config, 'Zed:\n  Type: ZOMBIE\n');
             workspace.save(mobFile('a.yml'), mob('AMob'));

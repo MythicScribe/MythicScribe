@@ -11,24 +11,7 @@ import {
     type Range,
 } from 'vscode-languageserver-types';
 import { retriggerCompletionsCommand, snippet } from '@core/completionCommands';
-import {
-    getArgumentEnum,
-    getConditionActions,
-    isConditionAction,
-} from '@core/datasets/conditionActions';
-import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import {
-    headingOf,
-    isOnce,
-    type ObjectTypeId,
-    oneOf,
-    type Sign,
-    SIGN_CHARACTERS,
-    signsInValues,
-    signsThatFollow,
-    titleOf,
-} from '@core/datasets/objectTypes';
-import { registryOf } from '@core/datasets/ScribeMechanic';
+import { type ObjectTypeId, type Sign, SIGN_CHARACTERS } from '@core/datasets/objectTypes';
 import type { FileTypeInfo } from '@core/fileType';
 import {
     linesOfKeys,
@@ -47,6 +30,19 @@ import {
     spaceAfterDash,
     symbolBefore,
 } from '@core/textPlaces';
+import {
+    drawsFromEveryNodeOf,
+    getArgumentEnum,
+    getConditionActions,
+    headingOf,
+    isConditionAction,
+    isOnce,
+    oneOf,
+    registryOf,
+    signsInValues,
+    signsThatFollow,
+    titleOf,
+} from '@core/datasets/datasetsInUse';
 
 /** A request for completions at an offset of a text. */
 class Request {

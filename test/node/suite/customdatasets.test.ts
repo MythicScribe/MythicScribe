@@ -9,28 +9,33 @@ import * as vscode from 'vscode';
 import * as sinon from 'sinon';
 
 import {
-    addCustomEnums,
-    addCustomMechanics,
+    type DatasetOfCustom,
     readCustomDatasets,
 } from '../../../src/core/datasets/customDatasets';
-import { composedEnumHoldsWord } from '../../../src/core/datasets/composedEnums';
 import {
     addCustomDataset,
     createBundleDataset,
     removeCustomDataset,
 } from '../../../src/common/datasets/customDatasetCommands';
 import { extensionFiles } from '../../../src/common/datasets/extensionDatasetHost';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { MythicAttribute, ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
+import { MythicAttribute } from '../../../src/core/datasets/ScribeMechanic';
+import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { type Attribute } from '../../../src/core/datasets/types/Attribute';
 import { type Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { getLogger, type LogOptions } from '../../../src/core/log';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
-import { useShippedComposedEnums, useShippedObjectTypes } from '../../core/shippedDatasets';
+import { shippedComposedEnums } from '../../core/shippedDatasets';
 import { customDatasetFile } from '../../core/testDatasets';
+import { listing, useDatasets } from '../../core/useDatasets';
+import { useShippedDatasets } from '../editorProviders';
 import { removeTestFolder } from '../removeTestFolder';
+import {
+    composedEnumHoldsWord,
+    getScribeEnumHandler,
+    registryOf,
+} from '../../../src/core/datasets/datasetsInUse';
 
 // Two Attributes in both shapes: one of an Enum, one with a Java class only.
 const oldAttributes = [
@@ -175,8 +180,21 @@ suite('Custom Datasets', () => {
     let server: http.Server;
     let errors: sinon.SinonStub;
 
+    /** The Composed Enums that the set of a test holds: none, unless its suite says so. */
+    let composedEnums: Datasets['enums'] = {};
+
+    /**
+     * Puts in use the shipped Object types, the Enum `material` and the Composed Enums of the
+     * suite, then these Custom datasets, as the loader reads them.
+     */
+    function useSet(read: DatasetOfCustom[] = []): void {
+        useDatasets(
+            { enums: { ...composedEnums, material: listing('STONE', 'DIRT') } },
+            { shipped: ['objectTypes'], read }
+        );
+    }
+
     suiteSetup(async () => {
-        useShippedObjectTypes();
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
         server = http.createServer((request, response) => {
             response.end(fs.readFileSync(path.join(folder, path.basename(request.url!))));
@@ -188,16 +206,13 @@ suite('Custom Datasets', () => {
     suiteTeardown(() => {
         server.close();
         removeTestFolder(folder);
+        useShippedDatasets();
     });
 
     setup(() => {
         // Before any stub (see `withFolderOpen`): the commands ask for no scope, as `pick` expects.
         assert.strictEqual(vscode.workspace.workspaceFolders, undefined, 'a folder is open');
-        ScribeMechanicHandler.emptyDatasets();
-        const handler = getScribeEnumHandler();
-        handler.emptyDatasets();
-        handler.initializeFormatEnums();
-        handler.addLambdaEnum('material', ['STONE', 'DIRT']);
+        useSet();
         errors = sinon.stub(getLogger(), 'error');
     });
 
@@ -227,15 +242,11 @@ suite('Custom Datasets', () => {
             storageFolder: vscode.Uri.file(path.join(folder, 'storage')).toString(),
             runtime: 'desktop',
         });
-        addCustomEnums(getScribeEnumHandler(), files);
-        addCustomMechanics(files);
+        useSet(files);
     }
 
     function loaded(name: string) {
-        return ScribeMechanicHandler.registry.mechanic
-            .getMechanicByName(name)
-            ?.getMyAttributes()
-            .map(seenBy);
+        return registryOf('mechanic')!.getMechanicByName(name)?.getMyAttributes().map(seenBy);
     }
 
     for (const source of ['File', 'Link']) {
@@ -888,7 +899,12 @@ suite('Custom Datasets', () => {
     });
 
     suite('an Enum at the name of a Composed Enum', () => {
-        useShippedComposedEnums();
+        suiteSetup(() => {
+            composedEnums = shippedComposedEnums();
+        });
+        suiteTeardown(() => {
+            composedEnums = {};
+        });
 
         /** The values of the Composed Enum `item` now, the built-in ones before a load. */
         function itemValues() {

@@ -18,15 +18,11 @@ import {
     DATASET_CATALOG_URL,
 } from '../../../src/core/datasets/datasetCatalog';
 import { datasetHostOf } from '../../../src/common/datasets/extensionDatasetHost';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { registryOf } from '../../../src/core/datasets/ScribeMechanic';
-import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import {
     type Datasets,
     PUBLISHED_DATASETS_FILE,
     PUBLISHED_DATASETS_URL,
 } from '../../../src/core/datasets/publishedDatasets';
-import { getFileType } from '../../../src/core/fileType';
 import { ConfigProvider, extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { getLogger } from '../../../src/core/log';
@@ -34,6 +30,13 @@ import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { readShippedFile, shippedDatasets } from '../../core/shippedDatasets';
 import { changedText } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
+import {
+    datasetsInUse,
+    getFileType,
+    getSchema,
+    getScribeEnumHandler,
+    registryOf,
+} from '../../../src/core/datasets/datasetsInUse';
 
 // The built-in Datasets are those the extension ships with; the Custom datasets are written here.
 suite('Loading the Datasets', () => {
@@ -433,7 +436,8 @@ suite('Loading the Datasets', () => {
             ).toString();
             const type = getFileType(uri);
             assert.strictEqual(type?.key, 'golem');
-            assert.strictEqual(type.schema, getSchema('mob'));
+            // The Schema of the set in use, not one of the set before.
+            assert.strictEqual(type.schema, datasetsInUse().schemas.get('mob'));
         });
     });
 

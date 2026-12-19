@@ -4,9 +4,10 @@ import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
+import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
+import { listing, useDatasets } from '../useDatasets';
 import { completionsAt } from '../../../src/core/completions';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import type { EnumDatasetValue } from '../../../src/core/datasets/types/Enum';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
@@ -56,6 +57,7 @@ function schemaOf(
     return convertSchema('mob', data, {
         getSchema: () => ({}),
         getEnum,
+        objectTypes: new ObjectTypes({}),
     });
 }
 
@@ -140,12 +142,12 @@ const mob = (rows: string) => `Pinned:\n${rows}`;
 
 // What can be written under an Option, through `completionsAt`: plain text, no editor.
 suite('Schema completions', () => {
+    // A set without Wiki sources, so that the wiki links of descriptions keep their site.
     suiteSetup(() => {
-        useNoWikiSources();
         setSettings(defaultSettings());
-        getScribeEnumHandler().addLambdaEnum(COLOR, ['RED', 'BLUE']);
+        useDatasets({ enums: { [COLOR]: listing('RED', 'BLUE') } });
     });
-    suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
+    suiteTeardown(() => useDatasets());
 
     suite('on a new row', () => {
         const OPTIONS = [

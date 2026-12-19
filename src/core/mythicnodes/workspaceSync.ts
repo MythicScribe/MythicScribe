@@ -5,11 +5,12 @@
  * which the extension makes over VS Code in `src/common/mythicnodes/utils/NodeEvents.ts`.
  */
 import pLimit from 'p-limit';
-import { getNodeFileType, isMythicFile, type NodeKind, nodeKinds } from '@core/fileType';
+import { type NodeKind } from '@core/fileType';
 import { getLogger } from '@core/log';
 import { getSettings } from '@core/settings';
 import { withLineFeeds } from '@core/textPlaces';
 import { timeCounter } from '@core/utils/timeUtils';
+import { getNodeFileType, isMythicFile, nodeKinds } from '@core/datasets/datasetsInUse';
 
 import {
     type BatchWait,

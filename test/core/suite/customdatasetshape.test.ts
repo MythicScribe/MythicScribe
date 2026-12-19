@@ -6,19 +6,11 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 import type { CompletionItem } from 'vscode-languageserver-types';
 
-import { isConditionAction } from '../../../src/core/datasets/conditionActions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getExternalTools } from '../../../src/core/datasets/externalTools';
 import { type ExternalTool, type ToolHook } from '../../../src/core/datasets/types/generated';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { type Enum } from '../../../src/core/datasets/types/Enum';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { placeholderCompletionsAt } from '../../../src/core/datasets/ScribePlaceholder';
-import { getSchema } from '../../../src/core/datasets/schemaDatasets';
-import { withSpecialCharactersTurnedBack } from '../../../src/core/datasets/specialCharacters';
 import { type SchemaOption } from '../../../src/core/datasets/types/Schema';
-import { getFileType, isNodeKind } from '../../../src/core/fileType';
 import { mechanicHoverText } from '../../../src/core/hoverText';
 import { getKeySchema, type SchemaKeys } from '../../../src/core/objectInfos';
 import { setLogger } from '../../../src/core/log';
@@ -29,6 +21,18 @@ import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { checkoutRoot, shippedDatasets } from '../shippedDatasets';
 import { customDatasetFile, nameInLog } from '../testDatasets';
+import {
+    getExternalTools,
+    getFileType,
+    getSchema,
+    getScribeEnumHandler,
+    isConditionAction,
+    isNodeKind,
+    objectTypeIds,
+    placeholderCompletionsAt,
+    registryOf,
+    withSpecialCharactersTurnedBack,
+} from '../../../src/core/datasets/datasetsInUse';
 
 /** A Mechanic of a Custom dataset, with the empty values of what it does not say. */
 function mechanic(name: string, description = '') {
@@ -195,7 +199,7 @@ suite('Custom datasets in the Dataset shape', () => {
         this.timeout(60000);
         await load(sample('readme-example.mythicdatasets.json'));
 
-        const { mechanic: mechanics } = ScribeMechanicHandler.registry;
+        const mechanics = registryOf('mechanic')!;
         const loaded = mechanics.getMechanicByName('mymechanic');
         assert.strictEqual(loaded?.plugin, 'MyPlugin');
         assert.strictEqual(loaded.getAttributeByName('conditions')?.lines, 'condition');
@@ -213,10 +217,15 @@ suite('Custom datasets in the Dataset shape', () => {
             this.timeout(60000);
             await load(sample(`${name}.mythicdatasets.json`));
 
-            const { registry } = ScribeMechanicHandler;
             assert.ok(isNodeKind('quest'));
-            assert.strictEqual(registry.objective.getMechanicByName('kill')?.plugin, 'MyQuests');
-            assert.strictEqual(registry.reward.getMechanicByName('money')?.plugin, 'MyQuests');
+            assert.strictEqual(
+                registryOf('objective')!.getMechanicByName('kill')?.plugin,
+                'MyQuests'
+            );
+            assert.strictEqual(
+                registryOf('reward')!.getMechanicByName('money')?.plugin,
+                'MyQuests'
+            );
             assert.deepStrictEqual([...warnings, ...errors], []);
         });
     }
@@ -241,9 +250,8 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const { registry } = ScribeMechanicHandler;
-        assert.ok(registry.mechanic.getMechanicByName('zzzmechanic'));
-        assert.ok(registry.auracomponent.getMechanicByName('zzzaura'));
+        assert.ok(registryOf('mechanic')!.getMechanicByName('zzzmechanic'));
+        assert.ok(registryOf('auracomponent')!.getMechanicByName('zzzaura'));
         assert.deepStrictEqual(enumKeys('zzzversionless'), ['ONE']);
         assert.deepStrictEqual(enumKeys('zzzversioned'), ['TWO']);
         assert.deepStrictEqual(errors, []);
@@ -267,18 +275,17 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const { registry } = ScribeMechanicHandler;
         assert.strictEqual(
-            registry.mechanic.getMechanicByName(name)?.description,
+            registryOf('mechanic')!.getMechanicByName(name)?.description,
             'the custom one'
         );
-        assert.ok(registry.mechanic.getMechanicByName('zzznewplugin'));
+        assert.ok(registryOf('mechanic')!.getMechanicByName('zzznewplugin'));
         assert.deepStrictEqual(errors, []);
     });
 
     /** The first names of the attributes of a Mechanic in use, its own and inherited alike. */
     function attributesOf(name: string): string[] | undefined {
-        return ScribeMechanicHandler.registry.mechanic
+        return registryOf('mechanic')!
             .getMechanicByName(name)
             ?.getAttributes()
             .map((attribute) => attribute.name[0]);
@@ -466,9 +473,11 @@ suite('Custom datasets in the Dataset shape', () => {
                 )
             );
 
-            const { registry } = ScribeMechanicHandler;
-            assert.strictEqual(registry.mechanic.getMechanicByName(`zzzshape${shape}`), undefined);
-            assert.ok(registry.mechanic.getMechanicByName('zzzbeside'));
+            assert.strictEqual(
+                registryOf('mechanic')!.getMechanicByName(`zzzshape${shape}`),
+                undefined
+            );
+            assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbeside'));
             assert.strictEqual(errors.length, 1, errors.join('\n'));
             assert.ok(errors[0].includes(`shape${shape}.json`), errors[0]);
             assert.ok(
@@ -492,7 +501,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesideleftout'));
+        assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesideleftout'));
         for (const section of ['plugins', 'minecraftVersions', 'nowhere']) {
             assert.ok(
                 warnings.some((warning) =>
@@ -523,9 +532,8 @@ suite('Custom datasets in the Dataset shape', () => {
         } as unknown as Datasets;
         await load(entryOf('entries.json', customDatasetFile(datasets)));
 
-        const { registry } = ScribeMechanicHandler;
         assert.deepStrictEqual(
-            Object.keys(registry).filter((id) => id.startsWith('zzz')),
+            objectTypeIds().filter((id) => id.startsWith('zzz')),
             ['zzzbefore', 'zzzafter']
         );
         const typeIn = (folder: string) => getFileType(`file:///w/MythicMobs/${folder}/a.yml`)?.key;
@@ -571,13 +579,13 @@ suite('Custom datasets in the Dataset shape', () => {
             customDatasetFile({ objects: { mechanic: { ZzzPlugin: [mechanic('zzzofplugin')] } } })
         );
         await load(entry);
-        const { mechanic: mechanics } = ScribeMechanicHandler.registry;
+        const mechanics = registryOf('mechanic')!;
         assert.ok(mechanics.getMechanicByName('zzzofplugin'));
 
         disabled = new Set(['ZzzPlugin']);
         await load(entry);
 
-        const { mechanic: registry } = ScribeMechanicHandler.registry;
+        const registry = registryOf('mechanic')!;
         assert.strictEqual(registry.getMechanicByName('zzzofplugin'), undefined);
         assert.deepStrictEqual(registry.disabledPluginsOf('zzzofplugin'), ['ZzzPlugin']);
         assert.deepStrictEqual(errors, []);
@@ -625,7 +633,7 @@ suite('Custom datasets in the Dataset shape', () => {
         );
 
         const hoverOf = (name: string) => {
-            const found = ScribeMechanicHandler.registry.mechanic.getMechanicByName(name);
+            const found = registryOf('mechanic')!.getMechanicByName(name);
             assert.ok(found, name);
             return mechanicHoverText(found);
         };
@@ -651,7 +659,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadwikis'));
+        assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesidebadwikis'));
         assert.deepStrictEqual(
             errors.map((error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]),
             ['wikiSources']
@@ -672,9 +680,7 @@ suite('Custom datasets in the Dataset shape', () => {
                 )
             );
 
-            assert.ok(
-                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesideunslashed')
-            );
+            assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesideunslashed'));
             assert.deepStrictEqual(
                 errors.map(
                     (error) => /^Couldn't load (\S+) of the custom dataset /.exec(error)?.[1]
@@ -709,7 +715,7 @@ suite('Custom datasets in the Dataset shape', () => {
             )
         );
 
-        const found = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzreplaced');
+        const found = registryOf('mechanic')!.getMechanicByName('zzzreplaced');
         assert.ok(found);
         const hover = mechanicHoverText(found);
         assert.ok(hover.includes(`](${replacement}Page?utm_`), hover);
@@ -743,7 +749,7 @@ suite('Custom datasets in the Dataset shape', () => {
         );
         await load(earlier, later);
 
-        const found = ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzlater');
+        const found = registryOf('mechanic')!.getMechanicByName('zzzlater');
         assert.ok(found);
         const hover = mechanicHoverText(found);
         assert.ok(hover.includes('](https://later.example/Page?utm_'), hover);
@@ -872,9 +878,7 @@ suite('Custom datasets in the Dataset shape', () => {
                 )
             );
 
-            assert.ok(
-                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadtools')
-            );
+            assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesidebadtools'));
             assert.deepStrictEqual(getExternalTools(), shippedDatasets().externalTools);
             assert.deepStrictEqual(
                 errors.map(
@@ -970,9 +974,7 @@ suite('Custom datasets in the Dataset shape', () => {
                 )
             );
 
-            assert.ok(
-                ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesidebadchars')
-            );
+            assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesidebadchars'));
             assert.strictEqual(withSpecialCharactersTurnedBack(`a${builtIn}b`), `a${character}b`);
             assert.deepStrictEqual(
                 errors.map(
@@ -1256,9 +1258,8 @@ suite('Custom datasets in the Dataset shape', () => {
             ])
         );
 
-        const { registry } = ScribeMechanicHandler;
-        assert.ok(registry.targeter.getMechanicByName('zzzbundled'));
-        assert.ok(registry.mechanic.getMechanicByName('zzzold'));
+        assert.ok(registryOf('targeter')!.getMechanicByName('zzzbundled'));
+        assert.ok(registryOf('mechanic')!.getMechanicByName('zzzold'));
         assert.deepStrictEqual(errors, []);
     });
 
@@ -1266,10 +1267,7 @@ suite('Custom datasets in the Dataset shape', () => {
         this.timeout(60000);
         await load(entryOf('oldwithout.json', { version: 2, data: [mechanic('zzzoldwithout')] }));
 
-        assert.strictEqual(
-            ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzoldwithout'),
-            undefined
-        );
+        assert.strictEqual(registryOf('mechanic')!.getMechanicByName('zzzoldwithout'), undefined);
         assert.strictEqual(errors.length, 1, errors.join('\n'));
         assert.ok(errors[0].includes('oldwithout.json'), errors[0]);
     });
@@ -1287,7 +1285,7 @@ suite('Custom datasets in the Dataset shape', () => {
             ])
         );
 
-        assert.ok(ScribeMechanicHandler.registry.mechanic.getMechanicByName('zzzbesideself'));
+        assert.ok(registryOf('mechanic')!.getMechanicByName('zzzbesideself'));
         assert.strictEqual(errors.length, 1, errors.join('\n'));
         assert.match(errors[0], /Circular/);
     });

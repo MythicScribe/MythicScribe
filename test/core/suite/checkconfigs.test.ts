@@ -11,12 +11,14 @@ import {
     loadDatasets,
     settingsFor,
 } from '../../../scripts/core/checkFolder';
-import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { PUBLISHED_DATASETS_FILE } from '../../../src/core/datasets/publishedDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { checkoutRoot } from '../shippedDatasets';
+import {
+    drawsFromEveryNodeOf,
+    getScribeEnumHandler,
+} from '../../../src/core/datasets/datasetsInUse';
 
 /** The BOM that some editors write at the start of a file. */
 const BOM = '\uFEFF';

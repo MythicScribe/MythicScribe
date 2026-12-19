@@ -1,20 +1,16 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 
-import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
-import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import type { Datasets } from '../../../src/core/datasets/types/generated';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { completionsAt } from '../../../src/core/completions';
-import { type FileTypeInfo, getNodeFileType } from '../../../src/core/fileType';
+import { type FileTypeInfo } from '../../../src/core/fileType';
 import { findLinks, isNamed } from '../../../src/core/links';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
-import { nodeDatasetHost } from '../nodeDatasetHost';
 import { nodeFileType } from '../nodeFileType';
+import { type DatasetsToUse, useDatasets } from '../useDatasets';
+import { getNodeFileType, getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -33,25 +29,20 @@ function testFileType(key: string, data: SchemaDataset): FileTypeInfo {
     };
 }
 
-// The Composed Enums of the Datasets that the extension ships, loaded as activate() loads them,
-// and a store of plain text, as the extension's.
+/** Puts in use the shipped Datasets, with these in place of those of their names, and Custom ones. */
+function useShippedWith(datasets: Datasets = {}, { custom }: Pick<DatasetsToUse, 'custom'> = {}) {
+    useDatasets(datasets, { shipped: 'all', custom });
+}
+
+// The Composed Enums of the Datasets that the extension ships, and a store of plain text, as the
+// extension's.
 suite('Composed Enums', () => {
-    let storage: string;
     let store: NodeStore;
 
-    suiteSetup(async function () {
-        this.timeout(60000);
-        storage = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
-        setSettings(defaultSettings());
-        await readAndUseDatasets(nodeDatasetHost(storage));
-    });
-    suiteTeardown(async function () {
-        this.timeout(60000);
-        // Leaves the shipped Composed Enums in use for the next suite, as a test adds parts.
-        await readAndUseDatasets(nodeDatasetHost(storage));
-        fs.rmSync(storage, { recursive: true });
-    });
+    suiteSetup(() => setSettings(defaultSettings()));
+    suiteTeardown(() => useDatasets());
     setup(() => {
+        useShippedWith();
         store = new NodeStore();
     });
 
@@ -210,11 +201,15 @@ suite('Composed Enums', () => {
     });
 
     test('a Composed Enum that no code names completes and links, its prefix taken off', () => {
-        addEnumDataset(getScribeEnumHandler(), 'Gadget', {
-            parts: [
-                { source: 'nodes', fileType: 'mob', prefix: 'g:' },
-                { source: 'values', values: ['none'] },
-            ],
+        useShippedWith({
+            enums: {
+                Gadget: {
+                    parts: [
+                        { source: 'nodes', fileType: 'mob', prefix: 'g:' },
+                        { source: 'values', values: ['none'] },
+                    ],
+                },
+            },
         });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
         const gadgets = testFileType('gadgets', {
@@ -250,11 +245,15 @@ suite('Composed Enums', () => {
     }
 
     test('an Enum named twice, after two prefixes, gives a Link after each', () => {
-        addEnumDataset(getScribeEnumHandler(), 'Twice', {
-            parts: [
-                { source: 'enum', enum: 'mob', prefix: 'a:' },
-                { source: 'enum', enum: 'mob', prefix: 'b:' },
-            ],
+        useShippedWith({
+            enums: {
+                Twice: {
+                    parts: [
+                        { source: 'enum', enum: 'mob', prefix: 'a:' },
+                        { source: 'enum', enum: 'mob', prefix: 'b:' },
+                    ],
+                },
+            },
         });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
 
@@ -267,17 +266,21 @@ suite('Composed Enums', () => {
     });
 
     test('two Composed Enums that name each other give their Links, and end', () => {
-        addEnumDataset(getScribeEnumHandler(), 'Ping', {
-            parts: [
-                { source: 'nodes', fileType: 'mob', prefix: 'p:' },
-                { source: 'enum', enum: 'pong' },
-            ],
-        });
-        addEnumDataset(getScribeEnumHandler(), 'Pong', {
-            parts: [
-                { source: 'nodes', fileType: 'metaskill' },
-                { source: 'enum', enum: 'ping', prefix: 'x:' },
-            ],
+        useShippedWith({
+            enums: {
+                Ping: {
+                    parts: [
+                        { source: 'nodes', fileType: 'mob', prefix: 'p:' },
+                        { source: 'enum', enum: 'pong' },
+                    ],
+                },
+                Pong: {
+                    parts: [
+                        { source: 'nodes', fileType: 'metaskill' },
+                        { source: 'enum', enum: 'ping', prefix: 'x:' },
+                    ],
+                },
+            },
         });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
         write('MythicMobs/Skills/a.yml', 'Fire:\n  Skills: []\n');
@@ -298,17 +301,17 @@ suite('Composed Enums', () => {
         // Read path by path, the 25 Enums would take 2^25 paths to the Nodes.
         this.timeout(1000);
         const depth = 25;
+        const enums: Datasets['enums'] = {};
         for (let index = 0; index < depth; index++) {
-            addEnumDataset(getScribeEnumHandler(), `Chain${index}`, {
+            enums[`Chain${index}`] = {
                 parts: [
                     { source: 'enum', enum: `chain${index + 1}` },
                     { source: 'enum', enum: `chain${index + 1}` },
                 ],
-            });
+            };
         }
-        addEnumDataset(getScribeEnumHandler(), `Chain${depth}`, {
-            parts: [{ source: 'nodes', fileType: 'mob' }],
-        });
+        enums[`Chain${depth}`] = { parts: [{ source: 'nodes', fileType: 'mob' }] };
+        useShippedWith({ enums });
         write('MythicMobs/Mobs/a.yml', 'Zed:\n  Health: 1\n');
 
         assert.deepStrictEqual(linksOfEnum('chain0', 'Zed', 'Nope'), [
@@ -319,9 +322,14 @@ suite('Composed Enums', () => {
 
     test("a Custom dataset's parts add to a built-in Composed Enum", () => {
         write('MythicMobs/Items/a.yml', 'Sword:\n  Id: DIAMOND_SWORD\n');
-        addEnumDataset(getScribeEnumHandler(), 'item', {
-            parts: [{ source: 'values', values: ['ADDON_GEM'] }],
-        });
+        useShippedWith(
+            {},
+            {
+                custom: [
+                    { enums: { item: { parts: [{ source: 'values', values: ['ADDON_GEM'] }] } } },
+                ],
+            }
+        );
         const item = values('item');
         assert.strictEqual(item[0], 'Sword');
         assert.ok(item.includes('DIAMOND'));
@@ -329,9 +337,7 @@ suite('Composed Enums', () => {
     });
 
     test('a plain Enum named after a kind of Node draws from no Nodes', () => {
-        const handler = getScribeEnumHandler();
-        handler.enums.delete('enchantment');
-        handler.addEnum('enchantment', { SHARPNESS: { description } });
+        useShippedWith({ enums: { enchantment: { values: { SHARPNESS: { description } } } } });
         store.replaceDocument(
             'untitled:t.yml',
             nodeFileType('enchantment'),

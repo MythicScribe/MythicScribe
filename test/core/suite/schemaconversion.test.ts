@@ -8,15 +8,15 @@ import {
 } from '../../../src/core/objectInfos';
 import { convertSchema, SchemaSources } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset, SchemaOption } from '../../../src/core/datasets/types/Schema';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
-import { useShippedObjectTypes } from '../shippedDatasets';
+import { shippedDatasets } from '../shippedDatasets';
 
 suite('Schema conversion', () => {
-    // What the lines of a list can be of is in the Datasets in use.
-    suiteSetup(() => useShippedObjectTypes());
-
     const others: Record<string, Schema> = {};
     const sources: SchemaSources = {
+        // What the lines of a list can be of.
+        objectTypes: new ObjectTypes(shippedDatasets().objectTypes),
         getSchema: (name) => others[name] ?? {},
         getEnum: (name) => new Map(name === 'colors' ? [['RED', { description: 'r' }]] : []),
     };

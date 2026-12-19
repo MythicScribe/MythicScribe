@@ -2,6 +2,7 @@ import * as assert from 'assert';
 
 import * as vscode from 'vscode';
 
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getHoverForFileElement } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
@@ -15,6 +16,7 @@ suite("A Schema option's default", () => {
     const schema = convertSchema('test', data, {
         getSchema: () => ({}),
         getEnum: () => undefined,
+        objectTypes: new ObjectTypes({}),
     });
 
     function hover(key: string): string {

@@ -1,58 +1,65 @@
 import * as assert from 'assert';
 
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { mobType, nodeFileType } from '../nodeFileType';
-import {
-    addShippedComposedEnums,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../shippedDatasets';
+import { shippedComposedEnums } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
 
 const uri = 'untitled:a.yml';
 const skills = nodeFileType('metaskill');
 
 // `# mythicscribe-disable-next-line`, read by the store from plain text.
 suite('The line comment', () => {
-    // A name is a kind of Node while the Datasets in use say so.
-    suiteSetup(() => useShippedFileTypes());
-    // So is a name an Object type, with a registry for its Mechanics.
-    suiteSetup(() => useShippedObjectTypes());
     let store: NodeStore;
 
-    suiteSetup(() => {
-        // An Enum draws from Nodes while the Datasets in use say so: the shipped `mob` makes a
-        // mob's name a Link, and not an Enum `mob` that a suite before left in use. The attribute
-        // below finds its Enum when it is added.
-        getScribeEnumHandler().emptyDatasets();
-        addShippedComposedEnums((name) => name === 'mob');
-        const registry = ScribeMechanicHandler.registry;
-        registry.targeter.addMechanic({
-            plugin: 'MythicMobs',
-            class: 'Self',
-            name: ['Self'],
-            description: '',
-            link: '',
-            attributes: [],
-        });
-        registry.mechanic.addMechanic({
-            plugin: 'MythicMobs',
-            class: 'summon',
-            name: ['summon'],
-            description: '',
-            link: '',
-            attributes: [
-                { name: ['mob'], description: '', default_value: '', type: 'enum', enum: 'mob' },
-                { name: ['amount'], description: '', default_value: '' },
-            ],
-        });
-    });
+    // A name is a kind of Node, and an Object type with a registry for its Mechanics, while the
+    // Datasets in use say so. An Enum draws from Nodes while they say so too: the shipped `mob`
+    // makes a mob's name a Link.
+    suiteSetup(() =>
+        useDatasets(
+            {
+                enums: shippedComposedEnums((name) => name === 'mob'),
+                objects: {
+                    targeter: {
+                        MythicMobs: [
+                            {
+                                class: 'Self',
+                                name: ['Self'],
+                                description: '',
+                                link: '',
+                                attributes: [],
+                            },
+                        ],
+                    },
+                    mechanic: {
+                        MythicMobs: [
+                            {
+                                class: 'summon',
+                                name: ['summon'],
+                                description: '',
+                                link: '',
+                                attributes: [
+                                    {
+                                        name: ['mob'],
+                                        description: '',
+                                        default_value: '',
+                                        type: 'enum',
+                                        enum: 'mob',
+                                    },
+                                    { name: ['amount'], description: '', default_value: '' },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+            { shipped: ['fileTypes', 'objectTypes'] }
+        )
+    );
     suiteTeardown(() => {
-        ScribeMechanicHandler.emptyDatasets();
-        getScribeEnumHandler().emptyDatasets();
+        useDatasets();
         setSettings(defaultSettings());
     });
     setup(() => {

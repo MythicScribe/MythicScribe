@@ -1,5 +1,5 @@
 /**
- * The Object types of the Datasets in use: which there are, what they are called, the signs that
+ * The Object types of a set of Datasets: which there are, what they are called, the signs that
  * start one on a Mechanic line, and which can follow which. The code keeps no list of them. See
  * "Object type" in `GLOSSARY.md`.
  */
@@ -46,15 +46,20 @@ export interface CustomObjectTypes {
     leaveOut(place: string, why: string): void;
 }
 
-/** The Object types of a set of Datasets, with each sign of theirs, the longest first. */
-class ObjectTypes {
-    readonly types = new Map<ObjectTypeId, ObjectTypeInUse>();
-    signs: Sign[] = [];
+/**
+ * The Object types of a set of Datasets, with each sign of theirs, the longest first. A Custom
+ * dataset can add a type, and signs and followers to any type. Left out, and named in the log: a
+ * sign that another type has already, or that is made of other characters than a sign can be, and a
+ * follower that is no type.
+ */
+export class ObjectTypes {
+    private readonly types = new Map<ObjectTypeId, ObjectTypeInUse>();
+    private readonly signs: Sign[] = [];
     /** The signs that count in an entry of each type asked about: see {@link signsInEntry}. */
-    readonly inEntry = new Map<ObjectTypeId | undefined, readonly Sign[]>();
-    inValues: readonly Sign[] = [];
+    private readonly inEntry = new Map<ObjectTypeId | undefined, readonly Sign[]>();
+    private readonly inValues: readonly Sign[];
 
-    constructor(builtIn: ObjectTypeDataset, custom: CustomObjectTypes[]) {
+    constructor(builtIn: ObjectTypeDataset, custom: CustomObjectTypes[] = []) {
         const all = [
             {
                 objectTypes: builtIn,
@@ -133,84 +138,73 @@ class ObjectTypes {
             }
         }
     }
-}
 
-let inUse = new ObjectTypes({}, []);
-
-/**
- * Puts the Object types of a new set of Datasets in use, in place of the old ones. A Custom
- * dataset can add a type, and signs and followers to any type. Left out, and named in the log: a
- * sign that another type has already, or that is made of other characters than a sign can be, and a
- * follower that is no type.
- */
-export function setObjectTypes(builtIn: ObjectTypeDataset, custom: CustomObjectTypes[] = []): void {
-    inUse = new ObjectTypes(builtIn, custom);
-}
-
-/** The ids of the Object types, the built-in ones first. */
-export function objectTypeIds(): ObjectTypeId[] {
-    return [...inUse.types.keys()];
-}
-
-/**
- * The Object type of the lines of a list, whose Dataset says `lines`: none when no Dataset has such
- * a type, and the log names the list by `of`.
- */
-export function objectTypeOfLines(lines: string, of: string): ObjectTypeId | undefined {
-    if (inUse.types.has(lines)) {
-        return lines;
+    /** The ids of the Object types, the built-in ones first. */
+    ids(): ObjectTypeId[] {
+        return [...this.types.keys()];
     }
-    getLogger().warn(`${of} has lines of ${lines}, which is no Object type: they are no objects`, {
-        silent: true,
-    });
-    return undefined;
-}
 
-/** The words for an object of the type, such as `AI goal`: its id when no Dataset has them. */
-export function titleOf(type: ObjectTypeId): string {
-    return inUse.types.get(type)?.title ?? type;
-}
-
-/** The words for it as a heading, such as `Consume Effect`. */
-export function headingOf(type: ObjectTypeId): string {
-    return titleOf(type).replace(/(?<=^| )[a-z]/g, (letter) => letter.toUpperCase());
-}
-
-/** The words for one, with its article, such as `an AI goal`. */
-export function oneOf(type: ObjectTypeId): string {
-    const title = titleOf(type);
-    return `${/^[aeiou]/i.test(title) ? 'an' : 'a'} ${title}`;
-}
-
-/** Whether an entry has at most one of the type. */
-export function isOnce(type: ObjectTypeId): boolean {
-    return inUse.types.get(type)?.once ?? false;
-}
-
-/** The signs that can follow the first word of an entry of the type, as its `followedBy` says. */
-export function signsThatFollow(type: ObjectTypeId): Sign[] {
-    const followedBy = inUse.types.get(type)?.followedBy;
-    return followedBy ? inUse.signs.filter((sign) => followedBy.has(sign.type)) : [];
-}
-
-/**
- * The signs that count in an entry of a list of the type, the longest first: those of the types
- * that can follow it. Every sign counts where the Datasets do not say what follows: in an entry of
- * a type without `followedBy`, and in a list whose type is not known.
- */
-export function signsInEntry(type: ObjectTypeId | undefined): readonly Sign[] {
-    let signs = inUse.inEntry.get(type);
-    if (!signs) {
-        const known = type === undefined ? undefined : inUse.types.get(type);
-        signs = !known || known.followedByAny ? inUse.signs : signsThatFollow(type!);
-        inUse.inEntry.set(type, signs);
+    /**
+     * The Object type of the lines of a list, whose Dataset says `lines`: none when no Dataset has
+     * such a type, and the log names the list by `of`.
+     */
+    ofLines(lines: string, of: string): ObjectTypeId | undefined {
+        if (this.types.has(lines)) {
+            return lines;
+        }
+        getLogger().warn(
+            `${of} has lines of ${lines}, which is no Object type: they are no objects`,
+            { silent: true }
+        );
+        return undefined;
     }
-    return signs;
-}
 
-/** The signs that count in the value of an attribute, the longest first. */
-export function signsInValues(): readonly Sign[] {
-    return inUse.inValues;
+    /** The words for an object of the type, such as `AI goal`: its id when no Dataset has them. */
+    titleOf(type: ObjectTypeId): string {
+        return this.types.get(type)?.title ?? type;
+    }
+
+    /** The words for it as a heading, such as `Consume Effect`. */
+    headingOf(type: ObjectTypeId): string {
+        return this.titleOf(type).replace(/(?<=^| )[a-z]/g, (letter) => letter.toUpperCase());
+    }
+
+    /** The words for one, with its article, such as `an AI goal`. */
+    oneOf(type: ObjectTypeId): string {
+        const title = this.titleOf(type);
+        return `${/^[aeiou]/i.test(title) ? 'an' : 'a'} ${title}`;
+    }
+
+    /** Whether an entry has at most one of the type. */
+    isOnce(type: ObjectTypeId): boolean {
+        return this.types.get(type)?.once ?? false;
+    }
+
+    /** The signs that can follow the first word of an entry of the type, as its `followedBy` says. */
+    signsThatFollow(type: ObjectTypeId): Sign[] {
+        const followedBy = this.types.get(type)?.followedBy;
+        return followedBy ? this.signs.filter((sign) => followedBy.has(sign.type)) : [];
+    }
+
+    /**
+     * The signs that count in an entry of a list of the type, the longest first: those of the types
+     * that can follow it. Every sign counts where the Datasets do not say what follows: in an entry
+     * of a type without `followedBy`, and in a list whose type is not known.
+     */
+    signsInEntry(type: ObjectTypeId | undefined): readonly Sign[] {
+        let signs = this.inEntry.get(type);
+        if (!signs) {
+            const known = type === undefined ? undefined : this.types.get(type);
+            signs = !known || known.followedByAny ? this.signs : this.signsThatFollow(type!);
+            this.inEntry.set(type, signs);
+        }
+        return signs;
+    }
+
+    /** The signs that count in the value of an attribute, the longest first. */
+    signsInValues(): readonly Sign[] {
+        return this.inValues;
+    }
 }
 
 /** The sign that a word starts with, the longest of these. */

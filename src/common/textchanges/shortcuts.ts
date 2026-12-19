@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
-import { isMythicFile } from '@core/fileType';
 import { ConfigProvider } from '@common/providers/configProvider';
 import { fromVsUri } from '@common/utils/vscodeValues';
+
+import { isMythicFile } from '../../core/datasets/datasetsInUse';
 
 export function shortcutsProvider() {
     return vscode.workspace.onDidChangeTextDocument((event) => {

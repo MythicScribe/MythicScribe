@@ -9,9 +9,8 @@ import { URI } from 'vscode-uri';
 import { completionsAt } from '../../../src/core/completions';
 import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
-import { registryOf } from '../../../src/core/datasets/ScribeMechanic';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
-import { type FileTypeInfo, getFileType, getNodeFileType } from '../../../src/core/fileType';
+import { type FileTypeInfo } from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
 import { setLogger } from '../../../src/core/log';
 import { keysOfLines, linesOfKeys, readMechanicLine } from '../../../src/core/mechanicLine';
@@ -23,6 +22,12 @@ import { nodeDatasetHost } from '../nodeDatasetHost';
 import { quiet } from '../quietLogger';
 import { checkoutRoot, shippedDatasets, shippedSigns } from '../shippedDatasets';
 import { customDatasetFile } from '../testDatasets';
+import {
+    datasetsInUse,
+    getFileType,
+    getNodeFileType,
+    registryOf,
+} from '../../../src/core/datasets/datasetsInUse';
 
 const mobs = 'file:///w/MythicMobs/Mobs/a.yml';
 const quests = 'file:///w/MythicMobs/Quests/q.yml';
@@ -315,13 +320,12 @@ suite('Object types', () => {
 
         test('a new set of Datasets without it has none of it', async function () {
             this.timeout(60000);
-            const objectives = fileTypeOf(quests).lineKeys('objective');
-            assert.deepStrictEqual(objectives, ['Objectives']);
+            assert.deepStrictEqual(fileTypeOf(quests).lineKeys('objective'), ['Objectives']);
             await load();
             try {
                 assert.strictEqual(registryOf('reward'), undefined);
                 assert.strictEqual(getFileType(quests), undefined);
-                assert.deepStrictEqual(objectives, []);
+                assert.deepStrictEqual(datasetsInUse().schemas.lineKeys('quest', 'objective'), []);
                 // Any sign starts an object there, and `$` is none any more.
                 assert.strictEqual(objectAt('a:\n  Zzz:\n  - x $mon|ey'), undefined);
                 assert.strictEqual(

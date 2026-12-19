@@ -1,4 +1,3 @@
-import { setWikiSources } from '../../src/core/datasets/wikiSources';
 import type { ShownInMarkdown } from '../../src/core/outgoingUrls';
 
 /**
@@ -22,13 +21,4 @@ export function taggedFor(content: ShownInMarkdown): string {
         `[its attributes](https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Skills/Mechanics/damage${tags}#attributes) ` +
         'and [the changelog](https://github.com/MythicScribe/MythicScribe/blob/master/CHANGELOG.md).'
     );
-}
-
-/**
- * Puts no Wiki source in use, so that the wiki links of `DESCRIPTION_WITH_LINKS` keep their site,
- * as `taggedFor` writes them: a test file before may have loaded the shipped Datasets, whose Wiki
- * sources send them to the one that the settings choose.
- */
-export function useNoWikiSources(): void {
-    setWikiSources([]);
 }

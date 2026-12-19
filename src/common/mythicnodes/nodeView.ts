@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import { getLogger } from '@common/providers/loggerProvider';
 import { ConfigProvider } from '@common/providers/configProvider';
-import { composedEnumHolds } from '@core/datasets/composedEnums';
-import { lookedUpName, type NodeKind, nodeKinds } from '@core/fileType';
+import { type NodeKind } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
+import { composedEnumHolds, lookedUpName, nodeKinds } from '@core/datasets/datasetsInUse';
 
 import { MythicNode } from '../../core/mythicnodes/MythicNode';
 import { NodeBucket, nodeGraph } from '../../core/mythicnodes/nodeGraph';

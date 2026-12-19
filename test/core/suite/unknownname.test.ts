@@ -6,12 +6,12 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getNodeFileType } from '../../../src/core/fileType';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
 import { assertQuick } from '../quick';
+import { getNodeFileType } from '../../../src/core/datasets/datasetsInUse';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 const mobsFile = 'file:///w/MythicMobs/Mobs/a.yml';

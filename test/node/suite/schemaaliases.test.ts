@@ -4,23 +4,21 @@ import * as vscode from 'vscode';
 
 import { aliasErrors, checkDatasetShape } from '../../../scripts/suite/checkJsons';
 import { getHoverForFileElement } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
-import { addEnumDataset } from '../../../src/core/datasets/composedEnums';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
-import { getSchema } from '../../../src/core/datasets/schemaDatasets';
 import { SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { getKeySchema, Schema, SchemaElementTypes } from '../../../src/core/objectInfos';
 import { findOptions } from '../../../src/core/schemas/schemaElement';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
-import { useShippedObjectTypes } from '../../core/shippedDatasets';
+import { shippedDatasets } from '../../core/shippedDatasets';
 import { publishedText } from '../../core/testDatasets';
+import { useDatasets } from '../../core/useDatasets';
+import { useShippedDatasets } from '../editorProviders';
+import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
 
 // An Alias is another name of an option in the same section: the same option, which
 // completion does not offer.
 suite('Aliases of a Schema option', () => {
-    // The lines of its list are of one of them.
-    useShippedObjectTypes();
-
     const data: SchemaDataset = {
         Armor: {
             type: 'section',
@@ -41,6 +39,8 @@ suite('Aliases of a Schema option', () => {
         getSchema: (name: string) => (name === 'test' ? schema : {}),
         getEnum: () => undefined,
         getMobVariables: () => ({}),
+        // The lines of its list are of one of them.
+        objectTypes: new ObjectTypes(shippedDatasets().objectTypes),
     };
     const schema: Schema = convertSchema('test', data, sources);
 
@@ -125,18 +125,21 @@ suite('Aliases of a Schema option', () => {
     });
 
     test('the Enum of the options of a file type leaves out Aliases', () => {
-        const mob = getSchema('mob');
-        mob.TestAlias = { ...schema.Armour };
-        addEnumDataset(getScribeEnumHandler(), 'testmoboptions', {
-            parts: [{ source: 'options', schema: 'mob' }],
-        });
+        useDatasets(
+            {
+                schemas: { mob: data },
+                enums: { testmoboptions: { parts: [{ source: 'options', schema: 'mob' }] } },
+            },
+            { shipped: ['objectTypes'] }
+        );
         try {
             const options = getScribeEnumHandler()
                 .getEnum('testmoboptions')!
                 .getDataset(noNodesInUse);
-            assert.ok(!options.has('TestAlias'));
+            assert.ok(options.has('Armor'));
+            assert.ok(!options.has('Armour'));
         } finally {
-            delete mob.TestAlias;
+            useShippedDatasets();
         }
     });
 

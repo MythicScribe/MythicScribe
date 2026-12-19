@@ -1,8 +1,5 @@
 import { type SpecialCharacterDataset } from './types/generated';
 
-/** The Special characters in use, by tag: the built-in ones, with the Custom datasets' merged in. */
-let inUse = new Map<string, string>();
-
 /**
  * What a tag of a Special character is, as the Dataset shape says: a `<`, then no `<`, `>` or
  * space, then a `>`, as `<&co>`. No two can overlap, and none starts inside another.
@@ -15,22 +12,23 @@ export function isSpecialCharacterTag(text: string): boolean {
 }
 
 /**
- * Puts the Special characters in use: the built-in ones, then those of the Custom datasets, in
- * their order (ADR 0004). A later dataset's Special character takes the place of an earlier
- * one's of the same tag.
+ * The Special characters of a set of Datasets, by tag: the built-in ones, then those of the Custom
+ * datasets, in their order (ADR 0004). A later dataset's Special character takes the place of an
+ * earlier one's of the same tag.
  */
-export function setSpecialCharacters(
-    builtIn: SpecialCharacterDataset,
-    custom: SpecialCharacterDataset[] = []
-): void {
-    inUse = new Map([builtIn, ...custom].flatMap((dataset) => Object.entries(dataset)));
-}
+export class SpecialCharacters {
+    private readonly byTag: ReadonlyMap<string, string>;
 
-/**
- * The text with each Special character in use turned back into its character, as MythicMobs reads
- * it: in one pass from the left, with what a tag gives not read again, so `<^dot2>` gives `<^dot>`.
- * A tag that no Special character has stays as written.
- */
-export function withSpecialCharactersTurnedBack(text: string): string {
-    return text.replace(new RegExp(TAG, 'g'), (tag) => inUse.get(tag) ?? tag);
+    constructor(builtIn: SpecialCharacterDataset = {}, custom: SpecialCharacterDataset[] = []) {
+        this.byTag = new Map([builtIn, ...custom].flatMap((dataset) => Object.entries(dataset)));
+    }
+
+    /**
+     * The text with each Special character turned back into its character, as MythicMobs reads it:
+     * in one pass from the left, with what a tag gives not read again, so `<^dot2>` gives `<^dot>`.
+     * A tag that no Special character has stays as written.
+     */
+    turnedBack(text: string): string {
+        return text.replace(new RegExp(TAG, 'g'), (tag) => this.byTag.get(tag) ?? tag);
+    }
 }

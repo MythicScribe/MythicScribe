@@ -4,6 +4,7 @@ import { URI } from 'vscode-uri';
 
 import { splitCursor } from '../cursorMarker';
 import { Schema, SchemaElementSpecialKeys } from '../../../src/core/objectInfos';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import { SchemaDataset, SchemaOption } from '../../../src/core/datasets/types/Schema';
 import { type NodesInUse, noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
@@ -69,6 +70,7 @@ suite('The Schema element of a place', () => {
     const schema: Schema = convertSchema('test', data, {
         getSchema: () => ({}),
         getEnum: () => attributes,
+        objectTypes: new ObjectTypes({}),
     });
     /**
      * The Nodes in use: the boss has the variable `rage`, and, asked in a document, one named by

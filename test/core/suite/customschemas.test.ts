@@ -1,38 +1,34 @@
 import * as assert from 'assert';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 
 import { URI } from 'vscode-uri';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import { nodeDatasetHost } from '../nodeDatasetHost';
 import { quiet } from '../quietLogger';
 import {
     shippedDatasets,
     shippedFileTypes,
     shippedNodeFileTypeOfOtherPlugin,
 } from '../shippedDatasets';
-import { customDatasetFile } from '../testDatasets';
+import { useDatasets } from '../useDatasets';
 import { completionsAt } from '../../../src/core/completions';
-import { readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getScribeEnumHandler, setColorInserter } from '../../../src/core/datasets/ScribeEnum';
+import { setColorInserter } from '../../../src/core/datasets/ScribeEnum';
 import { type SchemaDataset } from '../../../src/core/datasets/types/Schema';
 import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
-import { getSchema } from '../../../src/core/datasets/schemaDatasets';
-import {
-    getFileType,
-    getNodeFileType,
-    isMythicFile,
-    isNodeKind,
-    nodeKinds,
-} from '../../../src/core/fileType';
 import { findLinks } from '../../../src/core/links';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setLogger } from '../../../src/core/log';
-import { type CustomDataset, setSettings } from '../../../src/core/settings';
+import { setSettings } from '../../../src/core/settings';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
+import {
+    getFileType,
+    getNodeFileType,
+    getSchema,
+    getScribeEnumHandler,
+    isMythicFile,
+    isNodeKind,
+    nodeKinds,
+} from '../../../src/core/datasets/datasetsInUse';
 
 const description = '';
 
@@ -63,26 +59,17 @@ function labelsAt(uri: string, textWithCursor: string, trigger?: string): string
 // Custom datasets in the Dataset shape that add Schemas, File types and Composed Enums, read by
 // the loader on top of the Datasets that the extension ships.
 suite('Custom Schemas, File types and Composed Enums', () => {
-    let folder: string;
-    let customDatasets: CustomDataset[];
     let warnings: string[];
     let errors: string[];
 
-    suiteSetup(() => {
-        folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
-        setSettings(defaultSettings({ customDatasets: () => Promise.resolve(customDatasets) }));
-    });
+    suiteSetup(() => setSettings(defaultSettings()));
 
-    suiteTeardown(async function () {
-        this.timeout(60000);
-        setLogger(quiet);
+    suiteTeardown(() => {
         setSettings(defaultSettings());
-        await readAndUseDatasets(nodeDatasetHost(folder));
-        fs.rmSync(folder, { recursive: true });
+        useDatasets();
     });
 
     setup(() => {
-        customDatasets = [];
         warnings = [];
         errors = [];
         setLogger({
@@ -94,19 +81,15 @@ suite('Custom Schemas, File types and Composed Enums', () => {
 
     teardown(() => setLogger(quiet));
 
-    /** Loads the shipped Datasets with a Custom dataset of these Datasets, as the extension does. */
-    async function load(datasets: Datasets, name = 'custom.json') {
-        const file = path.join(folder, name);
-        fs.writeFileSync(file, JSON.stringify(customDatasetFile(datasets)));
-        customDatasets = [{ source: 'File', pathOrUrl: URI.file(file).toString() }];
-        assert.ok(await readAndUseDatasets(nodeDatasetHost(folder)));
+    /** Puts in use the shipped Datasets with a Custom dataset of these Datasets, as the loader does. */
+    function load(datasets: Datasets) {
+        useDatasets({}, { shipped: 'all', custom: [datasets] });
     }
 
     suite('Schemas merge by Option', () => {
-        test('one option in a Custom Schema of mobs is offered in a mob, next to the built-in options', async function () {
-            this.timeout(60000);
+        test('one option in a Custom Schema of mobs is offered in a mob, next to the built-in options', () => {
             const [builtIn] = Object.keys(mobSchema());
-            await load({
+            load({
                 schemas: ofMobs({ ZzzOption: { type: 'string', description } }),
             });
 
@@ -124,10 +107,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             );
         }
 
-        test('an option of the same key replaces the whole built-in one', async function () {
-            this.timeout(60000);
+        test('an option of the same key replaces the whole built-in one', () => {
             const [, [replaced, aliases]] = optionsWithAliases();
-            await load({
+            load({
                 schemas: ofMobs({ [replaced]: { type: 'string', description: 'zzz custom' } }),
             });
 
@@ -141,10 +123,9 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('a Custom option whose key is an Alias of a built-in option is offered as its own option, and the built-in one loses that Alias', async function () {
-            this.timeout(60000);
+        test('a Custom option whose key is an Alias of a built-in option is offered as its own option, and the built-in one loses that Alias', () => {
             const [[option, [alias, ...otherAliases]]] = optionsWithAliases();
-            await load({
+            load({
                 schemas: ofMobs({ [alias]: { type: 'string', description: 'zzz its own' } }),
             });
 
@@ -161,9 +142,8 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('a Custom Option with template: true holds the names of templates', async function () {
-            this.timeout(60000);
-            await load({
+        test('a Custom Option with template: true holds the names of templates', () => {
+            load({
                 schemas: ofMobs({
                     ZzzParents: { type: 'csv', of: 'mob', template: true, description },
                 }),
@@ -179,8 +159,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('a Custom Schema option with triggers offers the Triggers that implement its type, a Custom one among them', async function () {
-            this.timeout(60000);
+        test('a Custom Schema option with triggers offers the Triggers that implement its type, a Custom one among them', () => {
             const trigger = (name: string, types: string[]) => ({
                 class: name,
                 name: [name],
@@ -189,7 +168,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
                 attributes: [],
                 implements: types,
             });
-            await load({
+            load({
                 schemas: ofMobs({
                     ZzzSkills: {
                         type: 'list',
@@ -223,13 +202,12 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             ];
         }
 
-        test('a Custom Composed Enum `item` adds its parts after those of the built-in one', async function () {
-            this.timeout(60000);
+        test('a Custom Composed Enum `item` adds its parts after those of the built-in one', () => {
             const { parts } = shippedDatasets().enums.item;
             const enumPart = parts?.find((part) => part.source === 'enum');
             assert.ok(enumPart?.source === 'enum', 'the built-in item has a part of an Enum');
             const [builtInValue] = valuesOf(enumPart.enum);
-            await load({
+            load({
                 enums: { item: { parts: [{ source: 'values', values: ['ZZZADDED'] }] } },
             });
 
@@ -239,9 +217,8 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('one of a new name adds an Enum that an Option of a Custom Schema can name', async function () {
-            this.timeout(60000);
-            await load({
+        test('one of a new name adds an Enum that an Option of a Custom Schema can name', () => {
+            load({
                 enums: {
                     zzzcomposed: { parts: [{ source: 'values', values: ['ZZZONE', 'ZZZTWO'] }] },
                 },
@@ -266,11 +243,10 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             return [found[0], valuesOf(found[0])];
         }
 
-        test('one at the name of a built-in Enum with `values` adds its parts to it: the Enum holds the values of both', async function () {
-            this.timeout(60000);
-            await load({});
+        test('one at the name of a built-in Enum with `values` adds its parts to it: the Enum holds the values of both', () => {
+            load({});
             const [name, before] = listedEnum();
-            await load({
+            load({
                 enums: { [name]: { parts: [{ source: 'values', values: ['ZZZADDED'] }] } },
                 schemas: ofMobs({ ZzzPick: { type: 'enum', enum: name, description } }),
             });
@@ -281,11 +257,10 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual([...warnings, ...errors], []);
         });
 
-        test('one that draws from Nodes makes Links of the names of a built-in Enum with `values`', async function () {
-            this.timeout(60000);
-            await load({});
+        test('one that draws from Nodes makes Links of the names of a built-in Enum with `values`', () => {
+            load({});
             const [name] = listedEnum();
-            await load({
+            load({
                 enums: { [name]: { parts: [{ source: 'nodes', fileType: 'mob' }] } },
                 schemas: ofMobs({ ZzzPick: { type: 'enum', enum: name, description } }),
             });
@@ -298,21 +273,20 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             );
         });
 
-        test('one at the name of an Enum that opens the colour picker is left out, with an error that names it', async function () {
-            this.timeout(60000);
+        test('one at the name of an Enum that opens the colour picker is left out, with an error that names it', () => {
             const inserted: string[] = [];
             setColorInserter((color) => {
                 inserted.push(color);
                 return Promise.resolve();
             });
             try {
-                await load({
+                load({
                     enums: { color: { parts: [{ source: 'values', values: ['ZZZNOT'] }] } },
                 });
                 assert.deepStrictEqual(inserted, []);
                 assert.deepStrictEqual(valuesOf('color'), []);
                 assert.strictEqual(errors.length, 1, errors.join('\n'));
-                assert.match(errors[0], /enums\.color of the custom dataset .*custom\.json/);
+                assert.match(errors[0], /enums\.color of the custom dataset custom-1\.json/);
             } finally {
                 setColorInserter(() => Promise.resolve());
             }
@@ -342,28 +316,23 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             },
         } satisfies Datasets;
 
-        teardown(() =>
-            setSettings(defaultSettings({ customDatasets: () => Promise.resolve(customDatasets) }))
-        );
+        teardown(() => setSettings(defaultSettings()));
 
-        test('a Custom File type and its Schema give completions in a file of that type', async function () {
-            this.timeout(60000);
-            await load(widgets);
+        test('a Custom File type and its Schema give completions in a file of that type', () => {
+            load(widgets);
 
             assert.strictEqual(getFileType(fileIn('ZzzWidgets'))?.key, 'zzzwidget');
             assert.deepStrictEqual(labelsAt(fileIn('ZzzWidgets'), 'a:\n  |'), ['Parent']);
             assert.deepStrictEqual(errors, []);
         });
 
-        test('a Custom File type with nodes and builtInNames makes the top-level keys of its files Nodes, with Links and Findings, and a Built-in name is a Link only while a file defines it', async function () {
-            this.timeout(60000);
+        test('a Custom File type with nodes and builtInNames makes the top-level keys of its files Nodes, with Links and Findings, and a Built-in name is a Link only while a file defines it', () => {
             setSettings(
                 defaultSettings({
-                    customDatasets: () => Promise.resolve(customDatasets),
                     checkLevel: () => 'warning',
                 })
             );
-            await load(widgets);
+            load(widgets);
             const fileType = getNodeFileType(fileIn('ZzzWidgets'));
             assert.strictEqual(fileType?.kind, 'zzzwidget');
             const store = new NodeStore();
@@ -406,15 +375,13 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             [true, 'name-case: Zzzwidget `COG` is written `Cog` where it is defined'],
             [undefined, 'missing-node: Unresolved zzzwidget at Gear -> COG'],
         ] as const) {
-            test(`a Custom File type ${namesIgnoreCase ? 'with' : 'without'} namesIgnoreCase finds its Nodes by ${namesIgnoreCase ? 'their names whatever the capital letters' : 'the exact name'}`, async function () {
-                this.timeout(60000);
+            test(`a Custom File type ${namesIgnoreCase ? 'with' : 'without'} namesIgnoreCase finds its Nodes by ${namesIgnoreCase ? 'their names whatever the capital letters' : 'the exact name'}`, () => {
                 setSettings(
                     defaultSettings({
-                        customDatasets: () => Promise.resolve(customDatasets),
                         checkLevel: () => 'warning',
                     })
                 );
-                await load({
+                load({
                     ...widgets,
                     fileTypes: {
                         zzzwidget: { ...widget, ...(namesIgnoreCase && { namesIgnoreCase }) },
@@ -436,11 +403,10 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             });
         }
 
-        test('a Custom File type at a built-in key replaces the whole entry: without nodes, its files hold no Nodes', async function () {
-            this.timeout(60000);
+        test('a Custom File type at a built-in key replaces the whole entry: without nodes, its files hold no Nodes', () => {
             const { nodes, ...withoutNodes } = shippedFileTypes().mob;
             assert.strictEqual(nodes, true);
-            await load({ fileTypes: { mob: withoutNodes } });
+            load({ fileTypes: { mob: withoutNodes } });
 
             assert.strictEqual(getFileType(mobFile())?.key, 'mob');
             assert.strictEqual(getNodeFileType(mobFile()), undefined);
@@ -461,27 +427,23 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             },
         };
 
-        teardown(() =>
-            setSettings(defaultSettings({ customDatasets: () => Promise.resolve(customDatasets) }))
-        );
+        teardown(() => setSettings(defaultSettings()));
 
         /** Loads these Datasets with the Plugins `off` turned off, and every other one on. */
-        async function loadWithPluginsOff(datasets: Datasets, ...off: string[]) {
+        function loadWithPluginsOff(datasets: Datasets, ...off: string[]) {
             setSettings(
                 defaultSettings({
-                    customDatasets: () => Promise.resolve(customDatasets),
                     isPluginEnabled: (plugin) => plugin === undefined || !off.includes(plugin),
                 })
             );
-            await load(datasets);
+            load(datasets);
         }
 
-        test('a file of a built-in File type whose Plugin is off is a MythicMobs file with no File type, and its kind is no kind of Node, until the Plugin is turned back on', async function () {
-            this.timeout(60000);
+        test('a file of a built-in File type whose Plugin is off is a MythicMobs file with no File type, and its kind is no kind of Node, until the Plugin is turned back on', () => {
             const [kind, { plugin, folder }] = shippedNodeFileTypeOfOtherPlugin();
             const file = fileIn(folder);
 
-            await loadWithPluginsOff({}, plugin);
+            loadWithPluginsOff({}, plugin);
 
             assert.ok(isMythicFile(file));
             assert.strictEqual(getFileType(file), undefined);
@@ -489,18 +451,17 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.ok(!isNodeKind(kind));
             assert.ok(!nodeKinds().includes(kind));
 
-            await loadWithPluginsOff({});
+            loadWithPluginsOff({});
 
             assert.strictEqual(getNodeFileType(file)?.kind, kind);
             assert.ok(nodeKinds().includes(kind));
             assert.deepStrictEqual(errors, []);
         });
 
-        test('a Custom File type with nodes whose Plugin is off makes no Nodes, until the Plugin is turned back on', async function () {
-            this.timeout(60000);
+        test('a Custom File type with nodes whose Plugin is off makes no Nodes, until the Plugin is turned back on', () => {
             const file = fileIn('ZzzWidgets');
 
-            await loadWithPluginsOff(widgets, 'ZzzPlugin');
+            loadWithPluginsOff(widgets, 'ZzzPlugin');
 
             assert.ok(isMythicFile(file));
             assert.strictEqual(getFileType(file), undefined);
@@ -518,7 +479,7 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             read();
             assert.deepStrictEqual(gears(), []);
 
-            await loadWithPluginsOff(widgets);
+            loadWithPluginsOff(widgets);
 
             assert.strictEqual(getNodeFileType(file)?.kind, 'zzzwidget');
             read();
@@ -526,12 +487,11 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        test('a File type whose Plugin is off keeps its files from a File type that matches later in their path', async function () {
-            this.timeout(60000);
+        test('a File type whose Plugin is off keeps its files from a File type that matches later in their path', () => {
             const [, { folder }] = shippedNodeFileTypeOfOtherPlugin();
             const file = fileIn(`ZzzWidgets/${folder}`);
 
-            await loadWithPluginsOff(widgets, 'ZzzPlugin');
+            loadWithPluginsOff(widgets, 'ZzzPlugin');
 
             assert.ok(isMythicFile(file));
             assert.strictEqual(getFileType(file), undefined);

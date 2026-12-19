@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import * as sinon from 'sinon';
 
-import { getLineKeys } from '../../src/core/datasets/schemaDatasets';
+import type { Datasets } from '../../src/core/datasets/types/generated';
+import { shippedFileTypes } from '../core/shippedDatasets';
+import { type DatasetsToUse, useDatasets } from '../core/useDatasets';
 
 /** The provider that a function registers through `vscode.languages`, caught instead of registered. */
 function caught<P>(
@@ -29,13 +31,31 @@ export function hoverProviderOf(register: () => vscode.Disposable): vscode.Hover
     return caught('registerHoverProvider', register);
 }
 
-/** The keys of mechanic lines in the Schema of mobs: the Datasets are not loaded in a test file. */
-export const mobSkillKeys = getLineKeys('mob', 'mechanic');
+/**
+ * Puts in use these Datasets, with the shipped File types and Object types and a Schema of mobs
+ * whose mechanic lines are under `Skills` alone, so that new data cannot change what a test
+ * checks; then these Custom datasets.
+ */
+export function useEditorDatasets(
+    datasets: Datasets = {},
+    { custom }: Pick<DatasetsToUse, 'custom'> = {}
+): void {
+    useDatasets(
+        {
+            schemas: {
+                [shippedFileTypes().mob.schema!]: {
+                    Skills: { type: 'list', lines: 'mechanic', description: '' },
+                },
+            },
+            ...datasets,
+        },
+        { shipped: ['fileTypes', 'objectTypes'], custom }
+    );
+}
 
-/** Adds a key to a list of keys for the suite. */
-export function withKey(keys: string[], key: string) {
-    suiteSetup(() => keys.push(key));
-    suiteTeardown(() => keys.splice(keys.lastIndexOf(key), 1));
+/** Puts the shipped Datasets back in use, as the extension loaded them before the tests. */
+export function useShippedDatasets(): void {
+    useDatasets({}, { shipped: 'all' });
 }
 
 // Each test file has its own copy of this module: the run keeps their documents apart.

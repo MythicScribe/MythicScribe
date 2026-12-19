@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import { retriggerCompletionsCommand } from '@common/constants';
-import { isMythicFile } from '@core/fileType';
 import { ConfigProvider } from '@common/providers/configProvider';
 import { fromVsUri } from '@common/utils/vscodeValues';
+
+import { isMythicFile } from '../../core/datasets/datasetsInUse';
 
 let lastexecutiontime = 0;
 

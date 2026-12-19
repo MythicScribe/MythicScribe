@@ -12,11 +12,11 @@ import {
     type PublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../../src/core/datasets/publishedDatasets';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { setSettings } from '../../../src/core/settings';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { changedText } from '../../core/testDatasets';
+import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
 
 /** Where VS Code for the Web keeps the storage of each extension. */
 const GLOBAL_STORAGE = vscode.Uri.parse('vscode-userdata:/User/globalStorage');

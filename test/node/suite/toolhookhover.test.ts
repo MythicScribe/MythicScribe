@@ -4,17 +4,15 @@ import * as vscode from 'vscode';
 
 import { hoverProvider } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
-import { setExternalTools } from '../../../src/core/datasets/externalTools';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { type ExternalTool } from '../../../src/core/datasets/types/generated';
 import { setSettings } from '../../../src/core/settings';
 import { splitCursor } from '../../core/cursorMarker';
 import {
-    shippedDatasets,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../../core/shippedDatasets';
-import { hoverProviderOf, mobSkillKeys, newFile, withKey } from '../editorProviders';
+    hoverProviderOf,
+    newFile,
+    useEditorDatasets,
+    useShippedDatasets,
+} from '../editorProviders';
 
 /** A tool of these tests, whose one Tool hook previews a Text from its hover. */
 const tool: ExternalTool = {
@@ -64,27 +62,35 @@ function markdownOf(hover: vscode.Hover | null | undefined): vscode.MarkdownStri
 const settings = () => vscode.workspace.getConfiguration('MythicScribe');
 
 suite('Tool hooks in a hover', () => {
-    withKey(mobSkillKeys, 'Skills');
     suiteSetup(() => {
-        useShippedFileTypes();
-        useShippedObjectTypes();
         setSettings(extensionSettings);
-        ScribeMechanicHandler.registry.mechanic.addMechanic({
-            plugin: 'MythicMobs',
-            class: 'ZzzSay',
-            name: ['zzzsay'],
-            description: 'Says a text',
-            link: '',
-            attributes: [
-                { name: ['message', 'm'], text: true, description: 'The text', default_value: '' },
-                { name: ['times'], description: 'How often', default_value: '1' },
-            ],
+        useEditorDatasets({
+            objects: {
+                mechanic: {
+                    MythicMobs: [
+                        {
+                            class: 'ZzzSay',
+                            name: ['zzzsay'],
+                            description: 'Says a text',
+                            link: '',
+                            attributes: [
+                                {
+                                    name: ['message', 'm'],
+                                    text: true,
+                                    description: 'The text',
+                                    default_value: '',
+                                },
+                                { name: ['times'], description: 'How often', default_value: '1' },
+                            ],
+                        },
+                    ],
+                },
+            },
+            externalTools: [tool],
         });
-        setExternalTools([tool]);
     });
     suiteTeardown(async () => {
-        setExternalTools(shippedDatasets().externalTools);
-        ScribeMechanicHandler.replaceRegistries();
+        useShippedDatasets();
         await settings().update('toolHooks', undefined, vscode.ConfigurationTarget.Global);
     });
 

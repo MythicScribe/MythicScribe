@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import { getExternalTools } from '@core/datasets/externalTools';
 import { getLogger } from '@core/log';
 import { openUrl } from '@common/utils/openUrl';
+import { getExternalTools } from '@core/datasets/datasetsInUse';
 
 /**
  * "Open External Tool": a list of the External tools of the Datasets, each with its name, its

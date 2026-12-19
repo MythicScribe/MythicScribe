@@ -3,16 +3,8 @@
  * It reads plain text and says what the cursor is on: which object, of which Object type,
  * which attribute, and whether it is on a name or a value. It reads unfinished lines too.
  */
-import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import {
-    type ObjectTypeId,
-    objectTypeIds,
-    type Sign,
-    signOf,
-    signsInEntry,
-    signsInValues,
-} from '@core/datasets/objectTypes';
-import { MythicAttribute, MythicMechanic, registryOf } from '@core/datasets/ScribeMechanic';
+import { type ObjectTypeId, type Sign, signOf } from '@core/datasets/objectTypes';
+import { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
@@ -25,6 +17,13 @@ import {
     unquoted,
     type Word,
 } from '@core/textPlaces';
+import {
+    drawsFromEveryNodeOf,
+    objectTypeIds,
+    registryOf,
+    signsInEntry,
+    signsInValues,
+} from '@core/datasets/datasetsInUse';
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if

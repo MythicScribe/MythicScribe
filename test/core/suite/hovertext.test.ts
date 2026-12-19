@@ -1,11 +1,7 @@
 import * as assert from 'assert';
 
-import { headingOf } from '../../../src/core/datasets/objectTypes';
-import {
-    MythicAttribute,
-    MythicMechanic,
-    ScribeMechanicHandler,
-} from '../../../src/core/datasets/ScribeMechanic';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
+import { MythicAttribute, MythicMechanic } from '../../../src/core/datasets/ScribeMechanic';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
@@ -19,8 +15,9 @@ import {
 import { MythicNode } from '../../../src/core/mythicnodes/MythicNode';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
-import { DESCRIPTION_WITH_LINKS, taggedFor, useNoWikiSources } from '../linksInDescriptions';
-import { useShippedObjectTypes, useShippedWikiSources } from '../shippedDatasets';
+import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
+import { byPlugin, useDatasets } from '../useDatasets';
+import { headingOf, registryOf } from '../../../src/core/datasets/datasetsInUse';
 
 const nowhere = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
@@ -41,8 +38,7 @@ const lines = (...all: string[]) => all.join('\n');
 // What the hovers of the editor say, as plain Markdown: the words are today's, odd blank lines
 // included.
 suite('The text of a hover', () => {
-    suiteSetup(useNoWikiSources);
-    suiteTeardown(useShippedWikiSources);
+    suiteSetup(() => useDatasets());
 
     test('of a Node: its description over a rule, then its kind', () => {
         assert.strictEqual(
@@ -63,12 +59,9 @@ suite('The text of a hover', () => {
     });
 
     suite('of a Mechanic', () => {
-        suiteSetup(() => {
-            useShippedObjectTypes();
-            setSettings(defaultSettings());
-        });
-        setup(() => ScribeMechanicHandler.replaceRegistries());
-        teardown(() => ScribeMechanicHandler.replaceRegistries());
+        suiteSetup(() => setSettings(defaultSettings()));
+        setup(() => useDatasets({}, { shipped: ['objectTypes'] }));
+        suiteTeardown(() => useDatasets());
 
         test('with attributes and an author: its names, description, a table of the attributes, its plugin and author', () => {
             const link = 'https://wiki/damage';
@@ -141,8 +134,8 @@ suite('The text of a hover', () => {
         });
 
         test('of a Shared name: the text of each Mechanic, in their order, between rules', () => {
-            registry().addMechanic(mechanic({ name: ['heal'], description: 'Heals.', link: 'L' }));
-            registry().addMechanic(
+            useMechanics(
+                mechanic({ name: ['heal'], description: 'Heals.', link: 'L' }),
                 mechanic({
                     plugin: 'HoverTextOther',
                     class: 'OtherHeal',
@@ -181,7 +174,8 @@ suite('The text of a hover', () => {
         });
     });
     suite('of an attribute', () => {
-        suiteSetup(() => useShippedObjectTypes());
+        suiteSetup(() => useDatasets({}, { shipped: ['objectTypes'] }));
+        suiteTeardown(() => useDatasets());
 
         test('with a type: its names, type, default and description', () => {
             const amount = attribute({
@@ -252,6 +246,7 @@ suite('The text of a hover', () => {
         const schema = convertSchema('test', data, {
             getSchema: () => ({}),
             getEnum: () => undefined,
+            objectTypes: new ObjectTypes({}),
         });
 
         test('with a default: its name, its default, description and plugin', () => {
@@ -342,14 +337,19 @@ suite('The text of a hover', () => {
 const HOVER_TAGS =
     '?utm_source=mythicscribe&utm_medium=referral&utm_campaign=wiki&utm_content=hover';
 
-const registry = () => ScribeMechanicHandler.registry.mechanic;
+const registry = () => registryOf('mechanic')!;
 
 /** The heading of the Mechanics' Object type, as the shipped data names it. */
 const heading = () => headingOf(registry().objectType);
 
-/** The Mechanic of the registry by the first of the names, once one with these fields is added. */
+/** Puts in use the shipped Object types with these Mechanics, in their order. */
+function useMechanics(...mechanics: Mechanic[]): void {
+    useDatasets({ objects: { mechanic: byPlugin(mechanics) } }, { shipped: ['objectTypes'] });
+}
+
+/** The Mechanic in use by the first of the names, once one with these fields is put in use. */
 function added(fields: Partial<Mechanic> & { name: string[] }) {
-    registry().addMechanic(mechanic(fields));
+    useMechanics(mechanic(fields));
     return registry().getMechanicByName(fields.name[0])!;
 }
 

@@ -3,11 +3,7 @@
  * text of a file type. The scan, hover, Go to Definition, the graph and the warnings use it.
  * See "Link" in `GLOSSARY.md`.
  */
-import { composedEnumHoldsWord, drawsFromNodes, nodeSourcesOf } from '@core/datasets/composedEnums';
-import { getArgumentEnum, getConditionActions } from '@core/datasets/conditionActions';
-import { nodeNamesInPlaceholder } from '@core/datasets/ScribePlaceholder';
-import { getScribeEnumHandler } from '@core/datasets/ScribeEnum';
-import { builtInNamesOf, type FileTypeInfo, isNodeKind, type NodeKind } from '@core/fileType';
+import { type FileTypeInfo, type NodeKind } from '@core/fileType';
 import {
     type LineObject,
     linesOfKeys,
@@ -27,6 +23,17 @@ import {
     rowsOf,
     type Word,
 } from '@core/textPlaces';
+import {
+    builtInNamesOf,
+    composedEnumHoldsWord,
+    drawsFromNodes,
+    getArgumentEnum,
+    getConditionActions,
+    getScribeEnumHandler,
+    isNodeKind,
+    nodeNamesInPlaceholder,
+    nodeSourcesOf,
+} from '@core/datasets/datasetsInUse';
 
 /** Where a Link is written. */
 type LinkKind =

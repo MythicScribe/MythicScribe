@@ -5,9 +5,7 @@
  */
 import type { Command, Range } from 'vscode-languageserver-types';
 import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
-import { optionsAskedOf } from '@core/datasets/composedEnums';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
-import { registryOf } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
 import { type LineObject, linesOfKeys, objectsOfMechanicLines } from '@core/mechanicLine';
@@ -29,6 +27,7 @@ import {
     Word,
 } from '@core/textPlaces';
 import { disabledPluginMessage, unknownNameMessage } from '@core/unknownNames';
+import { optionsAskedOf, registryOf } from '@core/datasets/datasetsInUse';
 
 import { getMechanicFromComment } from './comment-parser/comment-parser';
 import { MobMythicNode, MythicNode } from './MythicNode';

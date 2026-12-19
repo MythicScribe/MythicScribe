@@ -3,8 +3,9 @@
  * Object type, and the known name that `unknown-name` suggests. `mythicnodes/readNodes.ts` finds
  * the names.
  */
-import { type ObjectTypeId, oneOf, titleOf } from '@core/datasets/objectTypes';
+import { type ObjectTypeId } from '@core/datasets/objectTypes';
 import { lineCommentFor } from '@core/textPlaces';
+import { oneOf, titleOf } from '@core/datasets/datasetsInUse';
 
 /** The words, as `A`, `A and B` or `A, B and C`. */
 function listOf(words: string[]): string {

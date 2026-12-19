@@ -13,19 +13,12 @@ import { extensionSettings } from '../../../src/common/providers/configProvider'
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
 import { fileTypeOf, fromVsUri } from '../../../src/common/utils/vscodeValues';
 import { openUrl } from '../../../src/common/utils/openUrl';
-import { setExternalTools } from '../../../src/core/datasets/externalTools';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { type ExternalTool } from '../../../src/core/datasets/types/generated';
 import { type NodeFileType } from '../../../src/core/mythicnodes/readNodes';
 import { setSettings } from '../../../src/core/settings';
 import { OPEN_TOOL_HOOK } from '../../../src/core/toolHooks';
-import {
-    shippedDatasets,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../../core/shippedDatasets';
 import { waitFor } from '..';
-import { mobSkillKeys, newFile, withKey } from '../editorProviders';
+import { newFile, useEditorDatasets, useShippedDatasets } from '../editorProviders';
 import { removeTestFolder } from '../removeTestFolder';
 
 /** The 8 bytes that every PNG starts with, and one more, in base64. */
@@ -65,6 +58,33 @@ async function readMob(): Promise<vscode.TextDocument> {
     return document;
 }
 
+/** Puts in use these External tools, with a mechanic whose `message` is a Text. */
+function useTools(externalTools: ExternalTool[]): void {
+    useEditorDatasets({
+        objects: {
+            mechanic: {
+                MythicMobs: [
+                    {
+                        class: 'ZzzSay',
+                        name: ['zzzsay'],
+                        description: 'Says a text',
+                        link: '',
+                        attributes: [
+                            {
+                                name: ['message', 'm'],
+                                text: true,
+                                description: 'The text',
+                                default_value: '',
+                            },
+                        ],
+                    },
+                ],
+            },
+        },
+        externalTools,
+    });
+}
+
 /** The CodeLenses of the document, as `<row> <title>`. */
 function lensesOf(document: vscode.TextDocument): string[] {
     return scribeCodeLensProvider
@@ -73,32 +93,16 @@ function lensesOf(document: vscode.TextDocument): string[] {
 }
 
 suite('Tool hook Marks in the editor', () => {
-    withKey(mobSkillKeys, 'Skills');
-    suiteSetup(() => {
-        useShippedFileTypes();
-        useShippedObjectTypes();
-        setSettings(extensionSettings);
-        ScribeMechanicHandler.registry.mechanic.addMechanic({
-            plugin: 'MythicMobs',
-            class: 'ZzzSay',
-            name: ['zzzsay'],
-            description: 'Says a text',
-            link: '',
-            attributes: [
-                { name: ['message', 'm'], text: true, description: 'The text', default_value: '' },
-            ],
-        });
-    });
-    suiteTeardown(() => ScribeMechanicHandler.replaceRegistries());
+    suiteSetup(() => setSettings(extensionSettings));
+    suiteTeardown(() => useShippedDatasets());
     teardown(async () => {
         sinon.restore();
-        setExternalTools(shippedDatasets().externalTools);
         await settings().update('toolHooks', undefined, global);
     });
 
     test('a Tool hook of form mark has a CodeLens with its title, that opens its External tool with the value', async () => {
         await vscode.extensions.getExtension('Lxlp.mythicscribe')!.activate();
-        setExternalTools([tool]);
+        useTools([tool]);
         const document = await readMob();
         const opened = sinon.stub(vscode.env, 'openExternal').resolves(true);
 
@@ -117,14 +121,14 @@ suite('Tool hook Marks in the editor', () => {
     });
 
     test('an External tool whose icon does not decode keeps the CodeLens of its Mark', async () => {
-        setExternalTools([{ ...tool, icon: 'data:image/png;base64,!!!' }]);
+        useTools([{ ...tool, icon: 'data:image/png;base64,!!!' }]);
 
         assert.deepStrictEqual(lensesOf(await readMob()), ['2 Preview in Zzz']);
     });
 
     // This one wires the events of the test's own copy of the extension.
     test('MythicScribe.toolHooks turns the Mark off, and on again, drawing the Marks each time', async () => {
-        setExternalTools([tool]);
+        useTools([tool]);
         const document = await readMob();
         const subscriptions: vscode.Disposable[] = [];
         const context = { subscriptions } as unknown as vscode.ExtensionContext;

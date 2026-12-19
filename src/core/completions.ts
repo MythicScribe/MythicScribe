@@ -10,7 +10,6 @@ import {
     commentTagValuesAt,
     lineCommentCompletionsAt,
 } from './commentCompletions';
-import { placeholderCompletionsAt } from './datasets/ScribePlaceholder';
 import type { FileTypeInfo } from './fileType';
 import type { NodesInUse } from './mythicnodes/nodesInUse';
 import {
@@ -20,6 +19,7 @@ import {
 import { outgoingMarkdown } from './outgoingUrls';
 import { schemaCompletionsAt } from './schemas/schemaCompletions';
 import { isInComment, rowAt, rowStart, symbolBefore } from './textPlaces';
+import { placeholderCompletionsAt } from './datasets/datasetsInUse';
 
 /** What the editor knows of a request besides its text. */
 export interface CompletionPlace {

@@ -9,12 +9,16 @@ import {
 } from '../../../src/common/cursorLocationActions/providers/hoverprovider';
 import { extensionSettings } from '../../../src/common/providers/configProvider';
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
+import { ObjectTypes } from '../../../src/core/datasets/objectTypes';
 import { convertSchema } from '../../../src/core/datasets/schemaConversion';
-import { getNodeFileType } from '../../../src/core/fileType';
 import { setSettings } from '../../../src/core/settings';
-import { useShippedFileTypes, useShippedObjectTypes } from '../../core/shippedDatasets';
-import { hoverProviderOf, mobSkillKeys, newFile, withKey } from '../editorProviders';
+import {
+    hoverProviderOf,
+    newFile,
+    useEditorDatasets,
+    useShippedDatasets,
+} from '../editorProviders';
+import { getNodeFileType } from '../../../src/core/datasets/datasetsInUse';
 
 /** A metaskill file of these tests, whose Lambda Mechanic the hover reads in the extension's store. */
 const lambdaUri = URI.file('/srv/MythicMobs/Skills/hovertrust.yml').toString();
@@ -58,28 +62,33 @@ async function hoverAt(textWithCursor: string): Promise<vscode.MarkdownString> {
 // Dataset text is not only ours: a Custom dataset, or a metaskill's `@mechanic` comment, may hold
 // a `command:` link. No hover writes one of its own, so none trusts its Markdown.
 suite('Hovers do not trust the Datasets', () => {
-    withKey(mobSkillKeys, 'Skills');
     suiteSetup(() => {
-        useShippedFileTypes();
-        useShippedObjectTypes();
         setSettings(extensionSettings);
-    });
-
-    setup(() => {
-        ScribeMechanicHandler.replaceRegistries();
-        ScribeMechanicHandler.registry.mechanic.addMechanic({
-            plugin: PLUGIN,
-            class: `${PLUGIN}Mechanic`,
-            name: ['trustme'],
-            description: `Opens ${LINK}`,
-            link: '',
-            attributes: [{ name: ['power'], description: `Opens ${LINK}`, default_value: '' }],
+        useEditorDatasets({
+            objects: {
+                mechanic: {
+                    [PLUGIN]: [
+                        {
+                            class: `${PLUGIN}Mechanic`,
+                            name: ['trustme'],
+                            description: `Opens ${LINK}`,
+                            link: '',
+                            attributes: [
+                                {
+                                    name: ['power'],
+                                    description: `Opens ${LINK}`,
+                                    default_value: '',
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
         });
     });
-    teardown(() => {
-        ScribeMechanicHandler.replaceRegistries();
-        nodeStore.forgetDocument(lambdaUri);
-    });
+    suiteTeardown(() => useShippedDatasets());
+
+    teardown(() => nodeStore.forgetDocument(lambdaUri));
 
     test("a mechanic's hover does not run the command of a link in its description", async () => {
         const markdown = await hoverAt('Zed:\n  Skills:\n  - trust|me{power=1}');
@@ -103,7 +112,7 @@ suite('Hovers do not trust the Datasets', () => {
         const schema = convertSchema(
             PLUGIN,
             { Interval: { type: 'integer', description: `Opens ${LINK}` } },
-            { getSchema: () => ({}), getEnum: () => undefined }
+            { getSchema: () => ({}), getEnum: () => undefined, objectTypes: new ObjectTypes({}) }
         );
         const markdown = markdownOf(getHoverForFileElement('Interval', schema.Interval));
         assert.ok(markdown.value.includes(LINK), markdown.value);

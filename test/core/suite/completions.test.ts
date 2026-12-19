@@ -5,30 +5,18 @@ import { URI } from 'vscode-uri';
 
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
-import {
-    addShippedComposedEnums,
-    shippedDatasets,
-    shippedSigns,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../shippedDatasets';
+import { shippedComposedEnums, shippedDatasets, shippedSigns } from '../shippedDatasets';
+import { byPlugin, useDatasets } from '../useDatasets';
 import { completionsAt } from '../../../src/core/completions';
-import { setConditionActions } from '../../../src/core/datasets/conditionActions';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import {
-    initializeMetaKeywords,
-    initializePlaceholders,
-} from '../../../src/core/datasets/ScribePlaceholder';
-import { setSchemaDatasets } from '../../../src/core/datasets/schemaDatasets';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
+import type { Enum } from '../../../src/core/datasets/types/Enum';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
-import { getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { doubledSemicolonAt } from '../../../src/core/mechanicLineCompletions';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { attributeAliasUsedInCompletions } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
+import { getFileType, getNodeFileType } from '../../../src/core/datasets/datasetsInUse';
 
 /*
  * What can be written at a place of a Mechanic line, of a comment, or of a placeholder, as
@@ -162,46 +150,84 @@ const skills = (row: string) => mob(`  Skills:\n  - ${row}|`);
 const conditions = (row: string) => mob(`  Conditions:\n  - ${row}|`);
 const SKILLS_FOLDER = { folder: 'Skills/' };
 
-/** New registries with the objects of these tests, and these other mechanics. */
+/** The objects of these tests, by their Object type. */
+function testObjects(): Record<string, Mechanic[]> {
+    return {
+        mechanic: [
+            object('damage', [
+                { name: ['amount', 'a'] },
+                { name: ['type', 't'], enum: 'pinnedcolor' },
+            ]),
+            object('skill', [
+                { name: ['skill', 's'] },
+                { name: ['conditions'], type: 'list', lines: 'condition' },
+            ]),
+            object('message', [{ name: ['message', 'm'] }]),
+        ],
+        condition: [object('incombat'), object('onground')],
+        targeter: [object('Self'), object('Target')],
+        trigger: [object('onAttack', [], ['pinnedtrigger']), object('onUse', [], ['othertrigger'])],
+        aigoal: [object('meleeattack')],
+        aitarget: [object('attacker')],
+        consumeeffect: [object('heal')],
+    };
+}
+
+/**
+ * Puts in use the Datasets of these tests: their objects, with these others after them by their
+ * Object type, their Schemas, condition actions and placeholders, and these Enums too.
+ */
+function useObjects(
+    added: Record<string, Mechanic[]> = {},
+    enums: Record<string, Pick<Enum, 'parts'>> = {}
+): void {
+    const objects = testObjects();
+    for (const [type, mechanics] of Object.entries(added)) {
+        objects[type] = [...(objects[type] ?? []), ...mechanics];
+    }
+    useDatasets(
+        {
+            objects: Object.fromEntries(
+                Object.entries(objects).map(([type, mechanics]) => [type, byPlugin(mechanics)])
+            ),
+            schemas: { mob: mobSchema, metaskill: metaskillSchema },
+            enums: {
+                pinnedcolor: { values: { RED: {}, BLUE: {} } },
+                conditionaction: {
+                    values: {
+                        true: { description: '' },
+                        cast: { description: '', argument: { type: 'enum', enum: 'metaskill' } },
+                    },
+                },
+                ...enums,
+            },
+            placeholders: {
+                MythicMobs: {
+                    'caster.name': { aliases: [], description: '', returnType: 'STRING' },
+                },
+            },
+            metaKeywords: [
+                {
+                    keyword: 'uppercase',
+                    originType: 'STRING',
+                    returnType: 'STRING',
+                    returnValue: '',
+                },
+                { keyword: 'abs', originType: 'INTEGER', returnType: 'INTEGER', returnValue: '' },
+            ],
+        },
+        { shipped: ['objectTypes', 'fileTypes'] }
+    );
+}
+
+/** Puts in use the Datasets of these tests, with these other mechanics. */
 function useRegistries(...mechanics: Mechanic[]): void {
-    ScribeMechanicHandler.replaceRegistries();
-    const registry = ScribeMechanicHandler.registry;
-    registry.mechanic.addMechanic(
-        object('damage', [{ name: ['amount', 'a'] }, { name: ['type', 't'], enum: 'pinnedcolor' }]),
-        object('skill', [
-            { name: ['skill', 's'] },
-            { name: ['conditions'], type: 'list', lines: 'condition' },
-        ]),
-        object('message', [{ name: ['message', 'm'] }]),
-        ...mechanics
-    );
-    registry.condition.addMechanic(object('incombat'), object('onground'));
-    registry.targeter.addMechanic(object('Self'), object('Target'));
-    registry.trigger.addMechanic(
-        object('onAttack', [], ['pinnedtrigger']),
-        object('onUse', [], ['othertrigger'])
-    );
-    registry.aigoal.addMechanic(object('meleeattack'));
-    registry.aitarget.addMechanic(object('attacker'));
-    registry.consumeeffect.addMechanic(object('heal'));
+    useObjects({ mechanic: mechanics });
 }
 
 suite('Completions', () => {
     suiteSetup(() => {
         setSettings(defaultSettings());
-        getScribeEnumHandler().emptyDatasets();
-        getScribeEnumHandler().addLambdaEnum('pinnedcolor', ['RED', 'BLUE']);
-        useShippedObjectTypes();
-        setSchemaDatasets([
-            { name: 'mob', data: mobSchema },
-            { name: 'metaskill', data: metaskillSchema },
-        ]);
-        useShippedFileTypes();
-        setConditionActions({
-            true: { description: '' },
-            cast: { description: '', argument: { type: 'enum', enum: 'metaskill' } },
-        });
-
         useRegistries();
 
         store.replaceDocument(
@@ -209,21 +235,9 @@ suite('Completions', () => {
             getNodeFileType(metaskillFile)!,
             'Fireball:\n  Skills:\n  - damage{a=1}\nIcebolt:\n  Skills:\n  - damage{a=2}\n'
         );
-        initializePlaceholders({
-            'caster.name': { aliases: [], description: '', returnType: 'STRING' },
-        });
-        initializeMetaKeywords([
-            { keyword: 'uppercase', originType: 'STRING', returnType: 'STRING', returnValue: '' },
-            { keyword: 'abs', originType: 'INTEGER', returnType: 'INTEGER', returnValue: '' },
-        ]);
     });
     suiteTeardown(() => {
-        initializePlaceholders({});
-        initializeMetaKeywords([]);
-        setConditionActions({});
-        ScribeMechanicHandler.replaceRegistries();
-        setSchemaDatasets([]);
-        getScribeEnumHandler().emptyDatasets();
+        useDatasets();
         setSettings(defaultSettings());
     });
 
@@ -320,18 +334,17 @@ suite('Completions', () => {
         });
 
         test('a mechanic with no Attributes of its own, but some of its parent, gets braces', () => {
-            const registry = ScribeMechanicHandler.registry;
-            // Each child is added before its parent, one in another registry.
-            registry.aigoal.addMechanic(
-                { ...object('fromothers'), extends: 'mechanic:OtherParent' },
-                { ...object('fromown'), extends: 'OwnParent' },
-                { ...object('fromhidden'), extends: 'HiddenParent' }
-            );
-            registry.aigoal.addMechanic(
-                object('OwnParent', [{ name: ['range'] }]),
-                object('HiddenParent', [{ name: ['secret'], inheritable: false }])
-            );
-            registry.mechanic.addMechanic(object('OtherParent', [{ name: ['speed'] }]));
+            // Each child comes before its parent, one in another registry.
+            useObjects({
+                aigoal: [
+                    { ...object('fromothers'), extends: 'mechanic:OtherParent' },
+                    { ...object('fromown'), extends: 'OwnParent' },
+                    { ...object('fromhidden'), extends: 'HiddenParent' },
+                    object('OwnParent', [{ name: ['range'] }]),
+                    object('HiddenParent', [{ name: ['secret'], inheritable: false }]),
+                ],
+                mechanic: [object('OtherParent', [{ name: ['speed'] }])],
+            });
             try {
                 assertOffered(mob('  AIGoalSelectors:\n  - |'), { trigger: ' ' }, [
                     plain('meleeattack'),
@@ -347,12 +360,10 @@ suite('Completions', () => {
         });
 
         test('a Shared name gets braces when one of its mechanics has Attributes', () => {
-            const registry = ScribeMechanicHandler.registry;
-            registry.consumeeffect.addMechanic({
-                ...object('heal', [{ name: ['amount'] }]),
-                plugin: 'Other',
+            useObjects({
+                consumeeffect: [{ ...object('heal', [{ name: ['amount'] }]), plugin: 'Other' }],
+                aitarget: [{ ...object('attacker'), plugin: 'Other' }],
             });
-            registry.aitarget.addMechanic({ ...object('attacker'), plugin: 'Other' });
             try {
                 assertOffered(mob('  ConsumeEffects:\n  - |'), { trigger: ' ' }, [
                     again('heal (shared by CoreCompletions and Other)', 'heal{$0}'),
@@ -401,8 +412,13 @@ suite('Completions', () => {
         const ACTIONS = [again('cast', 'cast $0'), again('true', 'true $0')];
 
         // `cast` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
-        suiteSetup(() => addShippedComposedEnums((name) => name === 'metaskill'));
-        suiteTeardown(() => getScribeEnumHandler().enums.delete('metaskill'));
+        suiteSetup(() =>
+            useObjects(
+                {},
+                shippedComposedEnums((name) => name === 'metaskill')
+            )
+        );
+        suiteTeardown(() => useRegistries());
 
         test('after the dash, the conditions and a bracket', () => {
             const expected = [again('(', '( $0 )'), ...CONDITIONS];
@@ -569,12 +585,14 @@ suite('Completions', () => {
 
         test('on an AI goal, after the `=[` of an attribute that holds conditions, and no other', () => {
             const goals = (row: string) => mob(`  AIGoalSelectors:\n  - ${row}|`);
-            ScribeMechanicHandler.registry.aigoal.addMechanic(
-                object('flee', [
-                    { name: ['mobconditions'], type: 'list', lines: 'condition' },
-                    { name: ['types'], enum: 'pinnedcolor' },
-                ])
-            );
+            useObjects({
+                aigoal: [
+                    object('flee', [
+                        { name: ['mobconditions'], type: 'list', lines: 'condition' },
+                        { name: ['types'], enum: 'pinnedcolor' },
+                    ]),
+                ],
+            });
             try {
                 assertOffered(goals('flee{mobconditions=['), { trigger: '[' }, [
                     again('Conditions', '\n  - $0\n  '),
@@ -806,7 +824,12 @@ suite('Completions', () => {
         });
 
         test('in the braces of `@param`, the Enums, over the one written', () => {
-            const enums = (range: string) => [{ ...plain('pinnedcolor'), range }];
+            // The Enums of the code are in each set, beside those of these tests.
+            const enums = (range: string) =>
+                ['boolean', 'color', 'conditionaction', 'pinnedcolor', 'rgbcolor'].map((name) => ({
+                    ...plain(name),
+                    range,
+                }));
             for (const trigger of [undefined, '{']) {
                 assertOffered(
                     '# @param {|} name - text',
@@ -821,14 +844,18 @@ suite('Completions', () => {
 
         // Such an Enum is named by its values, with commas between them.
         test('the Enum of the values that an attribute lists itself is not offered', () => {
-            getScribeEnumHandler().addLambdaEnum('left,right', ['left', 'right']);
-            const { text, offset } = splitCursor('# @param {|}');
-            const items =
-                completionsAt(text, offset, fileTypeIn(SKILLS_FOLDER.folder), '{', store) ?? [];
-            assert.deepStrictEqual(
-                items.filter(({ label }) => label.includes(',')),
-                []
-            );
+            useRegistries(object('turn', [{ name: ['side'], values: ['left', 'right'] }]));
+            try {
+                const { text, offset } = splitCursor('# @param {|}');
+                const items =
+                    completionsAt(text, offset, fileTypeIn(SKILLS_FOLDER.folder), '{', store) ?? [];
+                assert.deepStrictEqual(
+                    items.filter(({ label }) => label.includes(',')),
+                    []
+                );
+            } finally {
+                useRegistries();
+            }
         });
     });
 

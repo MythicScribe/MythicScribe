@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { isMythicFile } from '@core/fileType';
 import { fromVsUri } from '@common/utils/vscodeValues';
+
+import { isMythicFile } from '../../core/datasets/datasetsInUse';
 
 /** The languages of a MythicMobs file, whether the extension switched it or not. */
 const SELECTOR = ['mythicscript', 'yaml'];

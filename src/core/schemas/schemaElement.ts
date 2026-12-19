@@ -8,7 +8,6 @@
  */
 import { isScalar, isSeq, parseDocument } from 'yaml';
 
-import { isWholeFile } from '../datasets/schemaDatasets';
 import { type NodesInUse, noNodesInUse } from '../mythicnodes/nodesInUse';
 import {
     getKeySchema,
@@ -28,6 +27,7 @@ import {
     unquoted,
     type Word,
 } from '../textPlaces';
+import { isWholeFile } from '../datasets/datasetsInUse';
 
 export interface SearchOptions {
     /**

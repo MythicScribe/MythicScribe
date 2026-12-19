@@ -4,21 +4,17 @@ import * as vscode from 'vscode';
 import * as sinon from 'sinon';
 
 import { openExternalTool } from '../../../src/common/externalTools/openExternalTool';
-import { getExternalTools, setExternalTools } from '../../../src/core/datasets/externalTools';
 import { getLogger } from '../../../src/core/log';
 import { type ExternalTool } from '../../../src/core/datasets/types/generated';
+import { useDatasets } from '../../core/useDatasets';
+import { useShippedDatasets } from '../editorProviders';
 
 suite('Open External Tool', () => {
-    let inUse: ExternalTool[];
+    teardown(() => sinon.restore());
+    suiteTeardown(() => useShippedDatasets());
 
-    suiteSetup(() => {
-        inUse = [...getExternalTools()];
-    });
-
-    teardown(() => {
-        sinon.restore();
-        setExternalTools(inUse);
-    });
+    /** Puts in use a set with these External tools alone. */
+    const useTools = (externalTools: ExternalTool[]) => useDatasets({ externalTools });
 
     const tool = (name: string): ExternalTool => ({
         name,
@@ -28,7 +24,7 @@ suite('Open External Tool', () => {
     });
 
     test('lists each External tool loaded with its name, author and description, and opens the one picked, tagged as from the command', async () => {
-        setExternalTools([tool('first'), tool('second')]);
+        useTools([tool('first'), tool('second')]);
         const pick = (sinon.stub(vscode.window, 'showQuickPick') as sinon.SinonStub).callsFake(
             (items: readonly vscode.QuickPickItem[]) => Promise.resolve(items[1])
         );
@@ -51,7 +47,7 @@ suite('Open External Tool', () => {
     });
 
     test('opens nothing when no External tool is picked', async () => {
-        setExternalTools([tool('first')]);
+        useTools([tool('first')]);
         sinon.stub(vscode.window, 'showQuickPick').resolves(undefined);
         const opened = sinon.stub(vscode.env, 'openExternal').resolves(true);
 
@@ -61,7 +57,7 @@ suite('Open External Tool', () => {
     });
 
     test('with no External tool loaded, says so and shows no list', async () => {
-        setExternalTools([]);
+        useTools([]);
         const pick = sinon.stub(vscode.window, 'showQuickPick');
         const said = sinon.stub(getLogger(), 'info');
 

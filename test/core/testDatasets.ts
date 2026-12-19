@@ -9,7 +9,7 @@ import {
 // the web tests make their files with it too.
 
 /** These Datasets in a set: each in place of the one that the set has of its kind and name. */
-function withDatasets(datasets: BuiltInDatasets, added: Datasets): BuiltInDatasets {
+export function withDatasets(datasets: BuiltInDatasets, added: Datasets): BuiltInDatasets {
     const objects = { ...datasets.objects };
     for (const [objectType, plugins] of Object.entries(added.objects ?? {})) {
         objects[objectType] = { ...objects[objectType], ...plugins };

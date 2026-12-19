@@ -1,5 +1,5 @@
-import { onChosenWikiSource } from './datasets/wikiSources';
 import { lineStarts, rowsOf } from './textPlaces';
+import { onChosenWikiSource } from './datasets/datasetsInUse';
 
 /** Names and values, each escaped on its own when it goes into a URL. */
 type UrlParameters = Readonly<Record<string, string>>;

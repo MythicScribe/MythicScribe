@@ -1,8 +1,8 @@
-import { headingOf } from '@core/datasets/objectTypes';
 import type { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
 import type { MythicNode } from '@core/mythicnodes/MythicNode';
 import type { SchemaElement } from '@core/objectInfos';
 import { outgoingMarkdown } from '@core/outgoingUrls';
+import { headingOf } from '@core/datasets/datasetsInUse';
 
 // What a hover says about a place, as Markdown. The editor wraps it; any other front end (a
 // language server, an MCP tool) can show the same words.

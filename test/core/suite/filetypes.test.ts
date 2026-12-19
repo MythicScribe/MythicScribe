@@ -1,12 +1,13 @@
 import * as assert from 'assert';
 
-import { getFileType, isMythicFile } from '../../../src/core/fileType';
 import { getFileRegex } from '../../../src/core/fileTypes';
 import { setLogger } from '../../../src/core/log';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { quiet } from '../quietLogger';
-import { shippedFileTypes, useShippedFileTypes } from '../shippedDatasets';
+import { shippedFileTypes } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
+import { getFileType, isMythicFile } from '../../../src/core/datasets/datasetsInUse';
 
 suite('File types', () => {
     /** The types whose regex a path matches. */
@@ -65,7 +66,7 @@ suite('File types', () => {
             });
         }
 
-        suiteSetup(useShippedFileTypes);
+        suiteSetup(() => useDatasets({}, { shipped: ['fileTypes'] }));
         teardown(() => {
             setLogger(quiet);
             setSettings(defaultSettings());

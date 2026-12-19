@@ -3,19 +3,15 @@ import * as assert from 'assert';
 import * as sinon from 'sinon';
 import type { Range } from 'vscode-languageserver-types';
 
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import type { AbstractScribeEnum } from '../../../src/core/datasets/ScribeEnum';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { lambdaMechanicOf, readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { mobType, nodeFileType } from '../nodeFileType';
 import { assertQuick, blankRows } from '../quick';
-import {
-    shippedDatasets,
-    useShippedComposedEnums,
-    useShippedFileTypes,
-    useShippedObjectTypes,
-} from '../shippedDatasets';
+import { type Datasets } from '../../../src/core/datasets/publishedDatasets';
+import { shippedComposedEnums, shippedDatasets } from '../shippedDatasets';
+import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
+import { useDatasets } from '../useDatasets';
 
 const description = '';
 
@@ -31,14 +27,22 @@ function span(range: Range): string {
     return `${at(range)}-${range.end.line}:${range.end.character}`;
 }
 
+/**
+ * Puts in use the shipped File types and Object types, and the shipped Composed Enums, with these
+ * Datasets: a name is a kind of Node, an Object type with a registry for its Mechanics, and an Enum
+ * draws from Nodes, while the Datasets in use say so.
+ */
+function useReadingDatasets(datasets: Datasets = {}): void {
+    useDatasets(
+        { ...datasets, enums: { ...shippedComposedEnums(), ...datasets.enums } },
+        { shipped: ['fileTypes', 'objectTypes'] }
+    );
+}
+
 // The reader takes plain text: no document, no editor, no scan of the workspace.
 suite('Reading Nodes', () => {
-    // A name is a kind of Node while the Datasets in use say so.
-    suiteSetup(() => useShippedFileTypes());
-    // So is a name an Object type, with a registry for its Mechanics.
-    suiteSetup(() => useShippedObjectTypes());
-    // An Enum draws from Nodes while the Datasets in use say so.
-    useShippedComposedEnums();
+    suiteSetup(() => useReadingDatasets());
+    suiteTeardown(() => useDatasets());
 
     test("a file's text gives its Nodes, counted from the start of the file", () => {
         const text = '# A mob\nZed:\n  Health: 1\n\nRider:\n  Mount: Zed\n';
@@ -349,18 +353,25 @@ suite('Reading Nodes', () => {
         // The site that played sounds has closed: a sound mechanic, with its sound files known
         // to the Enums, offers to play nothing.
         suite('A sound mechanic, with no scan of the workspace before (B6)', () => {
-            setup(async () => {
-                await ScribeMechanicHandler.registry.mechanic.addMechanic({
-                    plugin: 'MythicMobs',
-                    class: 'SoundMechanic',
-                    name: ['sound'],
-                    description,
-                    link: '',
-                    attributes: [
-                        { name: ['sound', 's'], description, default_value: '' },
-                        { name: ['pitch', 'p'], description, default_value: '1' },
-                        { name: ['volume', 'v'], description, default_value: '1' },
-                    ],
+            setup(() => {
+                useReadingDatasets({
+                    objects: {
+                        mechanic: {
+                            MythicMobs: [
+                                {
+                                    class: 'SoundMechanic',
+                                    name: ['sound'],
+                                    description,
+                                    link: '',
+                                    attributes: [
+                                        { name: ['sound', 's'], description, default_value: '' },
+                                        { name: ['pitch', 'p'], description, default_value: '1' },
+                                        { name: ['volume', 'v'], description, default_value: '1' },
+                                    ],
+                                },
+                            ],
+                        },
+                    },
                 });
                 const sounds = new Map<string, object>([
                     ['entity.zombie.hurt', { sounds: ['zombie/hurt1'] }],
@@ -374,7 +385,10 @@ suite('Reading Nodes', () => {
                             : getEnum(name)
                     );
             });
-            teardown(() => sinon.restore());
+            teardown(() => {
+                sinon.restore();
+                useReadingDatasets();
+            });
 
             test('a metaskill with a sound mechanic is marked by its delays and its documentation only', () => {
                 const text =

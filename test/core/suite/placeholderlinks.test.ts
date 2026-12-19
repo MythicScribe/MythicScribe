@@ -1,10 +1,9 @@
 import * as assert from 'assert';
 
-import {
-    initializeMetaKeywords,
-    initializePlaceholders,
-} from '../../../src/core/datasets/ScribePlaceholder';
+import { type BuiltInDatasets } from '../../../src/core/datasets/publishedDatasets';
+import { shippedDatasets } from '../shippedDatasets';
 import { nodeFile, useShippedNodeStore } from '../shippedNodeStore';
+import { useDatasets } from '../useDatasets';
 
 // The Links that a placeholder names, on the Datasets that the extension ships.
 suite('Links in placeholders', () => {
@@ -98,20 +97,28 @@ suite('Links in placeholders', () => {
         const reading = (placeholder: string) =>
             read(nodeFile(skills, `X:\n  Skills:\n  - message{m=${placeholder}}\n`));
 
-        suiteSetup(() => {
-            initializePlaceholders({
-                'skill.[Metaskill].charges': {
-                    aliases: [],
-                    description: '',
-                    returnType: 'INTEGER',
+        // The shipped Datasets, with this placeholder alone, and no Meta keyword.
+        suiteSetup(() =>
+            useDatasets(
+                {
+                    placeholders: {
+                        MythicMobs: {
+                            'skill.[Metaskill].charges': {
+                                aliases: [],
+                                description: '',
+                                returnType: 'INTEGER',
+                            },
+                        },
+                    },
                 },
-            });
-            initializeMetaKeywords([]);
-        });
-        suiteTeardown(async function () {
-            this.timeout(60000);
-            await nodes.loadDatasets();
-        });
+                {
+                    shipped: (Object.keys(shippedDatasets()) as (keyof BuiltInDatasets)[]).filter(
+                        (section) => section !== 'placeholders' && section !== 'metaKeywords'
+                    ),
+                }
+            )
+        );
+        suiteTeardown(() => nodes.loadDatasets());
 
         for (const placeholder of ['<skill.damage.uppercase>', '<skill.damage.toDouble.round>']) {
             test(`the parameter of ${placeholder} is no metaskill, whether or not one has its name`, () => {

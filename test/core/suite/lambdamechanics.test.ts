@@ -6,11 +6,7 @@ import * as path from 'path';
 import { URI } from 'vscode-uri';
 
 import { completionsAt } from '../../../src/core/completions';
-import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
-import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
-import { getFileType, getNodeFileType } from '../../../src/core/fileType';
 import { getLogger, setLogger } from '../../../src/core/log';
 import { findLinks } from '../../../src/core/links';
 import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
@@ -18,6 +14,13 @@ import { readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { nodeDatasetHost } from '../nodeDatasetHost';
+import {
+    drawsFromEveryNodeOf,
+    getFileType,
+    getNodeFileType,
+    getScribeEnumHandler,
+    registryOf,
+} from '../../../src/core/datasets/datasetsInUse';
 
 const skills = 'file:///w/MythicMobs/Skills/lambda.yml';
 /** A metaskill that says it is a mechanic, with one parameter. */
@@ -46,7 +49,7 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
 
     /** The mechanics in use. */
     function mechanics() {
-        return ScribeMechanicHandler.registry.mechanic;
+        return registryOf('mechanic')!;
     }
 
     /** Reads a document into the store with the file type that its path has now. */

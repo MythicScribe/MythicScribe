@@ -1,5 +1,6 @@
 import { getLogger, logRejection } from '../log';
 import { type NodesInUse, noNodesInUse } from '../mythicnodes/nodesInUse';
+import type { Schema } from '../objectInfos';
 import { formatEnums } from './enumSources';
 import { Attribute } from './types/Attribute';
 import { EnumDatasetValue, EnumValues } from './types/Enum';
@@ -145,8 +146,37 @@ export class FormatEnum extends AbstractScribeEnum {
     }
 }
 
+/**
+ * What the Composed Enums of a set of Datasets read of its other parts (`composedEnums.ts`): the set
+ * gives it as it is built, as its Schemas, registries and File types come after its Enums.
+ */
+export interface ComposedEnumSources {
+    /** The Schema of a name: an empty one when the set has none, or not yet. */
+    schema(name: string): Schema;
+    /**
+     * The Mechanics of an Object type, the Lambda Mechanics in use included: none when no registry
+     * is of it.
+     */
+    mechanicsOf(
+        objectType: string,
+        nodes: NodesInUse
+    ): readonly { name: string[]; description: string | null }[];
+    /** Whether a name is a kind of Node. */
+    isNodeKind(name: string): boolean;
+}
+
+/** Of a set with no other part. */
+const noSources: ComposedEnumSources = {
+    schema: () => ({}),
+    mechanicsOf: () => [],
+    isNodeKind: () => false,
+};
+
+/** The Enums of a set of Datasets, by their names in lower case. */
 export class ScribeEnumHandlerImpl {
     enums = new Map<string, AbstractScribeEnum>();
+
+    constructor(readonly sources: ComposedEnumSources = noSources) {}
 
     getEnum(identifier: string): AbstractScribeEnum | undefined {
         return this.enums.get(identifier.toLowerCase());
@@ -198,11 +228,6 @@ export class ScribeEnumHandlerImpl {
         return enumObject;
     }
 
-    emptyDatasets(): void {
-        this.enums.clear();
-        getLogger().debug('Emptied Enum Datasets');
-    }
-
     initializeFormatEnums(): void {
         this.addLambdaEnum(formatEnums.Boolean, ['true', 'false']);
         // Asking for their values opens the colour picker; they have none to give.
@@ -213,15 +238,4 @@ export class ScribeEnumHandlerImpl {
             logRejection(insertColor('255,255,255'), 'Error while inserting a colour');
         });
     }
-}
-
-let ScribeEnumHandler = new ScribeEnumHandlerImpl();
-/** The Enums of the Datasets in use. */
-export function getScribeEnumHandler(): ScribeEnumHandlerImpl {
-    return ScribeEnumHandler;
-}
-
-/** Puts the Enums of a new set of Datasets in use, in place of the old ones. */
-export function setScribeEnumHandler(handler: ScribeEnumHandlerImpl): void {
-    ScribeEnumHandler = handler;
 }

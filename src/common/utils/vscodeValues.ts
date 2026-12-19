@@ -13,7 +13,8 @@ import {
     type Range,
 } from 'vscode-languageserver-types';
 import * as vscode from 'vscode';
-import { type FileTypeInfo, getFileType } from '@core/fileType';
+import { type FileTypeInfo } from '@core/fileType';
+import { getFileType } from '@core/datasets/datasetsInUse';
 
 export function toVsPosition({ line, character }: Position): vscode.Position {
     return new vscode.Position(line, character);

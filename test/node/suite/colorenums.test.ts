@@ -3,8 +3,8 @@ import * as assert from 'assert';
 import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 
-import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
+import { getScribeEnumHandler } from '../../../src/core/datasets/datasetsInUse';
 
 // Asking a colour Enum for its values opens the colour picker; it has no values to complete.
 suite('Colour Enums', () => {

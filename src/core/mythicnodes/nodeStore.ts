@@ -10,14 +10,14 @@
 import type { Range } from 'vscode-languageserver-types';
 import { URI } from 'vscode-uri';
 import { type Finding, ShownFinding, shownFindings, type SilencedRows } from '@core/checks';
-import { optionsAskedOf } from '@core/datasets/composedEnums';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { isLink, isNamed, kindsInWords } from '@core/links';
 import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
-import { lookedUpName, type NodeKind } from '@core/fileType';
+import { type NodeKind } from '@core/fileType';
 import { getLogger } from '@core/log';
 import { getMobVariables } from '@core/schemas/actions/getMobVariables';
 import { isToolHookShown } from '@core/toolHooks';
+import { lookedUpName, optionsAskedOf } from '@core/datasets/datasetsInUse';
 
 import { MythicNode, NodeLink } from './MythicNode';
 import type { NodeInUse, NodesInUse } from './nodesInUse';

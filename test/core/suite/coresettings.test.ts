@@ -3,14 +3,14 @@ import { createRequire } from 'module';
 
 import { URI } from 'vscode-uri';
 
-import { getFileType } from '../../../src/core/fileType';
 import {
     CoreSettings,
     getSettings,
     onSettingsChange,
     setSettings,
 } from '../../../src/core/settings';
-import { useShippedFileTypes } from '../shippedDatasets';
+import { useDatasets } from '../useDatasets';
+import { getFileType } from '../../../src/core/datasets/datasetsInUse';
 
 /** Settings that a test gives the core, and that it can say have changed. */
 function givenSettings(fileRegex: Record<string, string | undefined>) {
@@ -79,7 +79,7 @@ suite('The settings of the core', () => {
     });
 
     test('the file type of a document follows the settings, and their changes', () => {
-        useShippedFileTypes();
+        useDatasets({}, { shipped: ['fileTypes'] });
         const patterns: Record<string, string | undefined> = {
             MythicMobs: '[\\\\/]MythicMobs[\\\\/]',
             Mob: '[\\\\/]randomspawns[\\\\/]',

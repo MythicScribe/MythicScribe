@@ -2,19 +2,16 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { addEnumDataset } from '../../src/core/datasets/composedEnums';
+import { builtInNamesOf } from '../../src/core/datasets/datasetsInUse';
 import {
     type BuiltInDatasets,
     parsePublishedDatasets,
     type PublishedDatasets,
     PUBLISHED_DATASETS_FILE,
 } from '../../src/core/datasets/publishedDatasets';
-import { type ObjectTypeId, setObjectTypes } from '../../src/core/datasets/objectTypes';
-import { getScribeEnumHandler } from '../../src/core/datasets/ScribeEnum';
-import { ScribeMechanicHandler } from '../../src/core/datasets/ScribeMechanic';
+import { type ObjectTypeId } from '../../src/core/datasets/objectTypes';
 import { type Enum } from '../../src/core/datasets/types/Enum';
-import { setWikiSources } from '../../src/core/datasets/wikiSources';
-import { builtInNamesOf, type NodeKind, setFileTypes } from '../../src/core/fileType';
+import { type NodeKind } from '../../src/core/fileType';
 import { type FileType } from '../../src/core/fileTypes';
 
 /**
@@ -70,33 +67,6 @@ export function shippedFileTypes(): Record<string, FileType> {
     return shippedDatasets().fileTypes;
 }
 
-/**
- * Puts the file types that the extension ships in use. They come with the Datasets, and in the
- * VS Code test run each test file has its own copy of the extension's code: a test file that
- * loads no Datasets needs this.
- */
-export function useShippedFileTypes(): void {
-    setFileTypes(shippedFileTypes());
-}
-
-/**
- * Puts the Wiki sources that the extension ships in use, as a test that put others, or none, in
- * use leaves them for the test files after it.
- */
-export function useShippedWikiSources(): void {
-    setWikiSources(shippedDatasets().wikiSources);
-}
-
-/**
- * Puts the Object types that the extension ships in use, each with an empty registry. They come
- * with the Datasets too: a test that reads Mechanic lines, or adds Mechanics, and loads no Datasets
- * needs this.
- */
-export function useShippedObjectTypes(): void {
-    setObjectTypes(shippedDatasets().objectTypes);
-    ScribeMechanicHandler.replaceRegistries();
-}
-
 /** Each sign of an Object type that the extension ships: the data can add one. */
 export function shippedSigns(type: ObjectTypeId): string[] {
     const signs = Object.keys(shippedDatasets().objectTypes[type].signs ?? {});
@@ -105,8 +75,8 @@ export function shippedSigns(type: ObjectTypeId): string[] {
 }
 
 /**
- * The Enum of a kind's Built-in names, as the code finds it: through `builtInNamesOf`, so after
- * `useShippedFileTypes`. A test names that Enum through this, as the data can rename it.
+ * The Enum of a kind's Built-in names, as the code finds it: through `builtInNamesOf`, so once the
+ * shipped File types are in use. A test names that Enum through this, as the data can rename it.
  */
 export function shippedBuiltInNames(kind: NodeKind): string {
     const names = builtInNamesOf(kind);
@@ -114,29 +84,19 @@ export function shippedBuiltInNames(kind: NodeKind): string {
     return names;
 }
 
-/** The parts of each Composed Enum that the extension ships, by its name. */
-let composedEnums: [name: string, Pick<Enum, 'parts'>][] | undefined;
-
-/** Adds to the Enums in use the parts of each shipped Composed Enum whose name `isAdded` takes. */
-export function addShippedComposedEnums(isAdded: (name: string) => boolean): void {
-    composedEnums ??= Object.entries(shippedDatasets().enums).flatMap(([name, { parts }]) =>
-        parts ? [[name, { parts }]] : []
-    );
-    for (const [name, data] of composedEnums.filter(([name]) => isAdded(name))) {
-        addEnumDataset(getScribeEnumHandler(), name, data);
-    }
-}
-
 /**
- * Call it in a suite: before each test, adds the Composed Enums that the extension ships to the
- * Enums in use, those it lacks, as an Enum draws from Nodes, and its words are Links, while the
- * Datasets in use say so; after the suite, empties the Enums.
+ * The parts of each Composed Enum that the extension ships whose name `isAdded` takes, as Enums by
+ * their names: a test puts them in use with its own Datasets (`useDatasets`), as an Enum draws from
+ * Nodes, and its words are Links, while the Datasets in use say so.
  */
-export function useShippedComposedEnums(): void {
-    setup(() => {
-        addShippedComposedEnums((name) => !getScribeEnumHandler().getEnum(name));
-    });
-    suiteTeardown(() => getScribeEnumHandler().emptyDatasets());
+export function shippedComposedEnums(
+    isAdded: (name: string) => boolean = () => true
+): Record<string, Pick<Enum, 'parts'>> {
+    return Object.fromEntries(
+        Object.entries(shippedDatasets().enums).flatMap(([name, { parts }]) =>
+            parts && isAdded(name) ? [[name, { parts }]] : []
+        )
+    );
 }
 
 /**

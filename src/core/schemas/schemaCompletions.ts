@@ -8,7 +8,6 @@
 import { type CompletionItem, CompletionItemKind, MarkupKind } from 'vscode-languageserver-types';
 
 import { snippet } from '../completionCommands';
-import { getScribeEnumHandler } from '../datasets/ScribeEnum';
 import type { NodesInUse } from '../mythicnodes/nodesInUse';
 import {
     getKeySchema,
@@ -21,6 +20,7 @@ import {
 } from '../objectInfos';
 import { rangesOf, rowAt, rowStart, spaceAfterDash } from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
+import { getScribeEnumHandler } from '../datasets/datasetsInUse';
 
 /**
  * The completions at an offset of a text, by its Schema, with the Nodes in use, which the values
