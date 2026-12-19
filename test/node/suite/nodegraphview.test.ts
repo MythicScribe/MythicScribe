@@ -38,6 +38,8 @@ interface GraphMessage {
     data: GraphData;
     choices?: { scope: string; hidden: string[] };
     looks?: Record<string, { ink: DrawnLook; parchment: DrawnLook }>;
+    /** With new looks: the key of the look of each Node of the store, by its id. */
+    lookKeys?: Record<string, string>;
 }
 
 /** The fields of a connection that a graph file keeps: no look. */
@@ -515,6 +517,8 @@ suite('The graph view', () => {
     // its Nodes.
     suite('with a Custom dataset', () => {
         let folder: string;
+        /** Writes the Custom dataset, with more Enums if any, and loads the Datasets again. */
+        let loadDataset: (moreEnums?: Record<string, unknown>) => Promise<void>;
         /** A one-path picture, as the Datasets write one. */
         const picture = (d: string) =>
             `data:image/svg+xml,${encodeURIComponent(
@@ -554,16 +558,24 @@ suite('The graph view', () => {
             };
             // The first by key wins: `ygraphpick`, listed after `zgraphpick`.
             const enums = { zgraphpick: picking('M3 3'), ygraphpick: picking('M2 2') };
-            fs.writeFileSync(
-                dataset,
-                JSON.stringify(customDatasetFile({ fileTypes: { dialog, graphpainted }, enums }))
-            );
+            loadDataset = async (moreEnums = {}) => {
+                fs.writeFileSync(
+                    dataset,
+                    JSON.stringify(
+                        customDatasetFile({
+                            fileTypes: { dialog, graphpainted },
+                            enums: { ...enums, ...moreEnums },
+                        })
+                    )
+                );
+                await vscode.commands.executeCommand('MythicScribe.loadDatasets');
+            };
             await settings().update(
                 'customDatasets',
                 [{ source: 'File', pathOrUrl: vscode.Uri.file(dataset).toString() }],
                 global
             );
-            await vscode.commands.executeCommand('MythicScribe.loadDatasets');
+            await loadDataset();
         });
 
         suiteTeardown(async function () {
@@ -638,6 +650,37 @@ suite('The graph view', () => {
             const { ink } = graph.looks!['graphpainted/ygraphpick'];
             assert.strictEqual(ink.color, tan, 'the colour stays the File type’s');
             assert.match(svgOf(ink.image), /<path d='M2 2'\/>/);
+        });
+
+        test('new Datasets with the graph open give its Nodes their new looks', async function () {
+            this.timeout(60000);
+            await showPainted();
+
+            try {
+                // `xgraphpick` holds every painted Node, and comes first by key.
+                await loadDataset({
+                    xgraphpick: {
+                        parts: [{ source: 'nodes', fileType: 'graphpainted' }],
+                        icon: { image: picture('M4 4') },
+                    },
+                });
+
+                const changed = await waitFor(
+                    'the new looks to be posted',
+                    () => Promise.resolve(lastOf('looks')),
+                    (message) => message?.looks?.['graphpainted/xgraphpick'] !== undefined
+                );
+                assert.strictEqual(
+                    changed?.lookKeys?.graphpainted_GraphBrush,
+                    'graphpainted/xgraphpick'
+                );
+                assert.strictEqual(
+                    changed?.lookKeys?.graphpainted_GraphPicked,
+                    'graphpainted/xgraphpick'
+                );
+            } finally {
+                await loadDataset();
+            }
         });
 
         test('a Link in another case is an edge, and the edge leads to the Link', async function () {

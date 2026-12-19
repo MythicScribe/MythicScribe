@@ -79,6 +79,7 @@ window.addEventListener('message', (event) => {
     } else if (message.type === 'looks') {
         takeLooks(message);
         if (cy) {
+            takeLookKeys(message.lookKeys ?? {});
             cy.style(theStyle());
             showPanels();
         }
@@ -91,6 +92,21 @@ function takeLooks(message) {
     looks = message.looks ?? looks;
 }
 
+/**
+ * Gives each drawn Node the look key that the extension worked out for it anew, by its id. A Node
+ * that no file defines has none, and keeps its kind's.
+ */
+function takeLookKeys(lookKeys) {
+    cy.batch(() => {
+        cy.nodes().forEach((node) => {
+            const key = lookKeys[node.id()];
+            if (key !== undefined) {
+                node.data('look', key);
+            }
+        });
+    });
+}
+
 /** Takes the left panel's choices, the kinds of Node and their looks from a message. */
 function takeChoices(message) {
     choices = message.choices ?? choices;
@@ -101,7 +117,7 @@ function takeChoices(message) {
 /** The title of a kind of Node, and its colour in the look of the theme. */
 function kindOf(kind) {
     const known = kinds.find((each) => each.kind === kind) ?? { kind, title: kind };
-    return { ...known, color: drawnLook(looks, readTheme(), kind).color };
+    return { ...known, color: drawnLook(looks, readTheme(), kind, kind).color };
 }
 
 /**

@@ -388,6 +388,19 @@ function looksOfPage() {
 }
 
 /**
+ * The key of the look of each Node of the store, by its id (`lookKeyOf`): what a new set of
+ * Datasets gives the Nodes that the page draws.
+ */
+function lookKeysOfStore(): Record<string, string> {
+    const datasets = datasetsInUse();
+    const keys: Record<string, string> = {};
+    for (const node of startingNodes('all', undefined)) {
+        keys[getIdName(node)] ??= lookKeyOf(node, datasets, nodeStore);
+    }
+    return keys;
+}
+
+/**
  * Posts the graph of the session's choices, from its scope and the Nodes Discover started from:
  * `graphData` draws it anew, `updatedGraph` keeps the places of the Nodes still in it.
  */
@@ -433,9 +446,14 @@ export function showNodeGraph(context: vscode.ExtensionContext): void {
     openWebView!.webview.html = getWebviewContent(context);
     postGraph('graphData');
     processMessage();
-    // The looks are the Datasets': a new set draws the Nodes with its own.
+    // The looks are the Datasets': a new set draws the Nodes with its own, and may give a Node
+    // another look key.
     const stopLooks = onDidPutInUse(() => {
-        void openWebView?.webview.postMessage({ type: 'looks', ...looksOfPage() });
+        void openWebView?.webview.postMessage({
+            type: 'looks',
+            ...looksOfPage(),
+            lookKeys: lookKeysOfStore(),
+        });
     });
     webViewDisposables.push({ dispose: stopLooks });
     vscode.window.onDidChangeActiveTextEditor(

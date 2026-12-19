@@ -52,10 +52,15 @@ function selectionStyle(theme) {
 
 /**
  * How a Node is drawn in the theme's look: the picture and colour of its look key among the looks
- * that the extension sent, or a ring of the outside colour and no picture where they have none.
+ * that the extension sent, else those of its kind, as the extension gives a Node its kind's look
+ * where no Enum gives it one. Only a kind that the Datasets no longer have, and so have no look
+ * for, is a ring of the outside colour with no picture.
  */
-export function drawnLook(looks, theme, key) {
-    return looks[key]?.[theme.look] ?? { color: theme.outside, image: undefined };
+export function drawnLook(looks, theme, key, kind) {
+    return (
+        looks[key]?.[theme.look] ??
+        looks[kind]?.[theme.look] ?? { color: theme.outside, image: undefined }
+    );
 }
 
 /**
@@ -66,7 +71,7 @@ export function drawnLook(looks, theme, key) {
  * are drawn, so that they stay visible when the graph is zoomed out.
  */
 export function graphStyle(theme, looks, edgeScale) {
-    const lookOf = (ele) => drawnLook(looks(), theme, ele.data('look'));
+    const lookOf = (ele) => drawnLook(looks(), theme, ele.data('look'), ele.data('registry'));
     return [
         {
             selector: 'node',
