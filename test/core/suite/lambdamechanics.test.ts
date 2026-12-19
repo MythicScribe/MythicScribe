@@ -12,6 +12,7 @@ import { getScribeEnumHandler } from '../../../src/core/datasets/ScribeEnum';
 import { ScribeMechanicHandler } from '../../../src/core/datasets/ScribeMechanic';
 import { mobVariables } from '../../../src/core/datasets/schemaDatasets';
 import { getFileType, getNodeFileType } from '../../../src/core/fileType';
+import { getLogger, setLogger } from '../../../src/core/log';
 import { findLinks } from '../../../src/core/links';
 import { type NodeFile, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { readNodes } from '../../../src/core/mythicnodes/readNodes';
@@ -413,6 +414,42 @@ suite('Lambda Mechanics and a new set of Datasets', () => {
             read(runnerUri, runner({ run: 'number' }).replace('delay 1', 'delay 2'));
 
             assert.deepStrictEqual(allFindings(), [unresolved]);
+        });
+
+        test('a read that throws leaves every caller as it was, and the log says so', () => {
+            const otherCallerUri = 'file:///w/MythicMobs/Skills/othercaller.yml';
+            let throwsOn: string | undefined;
+            store = new NodeStore({
+                read: (text, type, uri, nodes) => {
+                    if (uri === throwsOn) {
+                        throw new Error(`no read of ${uri}`);
+                    }
+                    return readNodes(text, type, uri, nodes);
+                },
+            });
+            const logger = getLogger();
+            const errors: string[] = [];
+            setLogger({ ...logger, error: (error) => errors.push(String(error)) });
+            try {
+                read(runnerUri, runner({ run: 'number' }));
+                read(callerUri, caller);
+                read(otherCallerUri, caller.replace('Caller:', 'OtherCaller:'));
+                const before = store.nodesIn([callerUri, otherCallerUri]);
+                throwsOn = otherCallerUri;
+
+                read(runnerUri, runner());
+
+                const after = store.nodesIn([callerUri, otherCallerUri]);
+                assert.strictEqual(after.length, before.length);
+                assert.ok(
+                    after.every((node, i) => node === before[i]),
+                    'a caller was read again'
+                );
+                assert.deepStrictEqual(allFindings(), []);
+                assert.deepStrictEqual(errors, [`Error: no read of ${otherCallerUri}`]);
+            } finally {
+                setLogger(logger);
+            }
         });
     });
 

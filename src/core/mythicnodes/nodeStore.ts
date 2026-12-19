@@ -15,6 +15,7 @@ import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { isLink, isNamed, kindsInWords } from '@core/links';
 import { metaskillCalls, metaskillOf } from '@core/mechanicLine';
 import { lookedUpName, type NodeKind } from '@core/fileType';
+import { getLogger } from '@core/log';
 import { isToolHookShown } from '@core/toolHooks';
 
 import { MythicNode, NodeLink, NodeLookup } from './MythicNode';
@@ -639,7 +640,8 @@ export class NodeStore implements NodeLookup, NodesInUse {
      * Reads again each document but the one at `except` whose text calls a Lambda Mechanic of the
      * names, as {@link metaskillCalls} spells a call, in any case, and gives their keys. Each is
      * read from the text that the store keeps, with the file type it was read with, and is
-     * neither checked nor published here.
+     * neither checked nor published here. All are read before any is put in place of what was
+     * read of it: if a read throws, the log says so, and every one stays as it was.
      */
     private readAgainCallersOf(names: readonly string[], except: string): Set<string> {
         const readKeys = new Set<string>();
@@ -648,13 +650,24 @@ export class NodeStore implements NodeLookup, NodesInUse {
         }
         const calls = names.flatMap((name) => metaskillCalls(metaskillOf(name) ?? name));
         const exceptKey = this.keyOf(except);
-        for (const [key, document] of this.documents) {
-            const text = document.text.toLowerCase();
-            if (key !== exceptKey && calls.some((call) => text.includes(call))) {
-                this.replaceReading(document, this.read(document, this));
-                readKeys.add(key);
-            }
+        const callers = [...this.documents].filter(
+            ([key, { text }]) =>
+                key !== exceptKey && calls.some((call) => text.toLowerCase().includes(call))
+        );
+        let readings: FileReading[];
+        try {
+            readings = callers.map(([, document]) => this.read(document, this));
+        } catch (error) {
+            getLogger().error(
+                error,
+                `Couldn't read again the documents that call ${names.join(', ')}`
+            );
+            return readKeys;
         }
+        callers.forEach(([key, document], i) => {
+            this.replaceReading(document, readings[i]);
+            readKeys.add(key);
+        });
         return readKeys;
     }
 
