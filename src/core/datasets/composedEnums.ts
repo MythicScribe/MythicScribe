@@ -140,12 +140,13 @@ function addParts(handler: ScribeEnumHandlerImpl, name: string, parts: ComposedE
 
 /**
  * Adds the Enum of a Dataset to the Enums: its parts, then its values in the Minecraft version, so
- * that the values win, each after what an Enum of the name has already.
+ * that the values win, each after what an Enum of the name has already; its `icon`, if any, in place
+ * of the one it had.
  */
 export function addEnumDataset(
     handler: ScribeEnumHandlerImpl,
     name: string,
-    { parts, values }: Enum,
+    { parts, values, icon }: Enum,
     minecraftVersion?: string
 ): void {
     if (parts) {
@@ -153,6 +154,9 @@ export function addEnumDataset(
     }
     if (values || !parts) {
         handler.addEnum(name, valuesInVersion(values, minecraftVersion));
+    }
+    if (icon) {
+        handler.setIcon(name, icon);
     }
 }
 

@@ -5,6 +5,7 @@
 import { URI } from 'vscode-uri';
 import type { Schemas } from '@core/datasets/schemaDatasets';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
+import type { Icon } from '@core/datasets/types/generated';
 import { type FileType, getFileRegex } from '@core/fileTypes';
 import { getLogger } from '@core/log';
 import type { Schema } from '@core/objectInfos';
@@ -94,6 +95,11 @@ export class FileTypes {
     /** The title of a kind of Node, as its File type writes it, or the kind if it is none. */
     titleOf(kind: NodeKind): string {
         return this.isNodeKind(kind) ? this.types[kind].title : kind;
+    }
+
+    /** How the Node graph draws a kind of Node: its File type's `icon`, if it has one. */
+    iconOf(kind: NodeKind): Icon | undefined {
+        return this.isNodeKind(kind) ? this.types[kind].icon : undefined;
     }
 
     /** The kinds of Node, in the order of the list of File types. */
