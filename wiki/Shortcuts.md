@@ -2,7 +2,7 @@ A shortcut is a short text that MythicScribe turns into a whole mechanic as you 
 
 ## setvariable
 
-At the start of a list item, right after `- `, type `[scope].[name]=` or `[scope].[type].[name]=`. When you type the `=`, the text becomes a `setvariable` mechanic, with the cursor in its `value`; press Tab to go past the mechanic and the blank it writes after it, to write a targeter.
+Anywhere on a row, right after a `-` and one blank (a space or a tab), type `[scope].[name]=` or `[scope].[type].[name]=`. When you type the `=`, the text becomes a `setvariable` mechanic, with the cursor in its `value`; press Tab to go past the mechanic and the blank it writes after it, to write a targeter.
 
 ```yaml
   - t.f.damage=
