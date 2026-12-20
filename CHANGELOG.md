@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- It is now possible to create specially-made comments on top of Metaskills in order for them to be treated like fully fledged mechanics, with attributes completions and the likes
+- It is now possible to create specially-made comments on top of Metaskills in order for them to be treated like fully fledged mechanics, with attributes completions and the likes. See the Metaskill Documentation page of MythicScribe's wiki
   - The comment will need to have inside a `@mechanic` string
   - Only the text that is *after* the `@mechanic` string will be parsed to make the mechanic 
 - Completion support for variable placeholders' meta keywords
@@ -58,6 +58,7 @@ ExampleMetaskill:
 
 ### Changed
 - The Checks and the Custom Datasets format are now explained on MythicScribe's wiki, which follows each release, and the README links there
+- MythicScribe's wiki has a Settings page that names every setting, in place of Configurations, a Shortcuts page, and a Metaskill Documentation page in place of Comment-Driven Mechanic Registration, each checked against what the extension does. The README links to them
 - The node graph has a new look, dark or light with the VS Code theme, and follows a change of theme while it is open. It opens at once, at the scope and hidden kinds you chose last in the workspace: a panel on its left chooses them, in place of the two questions it asked before opening, and has a legend and the counts of Nodes and connections. A panel on its right shows the selected Node, its file, its template, what it uses and what uses it. Each connection has one arrow, at the Node that is named: dashed for a template, solid for a Link. Double-click a Node to go to its definition, or search and press Enter to select the first match. Hiding a kind or choosing another scope keeps the Nodes that stay where they were. Hiding a kind also keeps the Nodes that Discover added, of the kinds still shown; Refresh and another scope start again from the scope
 - The node graph's Nodes are discs with their kind's picture in a ring of its colour, in place of coloured shapes; all 24 kinds of Node have their own picture, where 6 had none and 5 borrowed another kind's. A kind with no picture shows the first letter of its name. Export writes the Nodes, their places and their connections, and no colours: Import draws a file in the current look, a file exported by an earlier version too
 - Each side panel of the node graph collapses to a slim rail with the button in its top corner, and expands again from there; the graph opens with the panels as you left them in the workspace. Fit and centring use the space the panels leave
