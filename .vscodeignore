@@ -25,6 +25,7 @@ qodana.yaml
 scripts/**
 .scratch/**
 docs/**
+wiki/**
 CLAUDE.md
 GLOSSARY.md
 .gitattributes

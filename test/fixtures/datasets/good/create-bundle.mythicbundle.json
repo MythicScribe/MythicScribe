@@ -1,7 +1,7 @@
 [
     {
         "source": "File",
-        "pathOrUrl": "./readme-example.mythicdatasets.json"
+        "pathOrUrl": "./wiki-example.mythicdatasets.json"
     },
     {
         "elementType": "Mechanic",

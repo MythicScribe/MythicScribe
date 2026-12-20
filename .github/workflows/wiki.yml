@@ -1,0 +1,38 @@
+name: Publish MythicScribe's wiki
+
+# Makes MythicScribe's GitHub wiki exactly the files of wiki/. main.yml calls it after a release;
+# run by hand from the Actions tab, it publishes any branch or tag. Why and when: docs/releasing.md.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wiki:
+    name: Publish wiki/ to the GitHub wiki
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # lets GITHUB_TOKEN push to this repository's wiki
+    # Two runs at once would push over each other.
+    concurrency:
+      group: wiki
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Clones the wiki, deletes every file but .git, copies in wiki/, commits as
+      # github-actions[bot] and pushes to the wiki's master branch.
+      - name: Make the wiki the files of wiki/
+        uses: Andrew-Chen-Wang/github-wiki-action@1bbb4280446f9630e8e21a18012cbacf3b0f992e # v5.0.6
+        with:
+          path: wiki/
+          commit-message: Publish wiki/ from ${{ github.sha }}
+          # The pages are written as the wiki reads them: copy them as they are.
+          preprocess: false
+          disable-empty-commits: true

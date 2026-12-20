@@ -10,6 +10,12 @@ Steps, in order:
 4. Tag that commit `v<version>`, for example `git tag v1.7.9`.
 5. Push the commit, then the tag: `git push`, then `git push origin v<version>`.
 
+## MythicScribe's wiki
+
+After the `release` job publishes, the `wiki` job of `main.yml` calls `.github/workflows/wiki.yml`, which makes MythicScribe's GitHub wiki exactly the files of `wiki/`: a page the folder lacks is deleted, and an edit made in the browser is overwritten. It commits as `github-actions[bot]`, with the source commit's SHA in the message, and commits nothing when the wiki already matches. A failed publish does not undo the release: run `wiki.yml` by hand on the tag (Actions tab, "Run workflow", choose the tag).
+
+`wiki.yml` can be run by hand on any branch or tag, for a fix that cannot wait for a release. Run on `master`, it publishes whatever `master` says, unreleased features included, so pick when. If the push is refused, the organization does not let `GITHUB_TOKEN` write: change that setting of the organization.
+
 ## Dev builds
 
 `.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `master`, its `checks` job packages the extension with the commit number, `git rev-list --count HEAD`, in the version of the .vsix, and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. `scripts/devVersion.ts` makes the version: `<version>.<commit number>` when `version` in `package.json` has a prerelease part (`1.7.9-dev` gives `1.7.9-dev.701`), `<version>-dev.<commit number>` when it has none (`1.7.9` gives `1.7.9-dev.701`). A pull request build adds `.pr<number>` (`1.7.9-dev.701.pr57`), because its merge commit can have the commit number of a later build of `master`. The daily run and the release run package as a check only: they stamp and upload nothing.
