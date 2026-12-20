@@ -1,3 +1,6 @@
 - [Home](Home)
 - [Checks](Checks)
 - [Custom Datasets](Custom-Datasets)
+- [Settings](Settings)
+- [Shortcuts](Shortcuts)
+- [Metaskill Documentation](Metaskill-Documentation)
