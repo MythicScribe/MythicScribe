@@ -68,9 +68,10 @@ export function drawnLook(looks, theme, key, kind) {
  * kind's picture inside, from the looks that the extension sent (`looks()`, by each Node's `look`);
  * a connection runs from the Node that names to the Node it names, with one arrow at the named
  * Node: dashed for a template, solid for a Link. `edgeScale` says how much wider the connections
- * are drawn, so that they stay visible when the graph is zoomed out.
+ * are drawn, so that they stay visible when the graph is zoomed out. With `animated`, a fade (the
+ * selection's, the search's) takes a quarter of a second, which costs too much on a big graph.
  */
-export function graphStyle(theme, looks, edgeScale) {
+export function graphStyle(theme, looks, edgeScale, animated) {
     const lookOf = (ele) => drawnLook(looks(), theme, ele.data('look'), ele.data('registry'));
     return [
         {
@@ -95,10 +96,16 @@ export function graphStyle(theme, looks, edgeScale) {
                 'border-color': (ele) => lookOf(ele).color,
                 width: (ele) => 30 + ele.degree() * 2,
                 height: (ele) => 30 + ele.degree() * 2,
-                'transition-property': 'opacity',
-                'transition-duration': '0.25s',
             },
         },
+        ...(animated
+            ? [
+                  {
+                      selector: 'node, edge',
+                      style: { 'transition-property': 'opacity', 'transition-duration': '0.25s' },
+                  },
+              ]
+            : []),
         {
             selector: 'node[bucket = "linked"]',
             style: { 'border-style': 'dashed' },
@@ -118,8 +125,6 @@ export function graphStyle(theme, looks, edgeScale) {
                 'target-arrow-shape': 'triangle',
                 'target-arrow-color': theme.edge,
                 'arrow-scale': 1.1,
-                'transition-property': 'opacity',
-                'transition-duration': '0.25s',
             },
         },
         {

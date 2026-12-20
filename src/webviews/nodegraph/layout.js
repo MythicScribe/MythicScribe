@@ -23,6 +23,9 @@ export function layOutWhole(cy) {
     cy.layout(layoutOptions).run();
 }
 
+/** How far from a new Node, across or down, a kept Node is near enough to push it. */
+const NEAR = 200;
+
 /**
  * Starts each new Node beside a Node it is connected to, then lays out the new ones only: the
  * Nodes that were there keep their places. With none kept, lays out the whole graph, and returns
@@ -51,20 +54,34 @@ export function layOutNew(cy, added) {
             y: base.y + radius * Math.sin(angle),
         });
     });
-    cy.layout({
-        ...layoutOptions,
-        // Cytoscape spreads every Node it lays out, the fixed ones too, from the middle by the
-        // spacing factor: each run would push the whole graph out four times as far. The new
-        // Nodes take the whole layout's spacing from a longer connection instead.
-        spacingFactor: 1,
-        idealEdgeLength: layoutOptions.idealEdgeLength * layoutOptions.spacingFactor,
-        randomize: false,
-        quality: 'proof',
-        fit: false,
-        fixedNodeConstraint: kept.map((node) => ({
-            nodeId: node.id(),
-            position: { ...node.position() },
-        })),
-    }).run();
+    // Only the kept Nodes near a new one can push it: fcose runs on those, held in place, and on
+    // the new Nodes, not on the whole graph, which took seconds on a big one.
+    const near = kept.filter((node) => {
+        const { x, y } = node.position();
+        return added.some((other) => {
+            const at = other.position();
+            return Math.abs(at.x - x) < NEAR && Math.abs(at.y - y) < NEAR;
+        });
+    });
+    const part = added.union(near);
+    part.union(part.edgesWith(part))
+        .layout({
+            ...layoutOptions,
+            // Each group of new Nodes stays by the Nodes it is connected to.
+            packComponents: false,
+            // Cytoscape spreads every Node it lays out, the fixed ones too, from the middle by the
+            // spacing factor: each run would push the whole graph out four times as far. The new
+            // Nodes take the whole layout's spacing from a longer connection instead.
+            spacingFactor: 1,
+            idealEdgeLength: layoutOptions.idealEdgeLength * layoutOptions.spacingFactor,
+            randomize: false,
+            quality: 'default',
+            fit: false,
+            fixedNodeConstraint: near.map((node) => ({
+                nodeId: node.id(),
+                position: { ...node.position() },
+            })),
+        })
+        .run();
     return false;
 }

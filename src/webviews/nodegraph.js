@@ -133,21 +133,48 @@ function kindsIn(theme) {
  */
 let edgeScale = 1;
 
-function graphStyleOfTheme() {
+/**
+ * Up to how many Nodes a fade is animated: on a bigger graph, animating the opacity of every
+ * element made selecting a Node stall.
+ */
+const ANIMATED_UP_TO = 400;
+
+/** Whether the style drawn animates the fades. */
+let animated = true;
+
+function graphStyleOfTheme(count = cy.nodes().length) {
+    animated = count <= ANIMATED_UP_TO;
     return graphStyle(
         readTheme(),
         () => looks,
-        () => edgeScale
+        () => edgeScale,
+        animated
     );
 }
 
-/** Draws the connections again once the zoom changed their width by a tenth or more. */
-function scaleEdges() {
-    const scale = Math.max(1, 1 / cy.zoom());
-    if (Math.abs(scale - edgeScale) / edgeScale >= 0.1) {
-        edgeScale = scale;
-        cy.style().update();
+/** Draws the graph's style anew when it grew past the animated fades, or shrank back. */
+function restyleForSize() {
+    if (animated !== cy.nodes().length <= ANIMATED_UP_TO) {
+        cy.style(graphStyleOfTheme());
     }
+}
+
+/** The wait for the zoom to rest before the connections take their new width. */
+let edgeScaleTimer;
+
+/**
+ * Draws the connections again once the zoom has rested and changed their width by a tenth or more:
+ * restyling every element on each step of a zoom stalled it on a big graph.
+ */
+function scaleEdges() {
+    clearTimeout(edgeScaleTimer);
+    edgeScaleTimer = setTimeout(() => {
+        const scale = Math.max(1, 1 / cy.zoom());
+        if (Math.abs(scale - edgeScale) / edgeScale >= 0.1) {
+            edgeScale = scale;
+            cy.edges().updateStyle();
+        }
+    }, 150);
 }
 
 /** The part of the canvas that no panel covers, in rendered pixels. */
@@ -204,8 +231,12 @@ function layOutAll() {
     fitView();
 }
 
-/** Lays out the Nodes added, around those that keep their places; fits a graph laid out anew. */
+/**
+ * Lays out the Nodes added, around those that keep their places; fits a graph laid out anew. The
+ * style follows the graph's new size.
+ */
 function layOutAdded(added) {
+    restyleForSize();
     if (layOutNew(cy, added)) {
         fitView();
     }
@@ -268,6 +299,7 @@ function importGraph(graph) {
         cy.elements().remove();
         cy.add([...graph.nodes, ...graph.edges]);
     });
+    restyleForSize();
     if (graph.nodes.some((node) => node.position)) {
         fitView();
     } else {
@@ -478,7 +510,7 @@ function renderGraph(graphData) {
     cy = cytoscape({
         container: document.getElementById('cy'),
         elements: [...graphData.nodes, ...graphData.edges],
-        style: graphStyleOfTheme(),
+        style: graphStyleOfTheme(graphData.nodes.length),
         minZoom: 0.02,
         maxZoom: 8,
         boxSelectionEnabled: false,
