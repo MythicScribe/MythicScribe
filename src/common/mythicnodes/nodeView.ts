@@ -94,10 +94,17 @@ const graphScopes: readonly string[] = [
     'blank',
 ] satisfies GraphScope[];
 
-/** What the left panel chose: the scope, and the kinds of Node it hides. */
+/** The two side panels of the page. */
+type PanelSide = 'left' | 'right';
+
+/**
+ * What the left panel chose: the scope, and the kinds of Node it hides; and which side panels are
+ * collapsed to a rail.
+ */
 interface GraphChoices {
     scope: GraphScope;
     hidden: NodeKind[];
+    collapsed: Record<PanelSide, boolean>;
 }
 
 /** Where `workspaceState` keeps the last choices of the graph. */
@@ -105,12 +112,18 @@ const choicesKey = 'MythicScribe.nodeGraph.choices';
 
 /** The choices that the workspace kept: All files and no kind hidden the first time. */
 function keptChoices(state: vscode.Memento): GraphChoices {
-    const kept = state.get<{ scope?: unknown; hidden?: unknown }>(choicesKey);
+    const kept = state.get<{ scope?: unknown; hidden?: unknown; collapsed?: unknown }>(choicesKey);
     const scope = graphScopes.find((known) => known === kept?.scope) as GraphScope | undefined;
     const hidden = Array.isArray(kept?.hidden)
         ? kept.hidden.filter((kind): kind is NodeKind => typeof kind === 'string')
         : [];
-    return { scope: scope ?? 'all', hidden };
+    return { scope: scope ?? 'all', hidden, collapsed: collapsedPanels(kept?.collapsed) };
+}
+
+/** Which side panels a message or the workspace says are collapsed: none, unless it says so. */
+function collapsedPanels(value: unknown): Record<PanelSide, boolean> {
+    const said = isObject(value) ? value : {};
+    return { left: said.left === true, right: said.right === true };
 }
 
 /**
@@ -495,6 +508,17 @@ function processMessage() {
                     postGraph('updatedGraph');
                     break;
                 }
+                case 'setCollapsed': {
+                    if (!session) {
+                        return;
+                    }
+                    session.choices = {
+                        ...session.choices,
+                        collapsed: collapsedPanels(message.data),
+                    };
+                    keepChoices(session);
+                    break;
+                }
                 case 'goToNode':
                     const node = drawnNode(
                         message.data.registry as NodeKind,
@@ -628,6 +652,23 @@ function lineIcon(path: string, size = 18): string {
     return /*html*/ `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${path}"></path></svg>`;
 }
 
+/** How each side panel is named, and the id of what its toggle collapses. */
+const panelSides: Record<PanelSide, { name: string; content: string }> = {
+    left: { name: 'Scope and kinds of Node', content: 'left-content' },
+    right: { name: 'Selected Node', content: 'details' },
+};
+
+/**
+ * The button that collapses a side panel to a rail and expands it again. The page keeps its
+ * `aria-expanded`, label and title in step (`nodegraph.js`).
+ */
+function panelToggle(side: PanelSide, collapsed: boolean): string {
+    const label = `${collapsed ? 'Expand' : 'Collapse'} the ${side} panel`;
+    // A chevron towards the panel's edge; the page's CSS turns it round when collapsed.
+    const chevron = side === 'left' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6';
+    return /*html*/ `<button type="button" id="${side}-toggle" class="icon-button small panel-toggle" aria-controls="${panelSides[side].content}" aria-expanded="${!collapsed}" aria-label="${label}" title="${label}">${lineIcon(chevron, 16)}</button>`;
+}
+
 /** The legend's line of each connection and bucket, by its class in `nodegraph.css`. */
 const legend: [string, string][] = [
     ['template', 'Template'],
@@ -652,6 +693,11 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
     const frauncesUri = uriOf('assets', 'fonts', 'Fraunces-600.woff2');
     const frauncesItalicUri = uriOf('assets', 'fonts', 'Fraunces-500-italic.woff2');
     const scope = session?.choices.scope ?? 'all';
+    const collapsed = session?.choices.collapsed ?? { left: false, right: false };
+    /** The attributes of a side panel, collapsed or not. */
+    const panel = (side: PanelSide) =>
+        `id="${side}-panel" class="panel side ${side}${collapsed[side] ? ' collapsed' : ''}" aria-label="${panelSides[side].name}"`;
+    const hiddenIf = (side: PanelSide) => (collapsed[side] ? ' hidden' : '');
     return /*html*/ `
 <!DOCTYPE html>
 <html lang="en">
@@ -696,44 +742,50 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
         <button type="button" id="import-button" class="icon-button" aria-label="Import a graph" title="Import">${lineIcon('M12 20V9M7 14l5-5 5 5M5 4h14')}</button>
     </div>
 
-    <aside class="panel side left" aria-label="Scope and kinds of Node">
-        <div class="brand">
-            <img src="${logoUri}" alt="" width="38" height="38">
-            <div class="brand-text">
-                <span class="eyebrow">MythicScribe</span>
-                <span class="display">Node Graph</span>
+    <aside ${panel('left')}>
+        ${panelToggle('left', collapsed.left)}
+        <div id="left-content" class="side-content"${hiddenIf('left')}>
+            <div class="brand">
+                <img src="${logoUri}" alt="" width="38" height="38">
+                <div class="brand-text">
+                    <span class="eyebrow">MythicScribe</span>
+                    <span class="display">Node Graph</span>
+                </div>
             </div>
+            <label class="scope">
+                <span class="scope-label">Scope</span>
+                <select id="scope">
+                    ${Object.entries(scopeLabels)
+                        .map(
+                            ([value, label]) =>
+                                `<option value="${value}"${value === scope ? ' selected' : ''}>${label}</option>`
+                        )
+                        .join('')}
+                </select>
+            </label>
+            <section class="kinds-section">
+                <h2 class="heading">Node kinds</h2>
+                <div id="kinds" class="kinds"></div>
+            </section>
+            <section class="legend">
+                <h2 class="heading">Connections</h2>
+                <ul>
+                    ${legend
+                        .map(
+                            ([kind, label]) =>
+                                `<li><span class="legend-mark legend-${kind}" aria-hidden="true"></span>${label}</li>`
+                        )
+                        .join('')}
+                </ul>
+            </section>
+            <p id="counts" class="counts mono"></p>
         </div>
-        <label class="scope">
-            <span class="scope-label">Scope</span>
-            <select id="scope">
-                ${Object.entries(scopeLabels)
-                    .map(
-                        ([value, label]) =>
-                            `<option value="${value}"${value === scope ? ' selected' : ''}>${label}</option>`
-                    )
-                    .join('')}
-            </select>
-        </label>
-        <section class="kinds-section">
-            <h2 class="heading">Node kinds</h2>
-            <div id="kinds" class="kinds"></div>
-        </section>
-        <section class="legend">
-            <h2 class="heading">Connections</h2>
-            <ul>
-                ${legend
-                    .map(
-                        ([kind, label]) =>
-                            `<li><span class="legend-mark legend-${kind}" aria-hidden="true"></span>${label}</li>`
-                    )
-                    .join('')}
-            </ul>
-        </section>
-        <p id="counts" class="counts mono"></p>
     </aside>
 
-    <aside id="details" class="panel side right" aria-label="Selected Node"></aside>
+    <aside ${panel('right')}>
+        ${panelToggle('right', collapsed.right)}
+        <div id="details" class="side-content"${hiddenIf('right')}></div>
+    </aside>
 
     <div class="panel zoom" role="group" aria-label="Zoom">
         <button type="button" id="zoom-out" class="icon-button small" aria-label="Zoom out" title="Zoom out">${lineIcon('M5 12h14', 14)}</button>

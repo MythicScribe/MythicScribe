@@ -36,7 +36,7 @@ interface DrawnLook {
 interface GraphMessage {
     type: string;
     data: GraphData;
-    choices?: { scope: string; hidden: string[] };
+    choices?: { scope: string; hidden: string[]; collapsed: { left: boolean; right: boolean } };
     looks?: Record<string, { ink: DrawnLook; parchment: DrawnLook }>;
     /** With new looks: the key of the look of each Node of the store, by its id. */
     lookKeys?: Record<string, string>;
@@ -193,8 +193,10 @@ suite('The graph view', () => {
     });
 
     teardown(async () => {
-        // The hidden kinds are kept for the workspace: show them all for the next test.
+        // The hidden kinds and the collapsed panels are kept for the workspace: show them all
+        // for the next test.
         receive?.({ type: 'setHiddenKinds', data: [] });
+        receive?.({ type: 'setCollapsed', data: {} });
         receive = undefined;
         sinon.restore();
         const edit = new vscode.WorkspaceEdit();
@@ -418,6 +420,7 @@ suite('The graph view', () => {
         assert.deepStrictEqual(posted[0].choices, {
             scope: 'selectedDocument',
             hidden: ['metaskill'],
+            collapsed: { left: false, right: false },
         });
         assert.deepStrictEqual(nodeIds(posted[0]), ['mob_KeptRider']);
     });
@@ -513,6 +516,27 @@ suite('The graph view', () => {
         assert.deepStrictEqual(directives.get('default-src'), ["'none'"]);
         assert.deepStrictEqual(directives.get('font-src'), ['vscode-resource:']);
         assert.deepStrictEqual(directives.get('img-src'), ['vscode-resource:', 'data:']);
+    });
+
+    test('a side panel collapsed stays collapsed when the graph opens again', async function () {
+        this.timeout(20000);
+        await openGraph();
+        assert.match(page(), /id="left-toggle"[^>]*aria-expanded="true"/);
+
+        send('setCollapsed', { left: true, right: false });
+        await openGraph();
+
+        assert.match(page(), /class="panel side left collapsed"/);
+        assert.match(
+            page(),
+            /id="left-toggle"[^>]*aria-expanded="false"[^>]*aria-label="Expand the left panel"/
+        );
+        assert.match(page(), /id="left-content" class="side-content" hidden>/);
+        assert.match(page(), /class="panel side right"/);
+        assert.match(
+            page(),
+            /id="right-toggle"[^>]*aria-expanded="true"[^>]*aria-label="Collapse the right panel"/
+        );
     });
 
     // VS Code serves a webview only the files under a folder of its local resource roots: a root

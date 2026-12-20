@@ -109,6 +109,10 @@ body {
 }
 
 body {
+    /* The width of each side panel: a rail once collapsed. */
+    --left-width: 248px;
+    --right-width: 300px;
+    --rail-width: 44px;
     background-color: var(--canvas);
     background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
     background-size: 24px 24px;
@@ -185,24 +189,75 @@ button:disabled {
     overflow-y: auto;
 }
 
+.side-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.side-content[hidden] {
+    display: none;
+}
+
 .side.left {
     left: 16px;
-    width: 248px;
+    width: var(--left-width);
     padding: 16px 12px;
+}
+
+.side.left .side-content {
     gap: 18px;
 }
 
 .side.right {
     right: 16px;
-    width: 300px;
+    width: var(--right-width);
     padding: 20px;
+}
+
+.side.right .side-content {
     gap: 16px;
+}
+
+/* The button that collapses a panel sits in its top right corner, clear of the first line. */
+.panel-toggle {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+}
+
+.side.left .brand,
+.side.right .side-content > :first-child {
+    padding-right: 36px;
+}
+
+/* A collapsed panel is a rail with its button only. */
+body:has(.side.left.collapsed) {
+    --left-width: var(--rail-width);
+}
+
+body:has(.side.right.collapsed) {
+    --right-width: var(--rail-width);
+}
+
+.side.collapsed {
+    padding: 8px 0;
+    align-items: center;
+    overflow: hidden;
+}
+
+.side.collapsed .panel-toggle {
+    position: static;
+}
+
+.side.collapsed .panel-toggle svg {
+    transform: rotate(180deg);
 }
 
 /* The toolbar and the zoom control sit in the middle of the canvas between the panels. */
 .toolbar,
 .zoom {
-    left: calc(50% - 26px);
+    left: calc(50% + (var(--left-width) - var(--right-width)) / 2);
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -633,17 +688,9 @@ button:disabled {
 }
 
 @media (max-width: 960px) {
-    .side.left {
-        width: 210px;
-    }
-
-    .side.right {
-        width: 240px;
-    }
-
-    .toolbar,
-    .zoom {
-        left: calc(50% - 15px);
+    body {
+        --left-width: 210px;
+        --right-width: 240px;
     }
 }
 

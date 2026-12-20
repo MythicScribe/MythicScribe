@@ -430,9 +430,42 @@ function selectFirstMatch() {
     const query = elements.search.value.trim().toLowerCase();
     const first = query === '' ? cy.collection() : matchesOf(query).first();
     if (first.nonempty()) {
+        // The right panel is the way on from the search box: Tab reaches Go to Definition.
+        setCollapsed('right', false);
         selectAndCentre(first);
         focusDetails(elements.details);
     }
+}
+
+/** Whether a side panel is collapsed to a rail. */
+function isCollapsed(side) {
+    return document.getElementById(`${side}-panel`).classList.contains('collapsed');
+}
+
+/**
+ * Collapses a side panel to a rail, or expands it again, and tells the extension, which keeps the
+ * choice for the workspace. The graph keeps its place in the middle of the part the panels leave.
+ */
+function setCollapsed(side, collapsed) {
+    if (isCollapsed(side) === collapsed) {
+        return;
+    }
+    const toggle = document.getElementById(`${side}-toggle`);
+    const before = cy && freeArea();
+    document.getElementById(`${side}-panel`).classList.toggle('collapsed', collapsed);
+    document.getElementById(toggle.getAttribute('aria-controls')).hidden = collapsed;
+    const label = `${collapsed ? 'Expand' : 'Collapse'} the ${side} panel`;
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    if (cy) {
+        const after = freeArea();
+        cy.panBy({ x: (after.x1 + after.x2 - before.x1 - before.x2) / 2, y: 0 });
+    }
+    vscode.postMessage({
+        type: 'setCollapsed',
+        data: { left: isCollapsed('left'), right: isCollapsed('right') },
+    });
 }
 
 /** Sends the graph to export: the extension writes its Nodes, connections and places, no look. */
@@ -504,5 +537,10 @@ document.getElementById('export-button').addEventListener('click', () => cy && e
 document.getElementById('import-button').addEventListener('click', () => {
     vscode.postMessage({ type: 'import' });
 });
+for (const side of ['left', 'right']) {
+    document
+        .getElementById(`${side}-toggle`)
+        .addEventListener('click', () => setCollapsed(side, !isCollapsed(side)));
+}
 document.getElementById('zoom-in').addEventListener('click', () => cy && zoomBy(1.25));
 document.getElementById('zoom-out').addEventListener('click', () => cy && zoomBy(1 / 1.25));
