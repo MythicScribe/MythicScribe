@@ -130,3 +130,12 @@ jobs:
         env:
           VSIX: ${{ steps.package.outputs.file }}
           VSCE_PAT: ${{ secrets.AZURE_RELEASE_TOKEN }}
+
+  wiki:
+    needs: release
+    # A failed wiki publish does not undo the release: run wiki.yml by hand on the tag
+    # (docs/releasing.md).
+    permissions:
+      contents: write # wiki.yml's job asks for it, and a called workflow cannot ask for more than its caller grants
+    # zizmor prefers GitHub's `$/` self-repository syntax, which actionlint 1.7.12 rejects.
+    uses: ./.github/workflows/wiki.yml # zizmor: ignore[self-repository]
