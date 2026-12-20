@@ -182,9 +182,9 @@ suite('The samples of the schemas for authors', () => {
         assert.deepStrictEqual(schemaSampleErrors(), []);
     });
 
-    test('two of them are the examples of the README', () => {
+    test('two of them are the examples of the page wiki/Custom-Datasets.md', () => {
         const read = (file: string) => fs.readFileSync(path.join(checkoutRoot(), file), 'utf8');
-        const section = read('README.md').split(/^# Custom Datasets$/m)[1];
+        const section = read('wiki/Custom-Datasets.md');
         const examples = [...section.matchAll(/^```json\r?\n(.*?)^```/gms)];
         const samples = ['readme-example', 'readme-object-types'];
         assert.strictEqual(examples.length, samples.length);
