@@ -10,7 +10,7 @@ Steps, in order:
 4. Tag that commit `v<version>`, for example `git tag v1.7.9`.
 5. Push the commit, then the tag: `git push`, then `git push origin v<version>`.
 
-## The wiki
+## MythicScribe's wiki
 
 After the `release` job publishes, the `wiki` job of `main.yml` calls `.github/workflows/wiki.yml`, which makes MythicScribe's GitHub wiki exactly the files of `wiki/`: a page the folder lacks is deleted, and an edit made in the browser is overwritten. It commits as `github-actions[bot]`, with the source commit's SHA in the message, and commits nothing when the wiki already matches. A failed publish does not undo the release: run `wiki.yml` by hand on the tag (Actions tab, "Run workflow", choose the tag).
 

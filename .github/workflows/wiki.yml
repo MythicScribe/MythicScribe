@@ -1,4 +1,4 @@
-name: Publish the wiki
+name: Publish MythicScribe's wiki
 
 # Makes MythicScribe's GitHub wiki exactly the files of wiki/. main.yml calls it after a release;
 # run by hand from the Actions tab, it publishes any branch or tag. Why and when: docs/releasing.md.
@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The wiki's branch is master, whatever the code's default branch is.
+      # MythicScribe's wiki has its branch on master, whatever the code's default branch is.
       - name: Make the wiki the files of wiki/
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
