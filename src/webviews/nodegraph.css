@@ -42,6 +42,16 @@ body {
     --selection: halo;
     /* Which look of the Nodes' pictures and colours to draw: `ink` or `parchment`. */
     --look: ink;
+    /* The same in every look: the width of each side panel, a rail once collapsed. */
+    --left-width: 248px;
+    --right-width: 300px;
+    --rail-width: 44px;
+    background-color: var(--canvas);
+    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--text);
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+    font-size: 13px;
 }
 
 body.vscode-light,
@@ -106,19 +116,6 @@ body {
     margin: 0;
     padding: 0;
     overflow: hidden;
-}
-
-body {
-    /* The width of each side panel: a rail once collapsed. */
-    --left-width: 248px;
-    --right-width: 300px;
-    --rail-width: 44px;
-    background-color: var(--canvas);
-    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
-    background-size: 24px 24px;
-    color: var(--text);
-    font-family: var(--vscode-font-family, system-ui, sans-serif);
-    font-size: 13px;
 }
 
 #cy {
