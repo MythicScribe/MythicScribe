@@ -195,7 +195,7 @@ suite('Custom datasets in the Dataset shape', () => {
 
     test('the example of the page wiki/Custom-Datasets.md loads each of its Datasets, with no line in the log', async function () {
         this.timeout(60000);
-        await load(sample('readme-example.mythicdatasets.json'));
+        await load(sample('wiki-example.mythicdatasets.json'));
 
         const mechanics = datasetsInUse().registries.of('mechanic')!;
         const loaded = mechanics.getMechanicByName('mymechanic');
@@ -213,7 +213,7 @@ suite('Custom datasets in the Dataset shape', () => {
         assert.deepStrictEqual([...warnings, ...errors], []);
     });
 
-    for (const name of ['object-types', 'readme-object-types']) {
+    for (const name of ['object-types', 'wiki-object-types']) {
         test(`${name}, with Object types of its own, loads with their Mechanics, and no line in the log`, async function () {
             this.timeout(60000);
             await load(sample(`${name}.mythicdatasets.json`));
