@@ -1,0 +1,52 @@
+name: Publish the wiki
+
+# Makes MythicScribe's GitHub wiki exactly the files of wiki/. main.yml calls it after a release;
+# run by hand from the Actions tab, it publishes any branch or tag. Why and when: docs/releasing.md.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wiki:
+    name: Publish wiki/ to the GitHub wiki
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # lets GITHUB_TOKEN push to this repository's wiki
+    # Two runs at once would push over each other.
+    concurrency:
+      group: wiki
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The wiki's branch is master, whatever the code's default branch is.
+      - name: Make the wiki the files of wiki/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          source="$PWD"
+          sha="$(git rev-parse HEAD)"
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          clone="$(mktemp -d)"
+          git -c "http.extraheader=Authorization: Basic $auth" clone --branch master \
+            "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$clone"
+          cd "$clone"
+          find . -mindepth 1 -maxdepth 1 -not -name .git -exec rm -rf {} +
+          cp -a "$source/wiki/." .
+          git add --all
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::notice::The wiki already is the files of wiki/ at $sha: nothing to publish"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --message "Publish wiki/ from $sha"
+          git -c "http.extraheader=Authorization: Basic $auth" push origin HEAD:master
