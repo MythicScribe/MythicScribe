@@ -34,9 +34,10 @@ function createWebView(context: vscode.ExtensionContext) {
         {
             enableScripts: true,
             retainContextWhenHidden: true,
+            // Folders only: VS Code serves a webview the files under a root, and a root that is a
+            // file serves nothing, not even itself. `assets/` holds the logo and the fonts.
             localResourceRoots: [
-                vscode.Uri.joinPath(context.extensionUri, 'assets', 'fonts'),
-                vscode.Uri.joinPath(context.extensionUri, 'assets', 'icon128x128.png'),
+                vscode.Uri.joinPath(context.extensionUri, 'assets'),
                 vscode.Uri.joinPath(context.extensionUri, 'dist', 'webviews'),
             ],
         }

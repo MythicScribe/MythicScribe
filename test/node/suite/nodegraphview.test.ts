@@ -68,6 +68,8 @@ suite('The graph view', () => {
     let receive: ((message: unknown) => void) | undefined;
     /** The HTML of the page that the extension wrote in the webview. */
     let page: () => string;
+    /** The options that the extension created the webview with. */
+    let webviewOptions: () => vscode.WebviewPanelOptions & vscode.WebviewOptions;
 
     async function createFile(file: string, text: string): Promise<vscode.Uri> {
         const uri = vscode.Uri.file(path.join(root, file));
@@ -172,7 +174,8 @@ suite('The graph view', () => {
     async function openGraph(): Promise<sinon.SinonStub> {
         sinon.restore();
         const pick = sinon.stub(vscode.window, 'showQuickPick').rejects(new Error('a question'));
-        sinon.stub(vscode.window, 'createWebviewPanel').returns(fakePanel());
+        const created = sinon.stub(vscode.window, 'createWebviewPanel').returns(fakePanel());
+        webviewOptions = () => created.lastCall.args[3] ?? {};
 
         await vscode.commands.executeCommand('MythicScribe.showNodeGraph');
         return pick;
@@ -510,6 +513,32 @@ suite('The graph view', () => {
         assert.deepStrictEqual(directives.get('default-src'), ["'none'"]);
         assert.deepStrictEqual(directives.get('font-src'), ['vscode-resource:']);
         assert.deepStrictEqual(directives.get('img-src'), ['vscode-resource:', 'data:']);
+    });
+
+    // VS Code serves a webview only the files under a folder of its local resource roots: a root
+    // that is a file serves nothing, not even itself.
+    test('the page loads each file of the extension from a folder of its local resource roots', async function () {
+        this.timeout(20000);
+        await showGraph();
+
+        const roots = (webviewOptions().localResourceRoots ?? []).map((root) => root.fsPath);
+        const loaded = [
+            ...page().matchAll(/(?:src|href)="(file:[^"]+)"|url\('(file:[^']+)'\)/g),
+        ].map((match) => vscode.Uri.parse(match[1] ?? match[2]).fsPath);
+        assert.ok(
+            loaded.some((file) => file.endsWith('icon128x128.png')),
+            `the page loads no logo: ${loaded.join(', ')}`
+        );
+        for (const file of loaded) {
+            assert.ok(fs.existsSync(file), `${file} is not in the extension`);
+            const folder = roots.find(
+                (root) =>
+                    fs.statSync(root).isDirectory() &&
+                    !path.relative(root, file).startsWith('..') &&
+                    !path.isAbsolute(path.relative(root, file))
+            );
+            assert.ok(folder, `${file} is under no folder of ${roots.join(', ')}`);
+        }
     });
 
     // A Custom dataset replaces the built-in `dialog` with one whose names ignore capital letters,
