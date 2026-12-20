@@ -442,9 +442,8 @@ suite('The colour of a kind of Node in a look', () => {
         );
         /** The value of a variable in the first rule of a selector. */
         const variable = (selector: string, name: string) => {
-            const rule = new RegExp(
-                `(^|\\n)${selector.replace(/\./g, '\\.')}[^{]*\\{([^}]*)\\}`
-            ).exec(css)?.[2];
+            const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const rule = new RegExp(`(^|\\n)${escaped}[^{]*\\{([^}]*)\\}`).exec(css)?.[2];
             assert.ok(rule, `the CSS has no rule for ${selector}`);
             return new RegExp(`${name}:\\s*([^;]+);`).exec(rule)?.[1].trim();
         };
