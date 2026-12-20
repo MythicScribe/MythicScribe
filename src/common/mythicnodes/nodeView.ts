@@ -4,7 +4,7 @@ import { ConfigProvider } from '@common/providers/configProvider';
 import { type NodeKind } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
-import { datasetsInUse } from '@core/datasets/datasetsInUse';
+import { type DatasetsInUse, datasetsInUse } from '@core/datasets/datasetsInUse';
 import { onDidPutInUse } from '@core/datasets/datasetLoader';
 import { isObject } from '@core/datasets/publishedDatasets';
 import { lookKeyOf, nodeLooks } from '@core/mythicnodes/nodeLook';
@@ -370,7 +370,7 @@ function importedGraph(file: unknown): GraphElements {
                 label,
                 registry,
                 bucket: inBucket,
-                look: found ? lookKeyOf(found, datasets, nodeStore) : registry,
+                look: lookKeyOfRead(registry, found, datasets),
                 unknown: inBucket === 'linked',
                 ...(found && placeOf(found, inBucket)),
             },
@@ -387,6 +387,34 @@ function importedGraph(file: unknown): GraphElements {
         return [{ data: { id: edgeId(from, via, to), source: from, target: to, type } }];
     });
     return { nodes: drawn, edges: connections };
+}
+
+/**
+ * The key of the look of a Node of a graph that is read: that of the Node of its kind and name in
+ * the store, else its kind's.
+ */
+function lookKeyOfRead(
+    registry: NodeKind,
+    found: MythicNode | undefined,
+    datasets: DatasetsInUse
+): string {
+    return found ? lookKeyOf(found, datasets, nodeStore) : registry;
+}
+
+/**
+ * A graph that was read, each Node with the key of its look worked out again: the Datasets and the
+ * files may have changed since, and the page takes the keys it is sent.
+ */
+function inCurrentLooks({ nodes, edges }: GraphElements): GraphElements {
+    const datasets = datasetsInUse();
+    return {
+        nodes: nodes.map((node) => {
+            const { registry, label } = node.data;
+            const look = lookKeyOfRead(registry, drawnNode(registry, label), datasets);
+            return { ...node, data: { ...node.data, look } };
+        }),
+        edges,
+    };
 }
 
 /** Each kind of Node of the Datasets in use, with its title, for the kind toggles. */
@@ -456,7 +484,7 @@ function graphOfSession({ choices, selectedDocument, discovered, imported }: Gra
     });
     if (imported) {
         return withDiscovered(
-            withoutKinds(imported, choices.hidden),
+            inCurrentLooks(withoutKinds(imported, choices.hidden)),
             buildCytoscapeElements(discoveredNodes, choices.hidden)
         );
     }

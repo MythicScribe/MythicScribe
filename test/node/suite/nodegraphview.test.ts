@@ -783,6 +783,62 @@ suite('The graph view', () => {
             }
         });
 
+        test('a kind toggled after Import and new Datasets draws the imported Nodes in their new looks', async function () {
+            this.timeout(60000);
+            await showPainted();
+            const file = path.join(folder, 'imported.json');
+            fs.writeFileSync(
+                file,
+                JSON.stringify({
+                    version: 2,
+                    nodes: [
+                        {
+                            data: {
+                                id: 'graphpainted_GraphBrush',
+                                label: 'GraphBrush',
+                                registry: 'graphpainted',
+                                bucket: 'inScope',
+                            },
+                        },
+                    ],
+                    edges: [],
+                })
+            );
+            sinon.stub(vscode.window, 'showOpenDialog').resolves([vscode.Uri.file(file)]);
+            send('import');
+            const imported = await waitFor(
+                'the graph to be imported',
+                () => Promise.resolve(lastOf('importedData')),
+                (message) => message !== undefined
+            );
+            assert.deepStrictEqual(nodes(imported!), [
+                'graphpainted_GraphBrush graphpainted inScope false',
+            ]);
+
+            try {
+                await loadDataset({
+                    xgraphpick: {
+                        parts: [{ source: 'nodes', fileType: 'graphpainted' }],
+                        icon: { image: picture('M4 4') },
+                    },
+                });
+                await waitFor(
+                    'the new looks to be posted',
+                    () => Promise.resolve(lastOf('looks')),
+                    (message) => message?.looks?.['graphpainted/xgraphpick'] !== undefined
+                );
+
+                send('setHiddenKinds', ['dialog']);
+
+                assert.strictEqual(latest().type, 'updatedGraph');
+                assert.deepStrictEqual(nodes(latest()), [
+                    'graphpainted_GraphBrush graphpainted/xgraphpick inScope false',
+                ]);
+            } finally {
+                await loadDataset();
+            }
+        });
+
         test('a Link in another case is an edge, and the edge leads to the Link', async function () {
             this.timeout(20000);
             await createFile('dialogs/graphcase.yml', 'GraphCase:\n  Title: Hi\n');
