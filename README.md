@@ -72,11 +72,11 @@ It provides hover text with information about the pointed object and offers auto
 
 MythicScribe's wiki explains what the README does not:
 
-- [Checks](https://github.com/MythicScribe/MythicScribe/wiki/Checks): the problems MythicScribe reports in your config files, and how to set their levels
-- [Custom Datasets](https://github.com/MythicScribe/MythicScribe/wiki/Custom-Datasets): adding your own mechanics, enums, file types and more
-- [Settings](https://github.com/MythicScribe/MythicScribe/wiki/Settings): every setting, and how they act on each other
-- [Shortcuts](https://github.com/MythicScribe/MythicScribe/wiki/Shortcuts): short texts that turn into a whole mechanic as you type them
-- [Metaskill Documentation](https://github.com/MythicScribe/MythicScribe/wiki/Metaskill-Documentation): a comment above a metaskill that makes it a mechanic, with completions and a hover
+- [Checks](https://github.com/MythicScribe/MythicScribe/wiki/Checks): the problems MythicScribe can report in your config files, and how to set their levels or silence them.
+- [Custom Datasets](https://github.com/MythicScribe/MythicScribe/wiki/Custom-Datasets): how to add your own mechanics, enums, file types and more, in the format of MythicScribe's own data.
+- [Settings](https://github.com/MythicScribe/MythicScribe/wiki/Settings): every setting of MythicScribe, and what the Settings editor does not say of it.
+- [Shortcuts](https://github.com/MythicScribe/MythicScribe/wiki/Shortcuts): short texts that turn into a whole mechanic as you type them.
+- [Metaskill Documentation](https://github.com/MythicScribe/MythicScribe/wiki/Metaskill-Documentation): a comment above a metaskill that makes it a mechanic, with completions and a hover.
 
 
 # Known Issues
