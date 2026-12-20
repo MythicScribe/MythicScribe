@@ -26,27 +26,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # MythicScribe's wiki has its branch on master, whatever the code's default branch is.
+      # Clones the wiki, deletes every file but .git, copies in wiki/, commits as
+      # github-actions[bot] and pushes to the wiki's master branch.
       - name: Make the wiki the files of wiki/
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          source="$PWD"
-          sha="$(git rev-parse HEAD)"
-          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-          echo "::add-mask::$auth"
-          clone="$(mktemp -d)"
-          git -c "http.extraheader=Authorization: Basic $auth" clone --branch master \
-            "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$clone"
-          cd "$clone"
-          find . -mindepth 1 -maxdepth 1 -not -name .git -exec rm -rf {} +
-          cp -a "$source/wiki/." .
-          git add --all
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "::notice::The wiki already is the files of wiki/ at $sha: nothing to publish"
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" \
-            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --message "Publish wiki/ from $sha"
-          git -c "http.extraheader=Authorization: Basic $auth" push origin HEAD:master
+        uses: Andrew-Chen-Wang/github-wiki-action@1bbb4280446f9630e8e21a18012cbacf3b0f992e # v5.0.6
+        with:
+          path: wiki/
+          commit-message: Publish wiki/ from ${{ github.sha }}
+          # The pages are written as the wiki reads them: copy them as they are.
+          preprocess: false
+          disable-empty-commits: true
