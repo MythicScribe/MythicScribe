@@ -227,6 +227,11 @@ function inEachLook(
     return { ink: drawn('ink'), parchment: drawn('parchment') };
 }
 
+/** The key of the look of a kind's Nodes that an Enum with an `icon` holds. */
+function enumLookKey(kind: NodeKind, enumName: string): string {
+    return `${kind}/${enumName}`;
+}
+
 /**
  * The key of a Node's look among the {@link NodeLooks}: `<kind>/<Enum>` for the first Enum, by its
  * name, that has an `icon` and holds the Node (`composedEnumHolds`), else its kind. Only the Enums
@@ -236,7 +241,7 @@ export function lookKeyOf(node: NodeInUse, { enums }: LookDatasets, nodes: Nodes
     const holding = enums
         .iconsByName()
         .find(([name]) => composedEnumHolds(enums, name, node, nodes));
-    return holding ? `${node.type}/${holding[0]}` : node.type;
+    return holding ? enumLookKey(node.type, holding[0]) : node.type;
 }
 
 /**
@@ -248,21 +253,22 @@ export function lookKeyOf(node: NodeInUse, { enums }: LookDatasets, nodes: Nodes
 export function nodeLooks({ fileTypes, enums }: LookDatasets): NodeLooks {
     const looks: NodeLooks = {};
     const kindColor = (kind: NodeKind) => fileTypes.iconOf(kind)?.color ?? NEUTRAL_GREY;
-    const initial = (kind: NodeKind) => (color: string) =>
-        initialPicture(fileTypes.titleOf(kind), color);
     const pictureOf =
         (icon: Icon | undefined, otherwise: (color: string) => string) => (color: string) =>
             (icon && colouredPicture(icon.image, color)) ?? otherwise(color);
+    const kindPicture = (kind: NodeKind) =>
+        pictureOf(fileTypes.iconOf(kind), (color) =>
+            initialPicture(fileTypes.titleOf(kind), color)
+        );
     for (const kind of fileTypes.nodeKinds()) {
-        looks[kind] = inEachLook(kindColor(kind), pictureOf(fileTypes.iconOf(kind), initial(kind)));
+        looks[kind] = inEachLook(kindColor(kind), kindPicture(kind));
     }
     for (const [name, icon] of enums.iconsByName()) {
         for (const { kind } of nodeSourcesOf(enums, name)) {
             if (fileTypes.isNodeKind(kind)) {
-                const ofKind = pictureOf(fileTypes.iconOf(kind), initial(kind));
-                looks[`${kind}/${name}`] = inEachLook(
+                looks[enumLookKey(kind, name)] = inEachLook(
                     icon.color ?? kindColor(kind),
-                    pictureOf(icon, ofKind)
+                    pictureOf(icon, kindPicture(kind))
                 );
             }
         }

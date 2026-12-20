@@ -7,8 +7,12 @@
 
 const SVG = 'http://www.w3.org/2000/svg';
 
+/** How the right panel says what a Node does under the mouse. */
+const MOUSE_HINT =
+    'Click a Node to select it · right-click for more · double-click to open its file';
+
 /** An element, its attributes, listeners (`on<event>`) and children. */
-function h(tag, props, ...children) {
+function htmlElement(tag, props, ...children) {
     const element = document.createElement(tag);
     Object.entries(props ?? {}).forEach(([key, value]) => {
         if (value === undefined || value === null || value === false) {
@@ -59,7 +63,11 @@ const icons = {
 
 /** A dot of a kind's colour. */
 function swatch(color) {
-    return h('span', { class: 'swatch', style: { backgroundColor: color }, 'aria-hidden': 'true' });
+    return htmlElement('span', {
+        class: 'swatch',
+        style: { backgroundColor: color },
+        'aria-hidden': 'true',
+    });
 }
 
 /** `1 Node`, `2 Nodes`. */
@@ -79,7 +87,7 @@ export function renderKinds(container, { kinds, hidden, counts, onToggle }) {
     const toggles = listed.map(({ kind, title, color }) => {
         const shown = !hidden.includes(kind);
         const count = counts.get(kind) ?? 0;
-        return h(
+        return htmlElement(
             'button',
             {
                 type: 'button',
@@ -90,13 +98,15 @@ export function renderKinds(container, { kinds, hidden, counts, onToggle }) {
                 onclick: () => onToggle(kind),
             },
             swatch(color),
-            h('span', { class: 'name', style: { color } }, title),
-            shown ? h('span', { class: 'count mono' }, String(count)) : undefined,
+            htmlElement('span', { class: 'name', style: { color } }, title),
+            shown ? htmlElement('span', { class: 'count mono' }, String(count)) : undefined,
             icon(shown ? icons.shown : icons.hidden, 15)
         );
     });
     container.replaceChildren(
-        ...(toggles.length > 0 ? toggles : [h('p', { class: 'quiet' }, 'No Nodes in this scope')])
+        ...(toggles.length > 0
+            ? toggles
+            : [htmlElement('p', { class: 'quiet' }, 'No Nodes in this scope')])
     );
     if (focused) {
         container.querySelector(`[data-kind="${CSS.escape(focused)}"]`)?.focus();
@@ -137,25 +147,21 @@ function byName(nodes) {
 export function renderDetails(container, node, { kindOf, onSelect, onGoTo, onDiscover }) {
     if (!node) {
         container.replaceChildren(
-            h('h2', { class: 'heading' }, 'No Node selected'),
-            h(
+            htmlElement('h2', { class: 'heading' }, 'No Node selected'),
+            htmlElement(
                 'p',
                 { class: 'quiet', style: { padding: '0' } },
                 'Select a Node to see its template, what it uses and what uses it. Search, then press Enter, to select one by keyboard.'
             ),
-            h(
-                'p',
-                { class: 'hint' },
-                'Click a Node to select it · right-click for more · double-click to open its file'
-            )
+            htmlElement('p', { class: 'hint' }, MOUSE_HINT)
         );
         return;
     }
     const data = node.data();
     const kind = kindOf(data.registry);
-    const entry = (other) => {
+    const nodeButton = (other) => {
         const otherKind = kindOf(other.data('registry'));
-        return h(
+        return htmlElement(
             'button',
             {
                 type: 'button',
@@ -163,42 +169,42 @@ export function renderDetails(container, node, { kindOf, onSelect, onGoTo, onDis
                 onclick: () => onSelect(other),
             },
             swatch(otherKind.color),
-            h('span', { class: 'name' }, other.data('label')),
-            h('span', { class: 'kind-name' }, otherKind.title)
+            htmlElement('span', { class: 'name' }, other.data('label')),
+            htmlElement('span', { class: 'kind-name' }, otherKind.title)
         );
     };
     const group = (title, nodes) =>
-        h(
+        htmlElement(
             'section',
             { class: 'group' },
-            h(
+            htmlElement(
                 'h2',
                 { class: 'heading' },
                 `${title} `,
-                h('span', { class: 'mono' }, String(nodes.length))
+                htmlElement('span', { class: 'mono' }, String(nodes.length))
             ),
             nodes.length > 0
-                ? nodes.map(entry)
-                : h('p', { class: 'quiet', style: { margin: '0' } }, 'None')
+                ? nodes.map(nodeButton)
+                : htmlElement('p', { class: 'quiet', style: { margin: '0' } }, 'None')
         );
     const outgoing = node.outgoers('edge');
     container.replaceChildren(
-        h(
+        htmlElement(
             'div',
             { class: 'identity' },
-            h(
+            htmlElement(
                 'span',
                 { class: 'badge', style: { color: kind.color } },
                 swatch(kind.color),
                 kind.title
             ),
-            h('h1', { class: 'display', tabindex: '-1' }, data.label),
-            h('div', { class: 'file mono' }, icon(icons.file, 13), placeOf(data))
+            htmlElement('h1', { class: 'display', tabindex: '-1' }, data.label),
+            htmlElement('div', { class: 'file mono' }, icon(icons.file, 13), placeOf(data))
         ),
-        h(
+        htmlElement(
             'div',
             { class: 'actions' },
-            h(
+            htmlElement(
                 'button',
                 {
                     type: 'button',
@@ -209,7 +215,7 @@ export function renderDetails(container, node, { kindOf, onSelect, onGoTo, onDis
                 'Go to Definition',
                 icon(icons.goTo, 15)
             ),
-            h(
+            htmlElement(
                 'button',
                 {
                     type: 'button',
@@ -222,15 +228,11 @@ export function renderDetails(container, node, { kindOf, onSelect, onGoTo, onDis
                 icon(icons.discover, 17)
             )
         ),
-        h('div', { class: 'separator', 'aria-hidden': 'true' }),
+        htmlElement('div', { class: 'separator', 'aria-hidden': 'true' }),
         group('Template', byName(outgoing.filter('[type = "inheritance"]').targets())),
         group('Uses', byName(outgoing.filter('[type = "association"]').targets())),
         group('Used by', byName(node.incomers('edge').sources())),
-        h(
-            'p',
-            { class: 'hint' },
-            'Click a Node to select it · right-click for more · double-click to open its file'
-        )
+        htmlElement('p', { class: 'hint' }, MOUSE_HINT)
     );
 }
 

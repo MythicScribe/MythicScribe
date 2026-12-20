@@ -45,7 +45,7 @@ const elements = {
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-const cylayout = {
+const layoutOptions = {
     name: 'fcose',
     animate: false,
     padding: 40, // adds padding around the entire graph
@@ -72,7 +72,7 @@ window.addEventListener('message', (event) => {
             renderGraph(message.data);
         }
     } else if (message.type === 'addGraphData') {
-        updateOrAddNodes(message.data.nodes, message.data.edges);
+        addDiscovered(message.data);
     } else if (message.type === 'importedData') {
         takeLooks(message);
         importGraph(message.data);
@@ -80,7 +80,7 @@ window.addEventListener('message', (event) => {
         takeLooks(message);
         if (cy) {
             takeLookKeys(message.lookKeys ?? {});
-            cy.style(theStyle());
+            cy.style(graphStyleOfTheme());
             showPanels();
         }
     }
@@ -114,10 +114,12 @@ function takeChoices(message) {
     elements.scope.value = choices.scope;
 }
 
-/** The title of a kind of Node, and its colour in the look of the theme. */
-function kindOf(kind) {
-    const known = kinds.find((each) => each.kind === kind) ?? { kind, title: kind };
-    return { ...known, color: drawnLook(looks, readTheme(), kind, kind).color };
+/** The title of each kind of Node, and its colour in the look of a theme, as a function of the kind. */
+function kindsIn(theme) {
+    return (kind) => {
+        const known = kinds.find((each) => each.kind === kind) ?? { kind, title: kind };
+        return { ...known, color: drawnLook(looks, theme, kind, kind).color };
+    };
 }
 
 /**
@@ -126,7 +128,7 @@ function kindOf(kind) {
  */
 let edgeScale = 1;
 
-function theStyle() {
+function graphStyleOfTheme() {
     return graphStyle(
         readTheme(),
         () => looks,
@@ -193,7 +195,7 @@ function fitView() {
 
 /** Lays out the whole graph, and fits it. */
 function layOutAll() {
-    cy.layout(cylayout).run();
+    cy.layout(layoutOptions).run();
     fitView();
 }
 
@@ -225,7 +227,7 @@ function layOutNew(added) {
         });
     });
     cy.layout({
-        ...cylayout,
+        ...layoutOptions,
         randomize: false,
         quality: 'proof',
         fit: false,
@@ -236,24 +238,30 @@ function layOutNew(added) {
     }).run();
 }
 
-/** Adds the Nodes that Discover found, fills in the Node it discovered, and their edges. */
-function updateOrAddNodes(newNodes, newEdges) {
+/**
+ * Adds the Nodes and edges of a graph that are not drawn yet, and gives each drawn Node that
+ * `takesData` accepts the data the graph sends for it. Returns the Nodes added.
+ */
+function addElements({ nodes, edges }, takesData) {
     const added = cy.collection();
     cy.batch(() => {
-        newNodes.forEach((newNode) => {
-            const existingNode = cy.getElementById(newNode.data.id);
-            if (existingNode.nonempty()) {
-                if (existingNode.data('unknown') === true) {
-                    const { id: _id, ...data } = newNode.data;
-                    existingNode.data(data);
-                }
-            } else {
-                added.merge(cy.add(newNode));
+        nodes.forEach((node) => {
+            const existing = cy.getElementById(node.data.id);
+            if (existing.empty()) {
+                added.merge(cy.add(node));
+            } else if (takesData(existing)) {
+                const { id: _id, ...data } = node.data;
+                existing.data(data);
             }
         });
-        cy.add(newEdges.filter((edge) => cy.getElementById(edge.data.id).empty()));
+        cy.add(edges.filter((edge) => cy.getElementById(edge.data.id).empty()));
     });
-    layOutNew(added);
+    return added;
+}
+
+/** Adds the Nodes that Discover found, fills in the Node it discovered, and their edges. */
+function addDiscovered(graphData) {
+    layOutNew(addElements(graphData, (existing) => existing.data('unknown') === true));
     showSelection();
 }
 
@@ -264,21 +272,12 @@ function updateOrAddNodes(newNodes, newEdges) {
  */
 function updateGraph(graphData) {
     const wanted = new Set([...graphData.nodes, ...graphData.edges].map(({ data }) => data.id));
-    const added = cy.collection();
+    let added = cy.collection();
     cy.batch(() => {
         cy.elements()
             .filter((element) => !wanted.has(element.id()))
             .remove();
-        graphData.nodes.forEach((node) => {
-            const existing = cy.getElementById(node.data.id);
-            if (existing.nonempty()) {
-                const { id: _id, ...data } = node.data;
-                existing.data(data);
-            } else {
-                added.merge(cy.add(node));
-            }
-        });
-        cy.add(graphData.edges.filter((edge) => cy.getElementById(edge.data.id).empty()));
+        added = addElements(graphData, () => true);
     });
     layOutNew(added);
     showSelection();
@@ -351,6 +350,7 @@ function showSelection() {
 
 /** Writes the panels anew from the elements and the choices. */
 function showPanels(selected = cy.nodes(':selected').first()) {
+    const kindOf = kindsIn(readTheme());
     const counts = new Map();
     cy.nodes().forEach((node) => {
         const kind = node.data('registry');
@@ -469,7 +469,7 @@ function renderGraph(graphData) {
     cy = cytoscape({
         container: document.getElementById('cy'),
         elements: [...graphData.nodes, ...graphData.edges],
-        style: theStyle(),
+        style: graphStyleOfTheme(),
         minZoom: 0.02,
         maxZoom: 8,
         boxSelectionEnabled: false,
@@ -504,7 +504,7 @@ function renderGraph(graphData) {
 
 onThemeChange(() => {
     if (cy) {
-        cy.style(theStyle());
+        cy.style(graphStyleOfTheme());
         // The kinds' colours are those of the look.
         showPanels();
     }

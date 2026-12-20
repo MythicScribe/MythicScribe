@@ -183,6 +183,8 @@ export class ScribeEnumHandlerImpl {
     enums = new Map<string, AbstractScribeEnum>();
     /** The `icon` of each Enum that has one, by its name in lower case. */
     private readonly icons = new Map<string, Icon>();
+    /** {@link iconsByName}, until an `icon` is set. */
+    private sortedIcons: readonly [string, Icon][] | undefined;
 
     constructor(readonly sources: ComposedEnumSources = noSources) {}
 
@@ -197,11 +199,16 @@ export class ScribeEnumHandlerImpl {
     /** Gives an Enum its `icon`, in place of one that a Dataset before gave it. */
     setIcon(identifier: string, icon: Icon): void {
         this.icons.set(identifier.toLowerCase(), icon);
+        this.sortedIcons = undefined;
     }
 
-    /** Each Enum that has an `icon`, with it, by its name in lower case, in the order of the names. */
-    iconsByName(): [string, Icon][] {
-        return [...this.icons].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    /**
+     * Each Enum that has an `icon`, with it, by its name in lower case, in the order of the names:
+     * sorted once, as the graph asks it of each Node.
+     */
+    iconsByName(): readonly [string, Icon][] {
+        this.sortedIcons ??= [...this.icons].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        return this.sortedIcons;
     }
 
     /**

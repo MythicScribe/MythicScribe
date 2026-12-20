@@ -38,7 +38,7 @@ body {
     --label-selected: #f4e6c4;
     --label-outline: #0c1320;
     --fade: 0.35;
-    /* `halo` (A1) or `seal` (A2). */
+    /* `halo` (Scribe's ink) or `seal` (Parchment). */
     --selection: halo;
     /* Which look of the Nodes' pictures and colours to draw: `ink` or `parchment`. */
     --look: ink;

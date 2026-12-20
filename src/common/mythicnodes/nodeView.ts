@@ -6,6 +6,7 @@ import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscod
 import { nodeStore } from '@common/providers/nodeStoreProvider';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
 import { onDidPutInUse } from '@core/datasets/datasetLoader';
+import { isObject } from '@core/datasets/publishedDatasets';
 import { lookKeyOf, nodeLooks } from '@core/mythicnodes/nodeLook';
 
 import { MythicNode } from '../../core/mythicnodes/MythicNode';
@@ -266,10 +267,6 @@ interface ReadGraphNode {
 const nodeBuckets: readonly string[] = ['inScope', 'linked', 'undefined'] satisfies NodeBucket[];
 const edgeTypes: readonly string[] = ['inheritance', 'association'] satisfies EdgeType[];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * The Nodes and connections of a graph, as the page sends it (Cytoscape's `json()`, whose
  * `elements` hold them), as Export writes it, or as an earlier version did, each reduced to the
@@ -277,11 +274,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * `lineColors` and the rest) are left out. `bucket` is undefined where the file has none.
  */
 function graphElementsOf(graph: unknown): { nodes: ReadGraphNode[]; edges: CytoscapeEdge[] } {
-    const file = isRecord(graph) ? graph : {};
-    const elements = isRecord(file.elements) ? file.elements : file;
+    const file = isObject(graph) ? graph : {};
+    const elements = isObject(file.elements) ? file.elements : file;
     const records = (list: unknown) =>
         (Array.isArray(list) ? list : []).flatMap((element) =>
-            isRecord(element) && isRecord(element.data)
+            isObject(element) && isObject(element.data)
                 ? [element as { data: Record<string, unknown>; position?: unknown }]
                 : []
         );
@@ -291,7 +288,7 @@ function graphElementsOf(graph: unknown): { nodes: ReadGraphNode[]; edges: Cytos
             return [];
         }
         const place =
-            isRecord(position) && typeof position.x === 'number' && typeof position.y === 'number'
+            isObject(position) && typeof position.x === 'number' && typeof position.y === 'number'
                 ? { position: { x: position.x, y: position.y } }
                 : {};
         return [
@@ -341,7 +338,7 @@ function exportedGraph(graph: unknown): GraphFile {
 function importedGraph(file: unknown): { nodes: CytoscapeNode[]; edges: CytoscapeEdge[] } {
     const { nodes, edges } = graphElementsOf(file);
     const earlier =
-        !(isRecord(file) && typeof file.version === 'number') &&
+        !(isObject(file) && typeof file.version === 'number') &&
         nodes.every(({ data }) => data.bucket === undefined);
     const datasets = datasetsInUse();
     const drawn = nodes.map(({ data: { id, label, registry, bucket, unknown }, position }) => {

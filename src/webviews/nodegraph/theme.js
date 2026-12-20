@@ -32,7 +32,7 @@ export function readTheme() {
     };
 }
 
-/** How the selected Node stands out: A1's halo, or A2's seal ring. */
+/** How the selected Node stands out: Scribe's ink's halo, or Parchment's seal ring. */
 function selectionStyle(theme) {
     if (theme.selection === 'seal') {
         return {
