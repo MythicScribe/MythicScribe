@@ -4,6 +4,7 @@ import cytoscape from 'cytoscape';
 import contextMenus from 'cytoscape-context-menus';
 import fcose from 'cytoscape-fcose';
 
+import { layOutNew, layOutWhole } from './nodegraph/layout';
 import { focusDetails, renderCounts, renderDetails, renderKinds } from './nodegraph/panels';
 import { drawnLook, graphStyle, onThemeChange, readTheme } from './nodegraph/theme';
 
@@ -24,6 +25,12 @@ let kinds = [];
 let looks = {};
 /** What the left panel chose: the scope, and the hidden kinds. */
 let choices = { scope: 'all', hidden: [] };
+/**
+ * How many graphs the page asked for (a scope, a kind toggled, a Refresh) that the extension has
+ * not sent yet. The extension answers each in turn; only the last answer is drawn, and until it
+ * comes the page's own choices are the newest.
+ */
+let awaitedGraphs = 0;
 
 let wheelSensitivity = document.getElementById('wheelSensitivity').value
     ? Number.parseFloat(document.getElementById('wheelSensitivity').value)
@@ -45,19 +52,6 @@ const elements = {
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-const layoutOptions = {
-    name: 'fcose',
-    animate: false,
-    padding: 40, // adds padding around the entire graph
-    spacingFactor: 4, // increases the distance between nodes
-    componentSpacing: 4, // increases the distance between components
-    gravity: 0.2, // pulls nodes towards the center
-    idealEdgeLength: 4,
-    nodeDimensionsIncludeLabels: true,
-    // The view fits the part of the canvas between the panels instead: `fitView`.
-    fit: false,
-};
-
 // Listen for messages from the extension
 window.addEventListener('message', (event) => {
     const message = event.data;
@@ -65,6 +59,11 @@ window.addEventListener('message', (event) => {
         takeChoices(message);
         renderGraph(message.data);
     } else if (message.type === 'updatedGraph') {
+        awaitedGraphs = Math.max(0, awaitedGraphs - 1);
+        if (awaitedGraphs > 0 && cy) {
+            // A newer graph is on its way: drawing this one would only be undone.
+            return;
+        }
         takeChoices(message);
         if (cy) {
             updateGraph(message.data);
@@ -85,6 +84,12 @@ window.addEventListener('message', (event) => {
         }
     }
 });
+
+/** Asks the extension for the graph of a new choice, or of a Refresh. */
+function askForGraph(type, data) {
+    awaitedGraphs++;
+    vscode.postMessage({ type, data });
+}
 
 /** Takes the kinds of Node and their looks from a message of the extension. */
 function takeLooks(message) {
@@ -195,47 +200,15 @@ function fitView() {
 
 /** Lays out the whole graph, and fits it. */
 function layOutAll() {
-    cy.layout(layoutOptions).run();
+    layOutWhole(cy);
     fitView();
 }
 
-/**
- * Starts each new Node beside a Node it is connected to, then lays out the new ones only: the
- * Nodes that were there keep their places.
- */
-function layOutNew(added) {
-    if (added.empty()) {
-        return;
+/** Lays out the Nodes added, around those that keep their places; fits a graph laid out anew. */
+function layOutAdded(added) {
+    if (layOutNew(cy, added)) {
+        fitView();
     }
-    const kept = cy.nodes().difference(added);
-    if (kept.empty()) {
-        layOutAll();
-        return;
-    }
-    const middle = kept.boundingBox();
-    added.forEach((node, index) => {
-        const anchor = node.neighborhood('node').intersection(kept).first();
-        const base = anchor.nonempty()
-            ? anchor.position()
-            : { x: (middle.x1 + middle.x2) / 2, y: (middle.y1 + middle.y2) / 2 };
-        // A spiral by the golden angle, so that no two new Nodes start on the same spot.
-        const angle = index * 2.39996;
-        const radius = 60 + 12 * Math.sqrt(index);
-        node.position({
-            x: base.x + radius * Math.cos(angle),
-            y: base.y + radius * Math.sin(angle),
-        });
-    });
-    cy.layout({
-        ...layoutOptions,
-        randomize: false,
-        quality: 'proof',
-        fit: false,
-        fixedNodeConstraint: kept.map((node) => ({
-            nodeId: node.id(),
-            position: { ...node.position() },
-        })),
-    }).run();
 }
 
 /**
@@ -261,7 +234,7 @@ function addElements({ nodes, edges }, takesData) {
 
 /** Adds the Nodes that Discover found, fills in the Node it discovered, and their edges. */
 function addDiscovered(graphData) {
-    layOutNew(addElements(graphData, (existing) => existing.data('unknown') === true));
+    layOutAdded(addElements(graphData, (existing) => existing.data('unknown') === true));
     showSelection();
 }
 
@@ -279,7 +252,7 @@ function updateGraph(graphData) {
             .remove();
         added = addElements(graphData, () => true);
     });
-    layOutNew(added);
+    layOutAdded(added);
     showSelection();
 }
 
@@ -364,7 +337,10 @@ function showPanels(selected = cy.nodes(':selected').first()) {
             const hidden = choices.hidden.includes(kind)
                 ? choices.hidden.filter((other) => other !== kind)
                 : [...choices.hidden, kind];
-            vscode.postMessage({ type: 'setHiddenKinds', data: hidden });
+            // A second click before the graph comes toggles from this choice, not the last drawn.
+            choices = { ...choices, hidden };
+            askForGraph('setHiddenKinds', hidden);
+            showPanels();
         },
     });
     renderCounts(elements.counts, cy);
@@ -518,13 +494,12 @@ elements.search.addEventListener('keydown', (event) => {
     }
 });
 elements.scope.addEventListener('change', () => {
-    vscode.postMessage({ type: 'setScope', data: elements.scope.value });
+    choices = { ...choices, scope: elements.scope.value };
+    askForGraph('setScope', elements.scope.value);
 });
 document.getElementById('layout-button').addEventListener('click', () => cy && layOutAll());
 document.getElementById('fit-button').addEventListener('click', () => cy && fitView());
-document.getElementById('refresh-button').addEventListener('click', () => {
-    vscode.postMessage({ type: 'refresh' });
-});
+document.getElementById('refresh-button').addEventListener('click', () => askForGraph('refresh'));
 document.getElementById('export-button').addEventListener('click', () => cy && exportGraph());
 document.getElementById('import-button').addEventListener('click', () => {
     vscode.postMessage({ type: 'import' });
