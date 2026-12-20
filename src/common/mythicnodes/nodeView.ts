@@ -84,6 +84,12 @@ interface CytoscapeEdge {
     };
 }
 
+/** The Nodes and connections that the page draws. */
+interface GraphElements {
+    nodes: CytoscapeNode[];
+    edges: CytoscapeEdge[];
+}
+
 /** Which Nodes a graph starts from, as the left panel's Scope menu offers them. */
 type GraphScope = 'all' | 'openDocuments' | 'selectedDocument' | 'blank';
 
@@ -141,6 +147,11 @@ interface GraphSession {
      * Import forgets them.
      */
     discovered: { registry: NodeKind; label: string }[];
+    /**
+     * The graph that Import drew, whole: it takes the scope's place until a scope is chosen or a
+     * Refresh, and a kind toggled hides or shows its Nodes of that kind.
+     */
+    imported?: GraphElements;
 }
 
 let session: GraphSession | undefined;
@@ -215,13 +226,7 @@ function placeOf(node: MythicNode, bucket: NodeBucket): { file?: string; line?: 
 }
 
 /** The elements that Cytoscape draws for the graph of the Nodes. */
-function buildCytoscapeElements(
-    startNodes: MythicNode[],
-    hiddenKinds: NodeKind[]
-): {
-    nodes: CytoscapeNode[];
-    edges: CytoscapeEdge[];
-} {
+function buildCytoscapeElements(startNodes: MythicNode[], hiddenKinds: NodeKind[]): GraphElements {
     const graph = nodeGraph(nodeStore, startNodes, hiddenKinds);
     const datasets = datasetsInUse();
     const nodes = graph.nodes.map(({ node, bucket }) => ({
@@ -349,7 +354,7 @@ function exportedGraph(graph: unknown): GraphFile {
  * is undefined, and the rest in scope; and its Links run from the Node named to the Node that
  * names, which turns them round.
  */
-function importedGraph(file: unknown): { nodes: CytoscapeNode[]; edges: CytoscapeEdge[] } {
+function importedGraph(file: unknown): GraphElements {
     const { nodes, edges } = graphElementsOf(file);
     const earlier =
         !(isObject(file) && typeof file.version === 'number') &&
@@ -411,26 +416,68 @@ function lookKeysOfStore(): Record<string, string> {
     return keys;
 }
 
+/** A graph without the Nodes of the hidden kinds, and without the connections to them. */
+function withoutKinds(graph: GraphElements, hidden: NodeKind[]): GraphElements {
+    const nodes = graph.nodes.filter(({ data }) => !hidden.includes(data.registry));
+    const ids = new Set(nodes.map(({ data }) => data.id));
+    const edges = graph.edges.filter(({ data }) => ids.has(data.source) && ids.has(data.target));
+    return { nodes, edges };
+}
+
 /**
- * Posts the graph of the session's choices, from its scope and the Nodes Discover started from:
- * `graphData` draws it anew, `updatedGraph` keeps the places of the Nodes still in it.
+ * An imported graph with the graph that Discover added to it. A Node of both stays as the file has
+ * it, but for one outside the scope there, which takes what Discover found of it, as the page fills
+ * it in, and keeps its place in the file.
+ */
+function withDiscovered(imported: GraphElements, discovered: GraphElements): GraphElements {
+    const found = new Map(discovered.nodes.map((node) => [node.data.id, node]));
+    const nodes = imported.nodes.map((node) => {
+        const again = found.get(node.data.id);
+        found.delete(node.data.id);
+        return again && node.data.unknown
+            ? { ...again, ...(node.position && { position: node.position }) }
+            : node;
+    });
+    const edgeIds = new Set(imported.edges.map(({ data }) => data.id));
+    return {
+        nodes: [...nodes, ...found.values()],
+        edges: [...imported.edges, ...discovered.edges.filter(({ data }) => !edgeIds.has(data.id))],
+    };
+}
+
+/**
+ * The graph of the session's choices: from its scope, or the graph that Import drew, with the Nodes
+ * that Discover started from.
+ */
+function graphOfSession({ choices, selectedDocument, discovered, imported }: GraphSession) {
+    const discoveredNodes = discovered.flatMap(({ registry, label }) => {
+        const found = drawnNode(registry, label);
+        return found ? [found] : [];
+    });
+    if (imported) {
+        return withDiscovered(
+            withoutKinds(imported, choices.hidden),
+            buildCytoscapeElements(discoveredNodes, choices.hidden)
+        );
+    }
+    return buildCytoscapeElements(
+        [...startingNodes(choices.scope, selectedDocument), ...discoveredNodes],
+        choices.hidden
+    );
+}
+
+/**
+ * Posts the graph of the session's choices: `graphData` draws it anew, `updatedGraph` keeps the
+ * places of the Nodes still in it.
  */
 function postGraph(type: 'graphData' | 'updatedGraph'): void {
     if (!openWebView || !session) {
         return;
     }
-    const { choices, selectedDocument, discovered } = session;
-    const discoveredNodes = discovered.flatMap(({ registry, label }) => {
-        const found = drawnNode(registry, label);
-        return found ? [found] : [];
-    });
     void openWebView.webview.postMessage({
         type,
-        data: buildCytoscapeElements(
-            [...startingNodes(choices.scope, selectedDocument), ...discoveredNodes],
-            choices.hidden
-        ),
-        choices,
+        data: graphOfSession(session),
+        choices: session.choices,
         ...looksOfPage(),
     });
 }
@@ -492,6 +539,7 @@ function processMessage() {
                     session.selectedDocument =
                         scope === 'selectedDocument' ? documentToSelect() : undefined;
                     session.discovered = [];
+                    session.imported = undefined;
                     keepChoices(session);
                     postGraph('updatedGraph');
                     break;
@@ -594,6 +642,7 @@ function processMessage() {
                 case 'refresh':
                     if (session) {
                         session.discovered = [];
+                        session.imported = undefined;
                     }
                     postGraph('updatedGraph');
                     break;
@@ -620,13 +669,16 @@ function processMessage() {
                                 return;
                             }
                             const file = await vscode.workspace.fs.readFile(uri[0]);
-                            // The imported graph takes the place of the drawn one.
+                            // The imported graph takes the place of the drawn one, without the
+                            // Nodes of the hidden kinds.
+                            const imported = importedGraph(JSON.parse(file.toString()));
                             if (session) {
                                 session.discovered = [];
+                                session.imported = imported;
                             }
                             openWebView!.webview.postMessage({
                                 type: 'importedData',
-                                data: importedGraph(JSON.parse(file.toString())),
+                                data: withoutKinds(imported, session?.choices.hidden ?? []),
                                 ...looksOfPage(),
                             });
                             return;

@@ -378,6 +378,53 @@ suite('The graph view', () => {
         assert.ok(String(rider?.data.file).endsWith('graphold.yml'), String(rider?.data.file));
     });
 
+    test('a kind toggled after Import hides and shows the imported Nodes, a Refresh drops them', async function () {
+        this.timeout(20000);
+        await openGraph();
+        send('setScope', 'blank');
+        send('setHiddenKinds', ['metaskill']);
+        const exported = path.resolve(root, '../nodegraph/export-1.7.8.json');
+        sinon.stub(vscode.window, 'showOpenDialog').resolves([vscode.Uri.file(exported)]);
+        const mobs = [
+            'mob_GraphOldBase',
+            'mob_GraphOldGhost',
+            'mob_GraphOldHorse',
+            'mob_GraphOldRider',
+        ];
+
+        send('import');
+
+        const imported = await waitFor(
+            'the graph to be imported',
+            () => Promise.resolve(lastOf('importedData')),
+            (message) => message !== undefined
+        );
+        assert.deepStrictEqual(nodeIds(imported!), mobs);
+        assert.ok(
+            !edges(imported!).some((edge) => edge.includes('metaskill')),
+            edges(imported!).join()
+        );
+
+        send('setHiddenKinds', []);
+
+        assert.strictEqual(latest().type, 'updatedGraph');
+        assert.deepStrictEqual(nodeIds(latest()), ['metaskill_GraphOldSpell', ...mobs]);
+        assert.ok(
+            edges(latest()).includes('mob_GraphOldRider -association-> metaskill_GraphOldSpell'),
+            edges(latest()).join()
+        );
+        const spell = latest().data.nodes.find(({ data }) => data.id === 'metaskill_GraphOldSpell');
+        assert.deepStrictEqual(spell?.position, { x: 240, y: 120 });
+
+        send('setHiddenKinds', ['metaskill']);
+
+        assert.deepStrictEqual(nodeIds(latest()), mobs);
+
+        send('refresh');
+
+        assert.deepStrictEqual(nodeIds(latest()), []);
+    });
+
     test('a template and a Link between the same two Nodes are two edges', async function () {
         this.timeout(20000);
         const pair = await createFile(
