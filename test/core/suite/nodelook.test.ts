@@ -56,7 +56,7 @@ suite('The picture of a Node in a colour', () => {
 
         assert.strictEqual(
             drawn,
-            `<svg fill="${red}" color="${red}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` +
+            `<svg fill="${red}" color="${red}" width="10" height="10" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` +
                 `<path fill="${red}" stroke='${red}' d="M0 0h1"/>` +
                 '<path fill="none" stroke="none" stroke-width="2" d="M1 1h1"/>' +
                 `<path style="fill: ${red}; stroke:${red}; fill-opacity: 0.5" d="M2 2h1"/></svg>`
@@ -72,8 +72,57 @@ suite('The picture of a Node in a colour', () => {
 
         assert.strictEqual(
             drawn,
-            `<svg color="${red}" fill='${red}' viewBox='0 0 512 512'><path d='M0 0h1'/></svg>`
+            `<svg color="${red}" width="512" height="512" fill='${red}' viewBox='0 0 512 512'><path d='M0 0h1'/></svg>`
         );
+    });
+
+    // A picture with a viewBox and no size is drawn by the canvas at a size of the browser's
+    // choosing, which changes with the zoom: Cytoscape crops and scales it to 58% of the disc
+    // only when the picture has a size of its own.
+    test('a picture has a size of its own, that of its viewBox, unless it has one', () => {
+        /** The width and height on the root of a picture, as `width x height`. */
+        const sizeOf = (uri: string | undefined) => {
+            const root = /^<svg\b[^>]*>/.exec(svgOf(uri))?.[0] ?? '';
+            const attribute = (name: string) =>
+                new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`).exec(root)?.[1];
+            return `${attribute('width')} x ${attribute('height')}`;
+        };
+        const uri = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+
+        assert.strictEqual(
+            sizeOf(
+                colouredPicture(uri("<svg viewBox='0 0 512 512'><path d='M0 0h1'/></svg>"), red)
+            ),
+            '512 x 512'
+        );
+        assert.strictEqual(
+            sizeOf(
+                colouredPicture(uri('<svg viewBox="-2,0 24.5,12"><path d="M0 0h1"/></svg>'), red)
+            ),
+            '24.5 x 12'
+        );
+        assert.strictEqual(
+            sizeOf(
+                colouredPicture(
+                    uri(
+                        '<svg width="10" height="20" viewBox="0 0 512 512"><path d="M0 0h1"/></svg>'
+                    ),
+                    red
+                )
+            ),
+            '10 x 20'
+        );
+        // A size in percent is no size of its own.
+        assert.strictEqual(
+            sizeOf(
+                colouredPicture(
+                    uri('<svg width="100%" viewBox="0 0 64 32"><path d="M0 0h1"/></svg>'),
+                    red
+                )
+            ),
+            '64 x 32'
+        );
+        assert.strictEqual(sizeOf(initialPicture('Dialog', red)), '512 x 512');
     });
 
     test('a kind with no picture is drawn as the first letter of its title', () => {

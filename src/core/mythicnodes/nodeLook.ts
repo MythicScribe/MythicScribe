@@ -144,10 +144,44 @@ function svgUri(svg: string): string {
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+/** The value of an attribute among the attributes of an element, without its quotes. */
+function attributeOf(attributes: string, name: string): string | undefined {
+    return new RegExp(`(?<![\\w-])${name}\\s*=\\s*(["'])(.*?)\\1`).exec(attributes)?.[2];
+}
+
+/** A width or height that gives a picture a size of its own: a number, in pixels. */
+const OWN_LENGTH = /^\s*\d+(?:\.\d+)?(?:px)?\s*$/;
+
+/**
+ * The attributes of a picture's root with a size of its own: its `width` and `height`, else those
+ * of its `viewBox`. A canvas draws a picture with no size at a size of the browser's choosing, which
+ * changes with the zoom, where Cytoscape would scale it to 58% of the disc.
+ */
+function withOwnSize(attributes: string): string {
+    const [width, height] = ['width', 'height'].map((name) => attributeOf(attributes, name));
+    if (
+        width !== undefined &&
+        height !== undefined &&
+        [width, height].every((length) => OWN_LENGTH.test(length))
+    ) {
+        return attributes;
+    }
+    const box = attributeOf(attributes, 'viewBox')
+        ?.trim()
+        .split(/[\s,]+/)
+        .map(Number);
+    if (box?.length !== 4 || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0) {
+        return attributes;
+    }
+    const others = attributes.replace(/\s(?:width|height)\s*=\s*(["']).*?\1/g, '');
+    return ` width="${box[2]}" height="${box[3]}"${others}`;
+}
+
 /**
  * A picture of the Datasets (an SVG as a `data:image/svg+xml` URI) drawn in one colour, whatever
  * colours it has of its own: each `fill` and `stroke` other than `none` is set to the colour, and
- * its root has the colour as its `fill` and `color`. Undefined for a URI that is not an SVG's.
+ * its root has the colour as its `fill` and `color`, and a size of its own (`withOwnSize`).
+ * Undefined for a URI that is not an SVG's.
  */
 export function colouredPicture(image: string, color: string): string | undefined {
     const svg = svgText(image);
@@ -168,7 +202,7 @@ export function colouredPicture(image: string, color: string): string | undefine
             const missing = ['fill', 'color'].filter(
                 (name) => !new RegExp(`(?<![\\w-])${name}\\s*=`).test(attributes)
             );
-            return `<svg${missing.map((name) => ` ${name}="${color}"`).join('')}${attributes}>`;
+            return `<svg${missing.map((name) => ` ${name}="${color}"`).join('')}${withOwnSize(attributes)}>`;
         })
     );
 }
@@ -185,7 +219,7 @@ function escapedXml(text: string): string {
 export function initialPicture(title: string, color: string): string {
     const letter = [...title.trim()][0]?.toLocaleUpperCase() ?? '?';
     return svgUri(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
+        '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">' +
             '<text x="256" y="256" text-anchor="middle" dominant-baseline="central" ' +
             `font-family="sans-serif" font-size="340" font-weight="600" fill="${color}">` +
             `${escapedXml(letter)}</text></svg>`
