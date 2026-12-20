@@ -266,6 +266,7 @@ function addElements({ nodes, edges }, takesData) {
 /** Adds the Nodes that Discover found, fills in the Node it discovered, and their edges. */
 function addDiscovered(graphData) {
     layOutAdded(addElements(graphData, (existing) => existing.data('unknown') === true));
+    searchNodes();
     showSelection();
 }
 
@@ -284,6 +285,7 @@ function updateGraph(graphData) {
         added = addElements(graphData, () => true);
     });
     layOutAdded(added);
+    searchNodes();
     showSelection();
 }
 
@@ -305,6 +307,7 @@ function importGraph(graph) {
     } else {
         layOutAll();
     }
+    searchNodes();
     showSelection();
 }
 
@@ -443,7 +446,7 @@ function matchesOf(query) {
         });
 }
 
-/** Fades what does not match the search. */
+/** Fades what does not match the search: run again each time the drawn elements change. */
 function searchNodes() {
     const query = elements.search.value.trim().toLowerCase();
     cy.batch(() => {
