@@ -182,7 +182,7 @@ The Dataset catalog, [MythicScribe/Dataset-Catalog](https://github.com/MythicScr
 - An enum has `values`, `parts` or both. A value is in every Minecraft version, or in those of its `versions` alone. One that is not the same in each is a list: `"VALUE": [{ "versions": ["26.4"], "description": "What it is" }, { "versions": ["1.21.4"], "description": "What it was" }]`. Each sound is a value of `sound`. The values of `conditionaction` are the condition actions.
 - The `parts` of an enum take its values from elsewhere, such as `{ "source": "nodes", "fileType": "mywidget" }` for the Nodes of a file type, `{ "source": "enum", "enum": "material" }` for the values of another enum, or `{ "source": "values", "values": ["A", "B"] }`. The enums `color` and `rgbcolor`, which open the colour picker, take none.
 - A schema holds the options of a file type, or of a section, as MythicScribe's own schemas do. `"template": true` makes an option name the templates of the Node, and `"triggers"` the trigger types its mechanic lines run on, which the triggers that `implements` them offer.
-- A file type says where its files are with `folder`, `file` or `identifiers`, and names its `schema`. With `"nodes": true` the top-level keys of its files are Nodes, which Links, Go to Definition, the Checks and the node graph know, `builtInNames` names the enum of the names that no file has to define, and with `"namesIgnoreCase": true` a name finds its Node whatever its capital letters, where the exact name counts without it. The files of a new kind of Node are read when the datasets load, without a restart. With its `plugin` turned off in `MythicScribe.enabledPlugins`, a file type gives its files no file type, built-in ones too: no schema and no Nodes.
+- A file type says where its files are with `folder`, `file` or `identifiers`, and names its `schema`. With `"nodes": true` the top-level keys of its files are Nodes, which Links, Go to Definition, the Checks and the node graph know, `builtInNames` names the enum of the names that no file has to define, and with `"namesIgnoreCase": true` a name finds its Node whatever its capital letters, where the exact name counts without it. The files of a new kind of Node are read when the datasets load, without a restart. With its `plugin` turned off in `MythicScribe.enabledPlugins`, a file type gives its files no file type, built-in ones too: no schema and no Nodes. Its `icon` says how the node graph draws its Nodes: `image`, an SVG written as a `data:` URI, never a link to an image, which is drawn in one colour whatever its own; `color`, a `#RRGGBB` colour, made lighter or darker until it reads well on a dark and on a light theme; and `credits`, the `author`, `source` page and `license` of the picture. Without an `icon` its Nodes show the first letter of its `title`, and without a `color` they are grey. An enum's `icon`, of the same form, draws the Nodes that the enum holds in place of their file type's, in the enum's `color` if it has one, else the file type's; of two enums with one that hold a Node, the first by name counts.
 - A meta keyword follows the placeholders whose `returnType` is its `originType`, or every one with `ALL`. The placeholders of a plugin turned off in `MythicScribe.enabledPlugins` are hidden, built-in ones too, so write the plugin as the setting does (`MythicMobs`).
 - A wiki source is a site that publishes plugins' wikis: its `name`, and in `wikis` the base URLs of each plugin's wiki, each an `http` or `https` URL ending in `/`, the first being the one its links are written with, such as `{ "name": "Stellius", "wikis": { "MyPlugin": ["https://wiki.stellius.studio/myplugin/"] } }`. A link to a page under one of those bases opens on the site that `MythicScribe.wikiSource` chooses, `Stellius` or `MythicCraft`, if that site publishes the plugin's wiki.
 - An external tool is a site made by others that helps write config files, which `Open External Tool` lists and opens: its `name`, its `author`, its `url`, an `http` or `https` URL, and a `description` of what it does, such as `{ "name": "My Tool", "author": "Me", "url": "https://mytool.example/", "description": "Draws my widgets" }`.
@@ -195,7 +195,7 @@ The Dataset catalog, [MythicScribe/Dataset-Catalog](https://github.com/MythicScr
 A custom dataset wins over a built-in one, and a dataset of a new name is added:
 
 - A mechanic with the name of a built-in one replaces it.
-- An enum with the name of a built-in one adds its values and its parts to it, such as more items for `item`, replacing the values they share. Each enum first takes its values for your Minecraft version, so a value with `versions` replaces the built-in one in those versions alone.
+- An enum with the name of a built-in one adds its values and its parts to it, such as more items for `item`, replacing the values they share, and its `icon` replaces the built-in one's. Each enum first takes its values for your Minecraft version, so a value with `versions` replaces the built-in one in those versions alone.
 - A schema with the name of a built-in one, such as `mob`, merges into it by option: its options are offered beside the built-in ones, and one at the key of a built-in option replaces the whole option. An option at the key of a built-in option's alias is an option of its own, and the built-in option loses that alias.
 - A file type at the key of a built-in one replaces the whole file type.
 - So to change a built-in option or file type, copy every field of the built-in entry and change what you need: a field you leave out is gone.
@@ -278,23 +278,5 @@ How dev builds are published: [docs/releasing.md](docs/releasing.md#dev-builds).
 
 # Credits and Acknowledgements
 - [@maecy](https://twitter.com/maecy_official?s=21&t=ZBZ5BDKcoa6LYFwgd690_A), for creating and providing this extension's ⭐awesome⭐ icon and the [Stellius Team](https://stellius.net/) in general for the collaboration!
-- [Game-icons.net](https://game-icons.net/) for the awesome icons used in the Node View! All images are licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). In particular, the icons used have been made by
-  - [Delapouite](https://delapouite.com/)
-    - [mob](/assets/nodegraph/mob.png) ([source](https://game-icons.net/1x1/delapouite/spiked-dragon-head.html))
-    - [placeholder](/assets/nodegraph/placeholder.png) ([source](https://game-icons.net/1x1/delapouite/price-tag.html))
-    - [stat](/assets/nodegraph/stat.png) ([source](https://game-icons.net/1x1/delapouite/upgrade.html))
-    - [pin](/assets/nodegraph/pin.png) ([source](https://game-icons.net/1x1/delapouite/pin.html))
-    - [block](/assets/nodegraph/block.png) ([source](https://game-icons.net/1x1/delapouite/cube.html))
-    - [achievement](/assets/nodegraph/achievement.png) ([source](https://game-icons.net/1x1/delapouite/round-star.html))
-  - [Lorc](https://lorcblog.blogspot.com/)
-    - [metaskill](/assets/nodegraph/metaskill.png) ([source](https://game-icons.net/1x1/lorc/scroll-unfurled.html))
-    - [item](/assets/nodegraph/item.png) ([source](https://game-icons.net/1x1/lorc/sword-spade.html))
-    - [droptable](/assets/nodegraph/droptable.png) ([source](https://game-icons.net/1x1/lorc/swap-bag.html))
-    - [randomspawn](/assets/nodegraph/randomspawn.png) ([source](https://game-icons.net/1x1/lorc/rally-the-troops.html))
-    - [equipmentset](/assets/nodegraph/equipmentset.png) ([source](https://game-icons.net/1x1/lorc/battle-gear.html))
-    - [archetype](/assets/nodegraph/archetype.png) ([source](https://game-icons.net/1x1/lorc/strong.html))
-    - [spell](/assets/nodegraph/spell.png) ([source](https://game-icons.net/1x1/lorc/magic-swirl.html))
-    - [menu](/assets/nodegraph/menu.png) ([source](https://game-icons.net/1x1/delapouite/hamburger-menu.html))
-  - Caro Asercion
-    - [furniture](/assets/nodegraph/furniture.png) ([source](https://game-icons.net/1x1/caro-asercion/armchair.html))
-    - [reagent](/assets/nodegraph/reagent.png) ([source](https://game-icons.net/1x1/caro-asercion/round-potion.html))
+- [Game-icons.net](https://game-icons.net/) for the pictures of the Node graph, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The `credits` of each `icon` in [MythicScribe's data](https://github.com/MythicScribe/MythicScribe-Data/blob/published/datasets-v4.json) name its author and its source page.
+- [Fraunces](https://github.com/undercasetype/Fraunces), by the Fraunces Project Authors, for the headings of the Node graph. It is licensed under the [SIL Open Font License 1.1](/assets/fonts/OFL.txt)

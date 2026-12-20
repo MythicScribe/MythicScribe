@@ -103,7 +103,7 @@ export default [
         },
     },
     // Rules that need the type checker. Only the TypeScript files are in tsconfig.json, so they
-    // stay off the JavaScript ones (src/webviews/nodegraph.js).
+    // stay off the JavaScript ones (the Node graph's page, src/webviews/).
     {
         files: ['**/*.ts'],
         languageOptions: {

@@ -1,0 +1,698 @@
+/*
+ * The Node graph's page: the panels, the toolbar and the zoom control over the Cytoscape canvas.
+ * Its two looks are the variables on `body`: Scribe's ink on a dark theme, Parchment on a light
+ * one, each high-contrast theme by its own kind. `nodegraph/theme.js` reads the same variables
+ * for the canvas, so a colour has one home here. The extension makes each kind's colour readable on
+ * `--canvas` and `--panel-solid` of both looks: `graphLooks` in `src/core/mythicnodes/nodeLook.ts`
+ * holds them too, and a test holds the two equal.
+ */
+
+body {
+    color-scheme: dark;
+    --canvas: #0c1320;
+    --canvas-dot: rgba(241, 217, 160, 0.08);
+    --panel: rgba(16, 25, 40, 0.9);
+    --panel-solid: #101928;
+    --panel-border: rgba(241, 217, 160, 0.16);
+    --panel-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    --line: rgba(241, 217, 160, 0.16);
+    --radius: 14px;
+    --radius-small: 10px;
+    --text: #e8eaf0;
+    --text-soft: #c8cedb;
+    --muted: #93a0b8;
+    --heading: #d4c08e;
+    --title: #f4e6c4;
+    --accent: #f1d9a0;
+    --on-accent: #13203a;
+    --hover: rgba(241, 217, 160, 0.06);
+    --focus: var(--vscode-focusBorder, #f1d9a0);
+    /* The canvas: connections, buckets, labels and the selected Node. */
+    --edge: #34466a;
+    --edge-opacity: 0.5;
+    --uses: #6ea8ff;
+    --used: #f0a35e;
+    --outside: #7d8699;
+    --undefined: #ff6b6b;
+    --label: #c8cedb;
+    --label-selected: #f4e6c4;
+    --label-outline: #0c1320;
+    --fade: 0.35;
+    /* `halo` (Scribe's ink) or `seal` (Parchment). */
+    --selection: halo;
+    /* Which look of the Nodes' pictures and colours to draw: `ink` or `parchment`. */
+    --look: ink;
+    /* The same in every look: the width of each side panel, a rail once collapsed. */
+    --left-width: 248px;
+    --right-width: 300px;
+    --rail-width: 44px;
+    background-color: var(--canvas);
+    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--text);
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+    font-size: 13px;
+}
+
+body.vscode-light,
+body.vscode-high-contrast-light {
+    color-scheme: light;
+    --canvas: #f2e6c8;
+    --canvas-dot: rgba(30, 42, 68, 0.12);
+    --panel: #fbf4e2;
+    --panel-solid: #fbf4e2;
+    --panel-border: #d9c69a;
+    --panel-shadow: 0 1px 0 #e8d9b3, 0 12px 32px rgba(90, 66, 20, 0.16);
+    --line: #e0cfa6;
+    --radius: 8px;
+    --radius-small: 6px;
+    --text: #1e2a44;
+    --text-soft: #33405c;
+    --muted: #6b5a3c;
+    --heading: #7a5a2a;
+    --title: #1e2a44;
+    --accent: #1e2a44;
+    --on-accent: #fbf4e2;
+    --hover: rgba(30, 42, 68, 0.06);
+    --focus: var(--vscode-focusBorder, #2b4c8c);
+    --edge: #b9a273;
+    --edge-opacity: 0.75;
+    --uses: #2b4c8c;
+    --used: #c0641a;
+    --outside: #8c7b57;
+    --undefined: #c0392b;
+    --label: #1e2a44;
+    --label-selected: #0f1626;
+    --label-outline: #f2e6c8;
+    --selection: seal;
+    --look: parchment;
+}
+
+/* High contrast: the theme's borders, solid panels, and connections at full strength. */
+body.vscode-high-contrast {
+    --panel: #0c1320;
+    --panel-solid: #0c1320;
+    --panel-border: var(--vscode-contrastBorder, #6fc3df);
+    --line: var(--vscode-contrastBorder, #6fc3df);
+    --focus: var(--vscode-contrastActiveBorder, #f38518);
+    --edge: #93a0b8;
+    --edge-opacity: 1;
+    --fade: 0.45;
+}
+
+body.vscode-high-contrast-light {
+    --panel-border: var(--vscode-contrastBorder, #0f4a85);
+    --line: var(--vscode-contrastBorder, #0f4a85);
+    --focus: var(--vscode-contrastActiveBorder, #006bbd);
+    --edge: #6b5a3c;
+    --edge-opacity: 1;
+    --fade: 0.45;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+#cy {
+    position: absolute;
+    inset: 0;
+}
+
+button,
+select,
+input {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.mono {
+    font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+}
+
+.display {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 600;
+}
+
+.heading {
+    margin: 0;
+    font-family: 'Fraunces', Georgia, serif;
+    font-style: italic;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--heading);
+}
+
+/* Panels */
+
+.panel {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    box-shadow: var(--panel-shadow);
+}
+
+.side {
+    top: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.side-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.side-content[hidden] {
+    display: none;
+}
+
+.side.left {
+    left: 16px;
+    width: var(--left-width);
+    padding: 16px 12px;
+}
+
+.side.left .side-content {
+    gap: 18px;
+}
+
+.side.right {
+    right: 16px;
+    width: var(--right-width);
+    padding: 20px;
+}
+
+.side.right .side-content {
+    gap: 16px;
+}
+
+/* The button that collapses a panel sits in its top right corner, clear of the first line. */
+.panel-toggle {
+    position: absolute;
+    top: 10px;
+    right: 8px;
+}
+
+.side.left .brand,
+.side.right .side-content > :first-child {
+    padding-right: 36px;
+}
+
+/* A collapsed panel is a rail with its button only. */
+body:has(.side.left.collapsed) {
+    --left-width: var(--rail-width);
+}
+
+body:has(.side.right.collapsed) {
+    --right-width: var(--rail-width);
+}
+
+.side.collapsed {
+    padding: 8px 0;
+    align-items: center;
+    overflow: hidden;
+}
+
+.side.collapsed .panel-toggle {
+    position: static;
+}
+
+.side.collapsed .panel-toggle svg {
+    transform: rotate(180deg);
+}
+
+/* The toolbar and the zoom control sit in the middle of the canvas between the panels. */
+.toolbar,
+.zoom {
+    left: calc(50% + (var(--left-width) - var(--right-width)) / 2);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+}
+
+.toolbar {
+    top: 16px;
+    height: 48px;
+    padding: 6px;
+    gap: 4px;
+}
+
+.zoom {
+    bottom: 16px;
+    height: 36px;
+    padding: 0 4px;
+    gap: 2px;
+}
+
+.icon-button {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: var(--radius-small);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+}
+
+.icon-button.small {
+    width: 30px;
+    height: 28px;
+}
+
+.icon-button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(230px, 22vw);
+    height: 36px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border-radius: var(--radius-small);
+    background: var(--hover);
+    color: var(--muted);
+}
+
+.search input {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    border: 0;
+    outline: 0;
+    color: var(--text);
+}
+
+.search input::placeholder {
+    color: var(--muted);
+}
+
+.search:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+}
+
+.divider {
+    width: 1px;
+    height: 22px;
+    margin: 0 4px;
+    background: var(--line);
+}
+
+#zoom-level {
+    width: 44px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-soft);
+}
+
+/* The left panel */
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px;
+}
+
+.brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.eyebrow {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.brand .display {
+    font-size: 21px;
+    line-height: 1.1;
+    color: var(--title);
+}
+
+.scope {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 8px;
+}
+
+.scope-label {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.scope select {
+    height: 34px;
+    padding: 0 8px;
+    border-radius: var(--radius-small);
+    background: var(--hover);
+    border: 1px solid var(--line);
+    color: var(--text-soft);
+}
+
+.scope select option {
+    background: var(--panel-solid);
+    color: var(--text);
+}
+
+.kinds-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.kinds-section .heading {
+    padding: 0 8px 4px;
+}
+
+.kinds {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 8px;
+    box-sizing: border-box;
+    border-radius: var(--radius-small);
+    text-align: left;
+}
+
+.row:hover {
+    background: var(--hover);
+}
+
+.row .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.row .count,
+.row .kind-name {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.row svg {
+    flex: none;
+    color: var(--muted);
+}
+
+.kind[aria-pressed='false'] {
+    opacity: 0.55;
+}
+
+.kind[aria-pressed='false'] .name {
+    text-decoration: line-through;
+}
+
+.swatch {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+}
+
+.quiet {
+    padding: 4px 8px;
+    color: var(--muted);
+}
+
+.legend {
+    padding: 0 8px;
+    color: var(--text-soft);
+}
+
+.legend ul {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.legend-mark {
+    width: 28px;
+    flex: none;
+    border-top: 2px solid var(--muted);
+}
+
+.legend-template {
+    border-top-style: dashed;
+}
+
+.legend-uses {
+    border-top-color: var(--uses);
+}
+
+.legend-used {
+    border-top-color: var(--used);
+}
+
+.legend-outside,
+.legend-undefined {
+    width: 14px;
+    height: 14px;
+    margin: 0 7px;
+    box-sizing: border-box;
+    border: 2px dashed var(--outside);
+    border-radius: 50%;
+}
+
+.legend-undefined {
+    border-color: var(--undefined);
+}
+
+.counts {
+    margin: auto 0 0;
+    padding: 0 8px;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+/* The right panel */
+
+.badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--hover);
+    border: 1px solid var(--line);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-soft);
+}
+
+.badge .swatch {
+    width: 10px;
+    height: 10px;
+}
+
+.identity {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.identity h1 {
+    margin: 0;
+    font-size: 27px;
+    letter-spacing: -0.01em;
+    color: var(--title);
+    overflow-wrap: anywhere;
+}
+
+.identity h1:focus {
+    outline: none;
+}
+
+.identity h1:focus-visible {
+    outline: 2px solid var(--focus);
+}
+
+.file {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.file svg {
+    flex: none;
+}
+
+.actions {
+    display: flex;
+    gap: 8px;
+}
+
+.primary {
+    flex: 1;
+    height: 38px;
+    border-radius: var(--radius-small);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.secondary {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: var(--radius-small);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+}
+
+.secondary:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.separator {
+    height: 1px;
+    flex: none;
+    background: var(--line);
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.group .heading {
+    padding: 0 8px 4px;
+}
+
+.group .heading .mono {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.hint {
+    margin: auto 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+/* The right-click menu of cytoscape-context-menus. */
+
+.context-menu {
+    min-width: 170px;
+    z-index: 10000;
+    margin: 0;
+    padding: 4px;
+    background: var(--panel-solid);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius-small);
+    box-shadow: var(--panel-shadow);
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+}
+
+.context-menu-li {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: none;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.context-menu-li:hover {
+    background: var(--hover);
+}
+
+.context-menu-li.disabled {
+    color: var(--muted);
+    cursor: default;
+}
+
+@media (max-width: 960px) {
+    body {
+        --left-width: 210px;
+        --right-width: 240px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}
