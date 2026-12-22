@@ -45,8 +45,8 @@ suite('Files changed on disk by another program', () => {
         await removeTestFolder(folder);
     });
 
-    setup(() => {
-        fs.rmSync(mobs, { recursive: true, force: true, maxRetries: 10 });
+    setup(async () => {
+        await fs.promises.rm(mobs, { recursive: true, force: true, maxRetries: 10 });
         fs.mkdirSync(mobs, { recursive: true });
         const { createFileSystemWatcher, findFiles } = vscode.workspace;
         const inFolder = (pattern: vscode.GlobPattern) =>
@@ -120,7 +120,7 @@ suite('Files changed on disk by another program', () => {
         fs.renameSync(outside, path.join(mobs, 'Bosses'));
         await assertMobs('BossMob', 'ChangedMob');
 
-        fs.rmSync(path.join(mobs, 'Bosses'), { recursive: true, maxRetries: 10 });
+        await removeTestFolder(path.join(mobs, 'Bosses'));
         await assertMobs('ChangedMob');
     });
 
@@ -137,7 +137,7 @@ suite('Files changed on disk by another program', () => {
             fs.renameSync(outside, server);
             await assertMobs('MovedMob');
         } finally {
-            fs.rmSync(server, { recursive: true, force: true, maxRetries: 10 });
+            await fs.promises.rm(server, { recursive: true, force: true, maxRetries: 10 });
         }
     });
 
