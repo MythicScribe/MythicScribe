@@ -799,7 +799,7 @@
     "buildtag": "vsce package --no-dependencies",
     "pretest": "pnpm run compile",
     "test": "node ./dist/node/test/runTests.js",
-    "test:core": "mocha --ui tdd --timeout 10000 --require tsx/cjs --extension ts test/core/suite",
+    "test:core": "mocha --ui tdd --timeout 10000 --require tsx/cjs --require ./test/core/machineOfAFailedRun.ts --extension ts test/core/suite",
     "test:coverage": "node esbuild.js && c8 pnpm run test:core && c8 --clean=false node ./dist/node/test/runTests.js",
     "test:web": "node esbuild.js && tsx ./test/web/runTests.ts",
     "openweb": "pnpm run compile && vscode-test-web --extensionPath .",
