@@ -204,6 +204,8 @@ ExampleMetaskill:
 - Editing a file that defines a node of the same name as another file, such as a metaskill, or a metaskill with a `@mechanic` comment, defined in two files, making the other file's node the one that Go to Definition lists first, that warnings follow and that lines calling the mechanic are read with, even when the edit left that node as it was. The file that defined it first now stays first
 - Opening AuraFX adding `#?` to the end of its URL
 - The `setvariable` shortcut with no type letter, as in `c.foo=`, writing `type=integer`. It now writes `type=INTEGER`, as `c.i.foo=` does
+- A suggested value with a `.` or a `:` in it being written after what was typed of it: with `stat.he` typed in a reagent's `MaxValue`, picking `stat.HEALTH` wrote `stat.stat.HEALTH`. It now takes the place of what was typed
+- The values of a list or an attribute, such as the sounds of `sound{s=ambient.ca`, not being suggested after a `.` in them or between quotes, nor those of a tuple, such as a mob's `Disguise`, once one was begun
 
 ## [1.7.8]
 
