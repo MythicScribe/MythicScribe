@@ -3,7 +3,7 @@ import * as assert from 'assert';
 import type { CompletionItem } from 'vscode-languageserver-types';
 import { URI } from 'vscode-uri';
 
-import { rowAfter } from '../acceptedItem';
+import { rowAfter } from '../rowAfter';
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { shippedComposedEnums, shippedDatasets, shippedSigns } from '../shippedDatasets';
@@ -800,6 +800,26 @@ suite('Completions', () => {
 
             test('a value with no prefix takes the place of its start', () => {
                 assert.strictEqual(taken('bind{value=PL|}', 'PLAIN'), '  - bind{value=PLAIN}');
+            });
+
+            test('after a prefix that no value has, a value leaves the prefix', () => {
+                for (const before of ['', 'PLAIN,', '"']) {
+                    assert.strictEqual(
+                        taken(`bind{value=${before}mythic:pl|`, 'PLAIN'),
+                        `  - bind{value=${before}mythic:PLAIN`
+                    );
+                }
+            });
+
+            test('in the name of the attribute, or before its `=`, no value', () => {
+                for (const row of [
+                    'bind{val|ue=PLAIN}',
+                    'bind{value|=PLAIN}',
+                    'bind{a=1;value|=P}',
+                ]) {
+                    const values = offered(skills('').replace('|', row));
+                    assert.ok(!values.some(({ label }) => label === 'PLAIN'), row);
+                }
             });
 
             test('in the middle of a value, it is over the start, or over all where the editor replaces', () => {

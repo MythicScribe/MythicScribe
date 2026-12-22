@@ -346,6 +346,11 @@ export function spaceAfterDash(row: string, before: string): string | undefined 
     if (dashHasValue(row) || /([^\w\s:])[\w\s:]*$/.exec(before)?.[1] !== '-') {
         return undefined;
     }
+    return spaceToAdd(before);
+}
+
+/** The space that a value needs before it, after the row up to the cursor: one just after a dash. */
+export function spaceToAdd(before: string): string {
     return before.endsWith('-') ? ' ' : '';
 }
 
@@ -355,6 +360,15 @@ export function spaceAfterDash(row: string, before: string): string | undefined 
  */
 export function isAtFirstWord(row: string, before: string): boolean {
     return /^\s*-\s*\S*$/.test(before) && !dashHasValue(row);
+}
+
+/**
+ * Where the value of a completion that is written at an offset ends: at a blank, or at a character
+ * that no such value has.
+ */
+export function endOfValue(text: string, offset: number): number {
+    const length = text.substring(offset).search(/[\s,;"'=<>()[\]{}|&]/);
+    return length === -1 ? text.length : offset + length;
 }
 
 /** Whether a row holds nothing but blanks, or a comment. */

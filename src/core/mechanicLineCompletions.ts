@@ -23,6 +23,7 @@ import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
+    endOfValue,
     isInComment,
     rangesOf,
     rowAt,
@@ -468,10 +469,13 @@ const attributes: Part = {
 };
 
 /**
- * What a row up to the cursor ends with in a value: a `=` or a `,`, a quote that opens the value,
- * and what is written of it since.
+ * Whether what is written from the start of a word to the offset can be of a value of an Enum: it
+ * is after a `=`, a `,` or a quote just after one, and holds no character that ends a value.
  */
-const WRITTEN_VALUE = /[=,]"?([^\s=,;"'<>()[\]{}|&]*)$/;
+function isOfValue(text: string, start: number, offset: number): boolean {
+    const opening = text[start - 1] === '"' ? start - 1 : start;
+    return ['=', ','].includes(text[opening - 1]) && endOfValue(text, start) >= offset;
+}
 
 /**
  * After the `=` of an attribute or a `,` in its value, the values of its Enum, over what is written
@@ -480,13 +484,10 @@ const WRITTEN_VALUE = /[=,]"?([^\s=,;"'<>()[\]{}|&]*)$/;
 const attributeValues: Part = {
     triggers: ['=', ','],
     offer(request) {
-        const written = WRITTEN_VALUE.exec(request.before)?.[1];
-        if (written === undefined) {
-            return undefined;
-        }
-        const here = request.here;
+        const { here, text, offset } = request;
         const values = here?.on === 'value' ? here.attribute?.attribute?.enum : undefined;
-        if (!values) {
+        const start = here?.valueWordStart ?? offset;
+        if (!values || !isOfValue(text, start, offset)) {
             return undefined;
         }
         const items = [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
@@ -494,7 +495,7 @@ const attributeValues: Part = {
             kind: CompletionItemKind.Enum,
             detail: description,
         }));
-        return overWritten(items, request.text, request.offset, written);
+        return overWritten(items, text, start, offset);
     },
 };
 

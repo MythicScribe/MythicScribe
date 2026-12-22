@@ -111,8 +111,9 @@ export interface MechanicLineHere {
     attribute?: LineAttribute;
     /**
      * On a word of the value: where the word starts. Any word, not only the first of an entry: `2`
-     * in `Foo 2,Bar`. Blanks, a `,`, quotes, brackets and braces end a word, and what the value holds
-     * in quotes, or in brackets or braces that are not of an object, has none.
+     * in `Foo 2,Bar`. Blanks, a `,`, quotes, brackets and braces end a word. In quotes, or in
+     * brackets or braces that are not of an object, it is where one starts, written or not: after
+     * the last blank or `,`, or at their start.
      */
     valueWordStart?: number;
     /**
@@ -464,6 +465,8 @@ interface ValueFrame {
 interface SkipFrame {
     kind: 'skip';
     closer: string;
+    /** Where the word that is being skipped starts: after what opens it, a blank or a `,`. */
+    wordStart: number;
 }
 
 type Frame = ListFrame | ArgsFrame | ValueFrame | SkipFrame;
@@ -547,7 +550,12 @@ class Reader {
             case 'skip':
                 if (char === frame.closer) {
                     this.stack.pop();
-                } else if (frame.closer !== '"') {
+                    return;
+                }
+                if (isSpace(char) || char === ',') {
+                    frame.wordStart = this.at + 1;
+                }
+                if (frame.closer !== '"') {
                     this.skipOpened(char);
                 }
                 return;
@@ -564,7 +572,7 @@ class Reader {
     private skipOpened(char: string): boolean {
         const closer = { '{': '}', '[': ']', '"': '"' }[char];
         if (closer) {
-            this.stack.push({ kind: 'skip', closer });
+            this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1 });
         }
         return closer !== undefined;
     }
@@ -720,7 +728,9 @@ class Reader {
         if (char === '{' && frame.word) {
             const object = this.objectOf(frame.word);
             this.stack.push(
-                object ? { kind: 'args', object, written: [] } : { kind: 'skip', closer: '}' }
+                object
+                    ? { kind: 'args', object, written: [] }
+                    : { kind: 'skip', closer: '}', wordStart: this.at + 1 }
             );
             return true;
         }
@@ -883,6 +893,12 @@ class Reader {
                 return { on: 'object', object };
             }
         }
+        const valueWordStart =
+            frame.kind === 'skip'
+                ? frame.wordStart
+                : frame.kind === 'value'
+                  ? frame.word?.start
+                  : undefined;
         for (let i = this.stack.length - 1; i >= 0; i--) {
             const below = this.stack[i];
             if (below.kind === 'args') {
@@ -891,8 +907,7 @@ class Reader {
                     on: i === this.stack.length - 1 ? 'attribute' : 'value',
                     object: below.object,
                     attribute,
-                    ...(frame.kind === 'value' &&
-                        frame.word && { valueWordStart: frame.word.start }),
+                    ...(valueWordStart !== undefined && { valueWordStart }),
                 };
             }
             if (below.kind === 'list') {

@@ -315,6 +315,34 @@ function writtenSegments(text: string): WrittenSegment[] {
     return segments;
 }
 
+/** The segment that is being written at a column of a row, with its place in the row. */
+interface SegmentBeingWritten extends WrittenSegment {
+    /** The segments before it as written, with the `.` between them: none for the first. */
+    before?: string;
+}
+
+/**
+ * The segment that is being written at a column of a row, up to the end of the word at the column:
+ * none outside a placeholder or in an argument group.
+ */
+export function segmentBeingWritten(row: string, column: number): SegmentBeingWritten | undefined {
+    const open = row.slice(0, column).lastIndexOf('<') + 1;
+    const written = row.slice(open, column);
+    if (open === 0 || written.includes('>')) {
+        return undefined;
+    }
+    const { start } = writtenSegments(written).pop()!;
+    const typed = written.slice(start);
+    if (typed.lastIndexOf('{') > typed.lastIndexOf('}')) {
+        return undefined;
+    }
+    return {
+        start: open + start,
+        end: column + /^[\w:]*/.exec(row.slice(column))![0].length,
+        ...(start > 0 && { before: written.slice(0, start - 1) }),
+    };
+}
+
 /** A known segment of a written placeholder, with its place in the text. */
 export interface PlaceholderSegmentAt {
     node: PlaceholderNode;
@@ -421,25 +449,14 @@ export class Placeholders {
      * group.
      */
     completionsAt(row: string, column: number, inUse: NodesInUse): CompletionItem[] | undefined {
-        const before = row.slice(0, column);
-        const open = before.lastIndexOf('<');
-        if (open === -1) {
+        const segment = segmentBeingWritten(row, column);
+        if (!segment) {
             return undefined;
         }
-        const written = before.slice(open + 1);
-        if (written.includes('>')) {
-            return undefined;
-        }
-        const segments = writtenSegments(written);
-        const typed = segments.pop()!;
-        const typedText = written.slice(typed.start);
-        if (typedText.lastIndexOf('{') > typedText.lastIndexOf('}')) {
-            return undefined;
-        }
-        if (segments.length === 0) {
+        if (segment.before === undefined) {
             return this.root.generateCompletions(inUse);
         }
-        const read = this.parseWritten(written.slice(0, typed.start - 1), inUse);
+        const read = this.parseWritten(segment.before, inUse);
         return read.parsed
             ? read.segments[read.segments.length - 1].node.generateCompletions(inUse)
             : undefined;

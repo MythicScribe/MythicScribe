@@ -2,7 +2,7 @@ import * as assert from 'assert';
 
 import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
-import { rowAfter } from '../acceptedItem';
+import { rowAfter } from '../rowAfter';
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
@@ -466,6 +466,68 @@ suite('Schema completions', () => {
                     assert.strictEqual(taken(row('PL|'), 'PLAIN').trimEnd(), last('PLAIN'));
                 });
             }
+
+            test('after a prefix that no value has, a value leaves the prefix', () => {
+                for (const [, row] of PLACES) {
+                    const last = (value: string) => row(value).split('\n').at(-1)!;
+                    for (const prefix of ['mythic:', 'some.other:', 'mythic:other.']) {
+                        assert.strictEqual(
+                            taken(row(`${prefix}pl|`), 'PLAIN').trimEnd(),
+                            last(`${prefix}PLAIN`)
+                        );
+                    }
+                }
+            });
+
+            test('after such a prefix and one that a value has, a value takes the place of its own', () => {
+                assert.strictEqual(
+                    taken('  Value: mythic:stat.he|', 'stat.HEALTH'),
+                    '  Value: mythic:stat.HEALTH'
+                );
+            });
+
+            test('a prefix in other capital letters is that of the value', () => {
+                assert.strictEqual(
+                    taken('  Value: STAT.he|', 'stat.HEALTH'),
+                    '  Value: stat.HEALTH'
+                );
+            });
+
+            test('before the value, in its key or before its dash, no value', () => {
+                for (const row of [
+                    '  Val|ue: PLAIN',
+                    '  Value|: PLAIN',
+                    '  Values|: PLAIN',
+                    '  Tuple|: PLAIN',
+                    '  List:\n  |- PLAIN',
+                    '  List:\n  -|  PLAIN',
+                ]) {
+                    assertOffered(mob(row), schema, []);
+                }
+            });
+
+            test('between a dash and the blanks that end its row, the values', () => {
+                assert.strictEqual(taken('  List:\n  - |  ', 'PLAIN'), '  - PLAIN  ');
+            });
+
+            test('with a row below, a part of a tuple still writes the space before the next', () => {
+                assert.strictEqual(
+                    taken('  Tuple: PL|\n  Value: PLAIN', 'PLAIN'),
+                    '  Tuple: PLAIN '
+                );
+            });
+
+            test('before a next part of a tuple, a value writes no second space', () => {
+                assert.strictEqual(
+                    taken('  Tuple: PL| stat.HEALTH', 'PLAIN'),
+                    '  Tuple: PLAIN stat.HEALTH'
+                );
+                const row = mob('  Tuple: PL|AN stat.HEALTH');
+                assert.strictEqual(
+                    rowAfter(row, itemsAt(row, schema), 'PLAIN', 'replace'),
+                    '  Tuple: PLAIN stat.HEALTH'
+                );
+            });
 
             test('in quotes, the quotes stay', () => {
                 for (const quote of ['"', "'"]) {

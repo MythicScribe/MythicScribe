@@ -5,7 +5,7 @@ import {
     InsertTextFormat,
 } from 'vscode-languageserver-types';
 
-import { rangesOf } from './textPlaces';
+import { endOfValue, rangesOf } from './textPlaces';
 
 /** Asks the editor for completions again: a completion runs it when more is written after it. */
 export const retriggerCompletionsCommand: Command = {
@@ -32,29 +32,42 @@ export function snippet(
     };
 }
 
-/** The rest of a value after the cursor: up to a blank, or a character that ends a value. */
-const REST_OF_VALUE = /^[^\s,;"'=<>()[\]{}|&]*/;
-
 /**
- * The items of a value, each over the `written` part of it before the offset. With no range of its
- * own, an item goes over the word at the cursor, and in an editor a `.` or a `:` ends a word: after
- * `stat.he`, `stat.HEALTH` would write its prefix again. What is written of the value after the
- * offset (`rest`) stays, or goes too where the editor replaces it (`editor.suggest.insertMode`).
+ * The items of a value, each over what is written of it from `start` to the offset. With no range of
+ * its own, an item goes over the word at the cursor, and in an editor a `.` or a `:` ends a word:
+ * after `stat.he`, `stat.HEALTH` would write its prefix again. A prefix that no item has stays, as
+ * `minecraft:` before a material. What is written of the value after the offset, up to `end`, stays
+ * too, or goes where the editor replaces it (`editor.suggest.insertMode`).
  */
 export function overWritten(
     items: CompletionItem[],
     text: string,
+    start: number,
     offset: number,
-    written: string,
-    rest = REST_OF_VALUE
+    end = endOfValue(text, offset)
 ): CompletionItem[] {
-    const start = offset - written.length;
-    const after = rest.exec(text.substring(offset))?.[0] ?? '';
+    const from = start + lengthOfForeignPrefix(text.substring(start, offset), items);
     const rangeOf = rangesOf(text);
-    const insert = rangeOf(start, offset);
-    const replace = rangeOf(start, offset + after.length);
+    const insert = rangeOf(from, offset);
+    const replace = rangeOf(from, end);
     return items.map((item) => ({
         ...item,
         textEdit: { newText: item.insertText ?? item.label, insert, replace },
     }));
+}
+
+/**
+ * How long the prefix is that is written before a value and that none of the items has. A prefix
+ * ends with a `:` or a `.`, and can hold others: of `minecraft:ambient.ca`, before
+ * `ambient.cave`, only `minecraft:` is foreign.
+ */
+function lengthOfForeignPrefix(written: string, items: CompletionItem[]): number {
+    const lower = written.toLowerCase();
+    const end = Math.max(lower.lastIndexOf(':'), lower.lastIndexOf('.')) + 1;
+    const labels = end > 0 ? items.map(({ label }) => label.toLowerCase()) : [];
+    let from = 0;
+    while (from < end && !labels.some((label) => label.startsWith(lower.slice(from, end)))) {
+        from += lower.slice(from).search(/[:.]/) + 1;
+    }
+    return from;
 }

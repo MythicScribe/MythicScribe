@@ -21,6 +21,7 @@ import { outgoingMarkdown } from './outgoingUrls';
 import { schemaCompletionsAt } from './schemas/schemaCompletions';
 import { isInComment, rowAt, rowStart, symbolBefore } from './textPlaces';
 import { datasetsInUse } from './datasets/datasetsInUse';
+import { segmentBeingWritten } from './datasets/ScribePlaceholder';
 
 /** What the editor knows of a request besides its text. */
 export interface CompletionPlace {
@@ -64,8 +65,12 @@ const placeholders: Family = {
             return undefined;
         }
         const items = datasetsInUse().placeholders.completionsAt(row, column, nodes);
-        const written = row.slice(0, column).split(/[<.]/).at(-1)!;
-        return items && overWritten(items, text, offset, written, /^[\w:]*/);
+        const segment = segmentBeingWritten(row, column);
+        if (!items || !segment) {
+            return undefined;
+        }
+        const start = rowStart(text, offset);
+        return overWritten(items, text, start + segment.start, offset, start + segment.end);
     },
 };
 

@@ -18,7 +18,7 @@ import {
     SchemaElementTypes,
     type SchemaKeys,
 } from '../objectInfos';
-import { isAtFirstWord, rangesOf, rowAt, rowStart } from '../textPlaces';
+import { endOfValue, isAtFirstWord, rangesOf, rowAt, rowStart, spaceToAdd } from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
 import { datasetsInUse } from '../datasets/datasetsInUse';
 
@@ -193,13 +193,21 @@ function valueCompletions(
     { uri }: { uri?: string }
 ): CompletionItem[] | undefined {
     const found = findElement(place.text, line, schema, { uri, nodes: place.nodes });
-    if (!found?.element || !found.offered) {
+    if (!found?.element || !found.offered || isBeforeValue(place, found.valueStart)) {
         return undefined;
     }
     const value = place.before.substring(found.valueStart);
     // After a key, the spaces before the value are not part of it.
     const written = found.key ? value.trimStart() : value;
     return valuesOf(found.element, { ...place, written }, LAST);
+}
+
+/**
+ * Whether the cursor is before the value that starts at a column: in or before its key, or before
+ * its dash. In the blanks that end a row, after its dash, it is where a value can go.
+ */
+function isBeforeValue({ row, before }: ValuePlace, valueStart: number): boolean {
+    return before.length < valueStart && row.substring(before.length).trim() !== '';
 }
 
 /** The values of an element at a place, by its type. */
@@ -215,13 +223,13 @@ function valuesOf(
             return element.dataset ? enumValues(element.dataset, place, next) : undefined;
         case SchemaElementTypes.CSV: {
             // The values before the last comma are written already.
-            const values = withoutOpening(place.written).split(',');
-            const last = { ...place, written: values.pop()! };
+            const otherValues = withoutOpening(place.written).split(',');
+            const last = { ...place, written: otherValues.pop()! };
             const items = element.dataset
                 ? enumValues(element.dataset, last, next)
                 : listedValues(element.values, last, next);
-            const written = values.map((value) => value.trim().toLowerCase());
-            return items?.filter(({ label }) => !written.includes(label.toLowerCase()));
+            const others = otherValues.map((value) => value.trim().toLowerCase());
+            return items?.filter(({ label }) => !others.includes(label.toLowerCase()));
         }
         case SchemaElementTypes.LIST:
             return listValues(element, place, next);
@@ -252,7 +260,7 @@ function listValues(
     if (element.dataset || element.values) {
         if (isAtFirstWord(place.row, place.before)) {
             // Asked right after the dash, each value puts a space before itself.
-            const space = place.before.endsWith('-') && place.written === '' ? ' ' : '';
+            const space = place.written === '' ? spaceToAdd(place.before) : '';
             return element.dataset
                 ? enumValues(element.dataset, place, element.values ? ANOTHER : next, space)
                 : listedValues(element.values, place, next, space);
@@ -293,7 +301,7 @@ function wordsWritten(written: string): number {
 /**
  * The values of the part of a tuple that the cursor is in: the words written before the word at the
  * cursor count the parts before it. Each part but the last writes a space after its value and asks
- * for the next.
+ * for the next, unless a blank follows the value already.
  */
 function partValues(
     parts: SchemaElement[] | undefined,
@@ -305,8 +313,9 @@ function partValues(
     const written = place.written.split(/\s/).at(-1)!;
     const index = wordsWritten(place.written.slice(0, place.written.length - written.length));
     const part = parts[index];
+    const blankFollows = /[ \t]/.test(place.text.charAt(endOfValue(place.text, place.offset)));
     const hasNext = parts.length > index + 1;
-    return part && valuesOf(part, { ...place, written }, hasNext ? ANOTHER : LAST);
+    return part && valuesOf(part, { ...place, written }, hasNext && !blankFollows ? ANOTHER : LAST);
 }
 
 /**
@@ -348,7 +357,7 @@ function listedValues(
 
 /** The items of a value, over what is written of it. */
 function overValue(items: CompletionItem[], { text, offset, written }: ValuePlace) {
-    return overWritten(items, text, offset, withoutOpening(written));
+    return overWritten(items, text, offset - withoutOpening(written).length, offset);
 }
 
 function valueItem(
