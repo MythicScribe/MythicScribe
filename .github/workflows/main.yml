@@ -98,7 +98,7 @@ jobs:
       - name: Check the newest data changes no tracked file
         run: |
           if ! pnpm run check-generated .; then
-            echo "::error::The newest Published datasets change the files above, in more than the Minecraft versions that package.json lists. Run 'pnpm run scripts', commit, and tag that commit again (see docs/releasing.md)"
+            echo "::error::The check above failed. If the newest Published datasets change files, in more than the Minecraft versions that package.json lists, run 'pnpm run scripts', commit, and tag that commit again (see docs/releasing.md)"
             exit 1
           fi
           echo "The newest Published datasets change no tracked file, but for the Minecraft versions that the package.json of the .vsix can list and the commit does not"

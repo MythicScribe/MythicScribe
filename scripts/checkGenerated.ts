@@ -2,7 +2,8 @@
 // ones of the commit, but for the menu of `MythicScribe.minecraftVersion` in package.json, which
 // newer Published datasets change with no commit: packaging writes it (CONTRIBUTING.md). With
 // paths, it checks every file under them in place of the generated ones: `.` is the whole
-// checkout. It exits 1 when a file differs or git does not have it, and shows the difference.
+// checkout. It exits 1 when a file differs or git does not have it, and shows the difference;
+// 2 when it cannot run.
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -101,6 +102,6 @@ if (require.main === module) {
         process.exitCode = check(paths.length > 0 ? paths : GENERATED_FILES);
     } catch (error) {
         console.error(messageOf(error));
-        process.exitCode = 1;
+        process.exitCode = 2;
     }
 }

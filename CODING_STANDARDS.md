@@ -16,7 +16,7 @@ Names, comments and test names use the words of [GLOSSARY.md](GLOSSARY.md) and n
 
 ## What users notice goes in the changelog and the wiki
 
-A change to what a user sees (a suggestion, a hover, a warning, a Link, a setting) has a line in `CHANGELOG.md`, and makes true, in the same change, the page of `wiki/` that describes it (MythicScribe's wiki, [ADR 0008](docs/adr/0008-mythicscribes-wiki-is-written-in-the-repo-and-published-at-release.md)). Flag a line that claims a change no user reaches with the bundled data: for a fix in a dataset's code, check in `datasets-v4.json` that some entry takes that path. A Minecraft version that comes with the Published datasets gets no line: installed extensions get it with no release.
+A change to what a user sees (a suggestion, a hover, a warning, a Link, a setting) has a line in `CHANGELOG.md`, and makes true, in the same change, the page of `wiki/` that describes it (MythicScribe's wiki, [ADR 0008](docs/adr/0008-mythicscribes-wiki-is-written-in-the-repo-and-published-at-release.md)). Flag a line that claims a change no user reaches with the bundled data: for a fix in a dataset's code, check in `datasets-v4.json` that some entry takes that path. A Minecraft version that comes with the Published datasets gets no line: installed extensions get its data with no release.
 
 ## A fixed bug has a test that failed before
 
