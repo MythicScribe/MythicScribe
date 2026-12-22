@@ -5,7 +5,7 @@
     <a href="https://github.com/MythicScribe/MythicScribe/releases">
       <img alt="GitHub Release" src="https://img.shields.io/github/v/release/MythicScribe/MythicScribe">
     </a>
-    <a href="https://github.com/MythicScribe/MythicScribe/blob/master/LICENSE.txt">
+    <a href="https://github.com/MythicScribe/MythicScribe/blob/main/LICENSE.txt">
       <img alt="GitHub License" src="https://img.shields.io/github/license/MythicScribe/MythicScribe">
     </a>
 </div>
@@ -44,28 +44,28 @@ It provides hover text with information about the pointed object and offers auto
 # Features
 
 ## Syntax Highlighting
-![Syntax Highlighting Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/syntax-highlighting-demo.png)
+![Syntax Highlighting Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/syntax-highlighting-demo.png)
 
 ## Autocompletions
-![Autocompletion Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/autocompletion-demo.gif)
-![Autocompletion Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/autocompletion2-demo.gif)
-![Color Picker](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/ColorPicker-demo.gif)
+![Autocompletion Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/autocompletion-demo.gif)
+![Autocompletion Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/autocompletion2-demo.gif)
+![Color Picker](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/ColorPicker-demo.gif)
 
 ## Hover Information
-![Hover Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/hover-demo.gif)
+![Hover Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/hover-demo.gif)
 
 ## Formatter
-![Formatter Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/formatter-demo.gif)
+![Formatter Demo](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/formatter-demo.gif)
 
 ## File Parser
 ### Go To Definition
-![Go To Definition](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/GoToDefinition-demo.gif)
+![Go To Definition](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/GoToDefinition-demo.gif)
 ### Created Skill/Mobs/Items/Stats Autocompletions
-![Node Autocompletions](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/NodeAutocompletion-demo.gif)
+![Node Autocompletions](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/NodeAutocompletion-demo.gif)
 
 ## Config Visualization
-![Node Graph](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/NodeGraph-demo.gif)
-![Node Go To Definition](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/master/demos/NodeDefinition-demo.gif)
+![Node Graph](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/NodeGraph-demo.gif)
+![Node Go To Definition](https://raw.githubusercontent.com/MythicScribe/MythicScribe/refs/heads/main/demos/NodeDefinition-demo.gif)
 
 
 # Documentation
@@ -86,9 +86,9 @@ MythicScribe's wiki explains what the README does not:
 
 # Dev Builds
 
-A dev build is the extension as it is on `master`, or on a pull request, before a release. Install it with `Extensions: Install from VSIX...`.
-- The newest dev build is always [mythicscribe-dev.vsix](https://github.com/MythicScribe/MythicScribe/releases/download/dev/mythicscribe-dev.vsix), on the [Dev Build release](https://github.com/MythicScribe/MythicScribe/releases/tag/dev): the newest commit on `master` whose checks passed.
-- Each commit on `master` and each pull request also has its build as an artifact of its [CI run](https://github.com/MythicScribe/MythicScribe/actions/workflows/ci.yml). Downloading an artifact needs a GitHub login; it comes zipped, with the .vsix inside, and expires after 90 days.
+A dev build is the extension as it is on `main`, or on a pull request, before a release. Install it with `Extensions: Install from VSIX...`.
+- The newest dev build is always [mythicscribe-dev.vsix](https://github.com/MythicScribe/MythicScribe/releases/download/dev/mythicscribe-dev.vsix), on the [Dev Build release](https://github.com/MythicScribe/MythicScribe/releases/tag/dev): the newest commit on `main` whose checks passed.
+- Each commit on `main` and each pull request also has its build as an artifact of its [CI run](https://github.com/MythicScribe/MythicScribe/actions/workflows/ci.yml). Downloading an artifact needs a GitHub login; it comes zipped, with the .vsix inside, and expires after 90 days.
 
 How dev builds are published: [docs/releasing.md](docs/releasing.md#dev-builds).
 

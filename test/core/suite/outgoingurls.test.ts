@@ -76,7 +76,7 @@ suite('An outgoing URL', () => {
 
     // The changelog prompt opens one: MythicScribe's own site needs no tags to count its visits.
     test("to MythicScribe's own GitHub gets no tags, and no bare ?", () => {
-        const changelog = 'https://github.com/MythicScribe/MythicScribe/blob/master/CHANGELOG.md';
+        const changelog = 'https://github.com/MythicScribe/MythicScribe/blob/main/CHANGELOG.md';
         assert.strictEqual(outgoingUrl(changelog, fromCommand), changelog);
         assert.strictEqual(
             outgoingUrl(`${changelog}#unreleased`, fromCommand),
