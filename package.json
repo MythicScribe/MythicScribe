@@ -274,7 +274,7 @@
         "MythicScribe.enableShortcuts": {
           "title": "Enable Shortcuts",
           "type": "boolean",
-          "default": "true",
+          "default": true,
           "description": "Enable text shortcuts for MythicMobs files."
         },
         "MythicScribe.enableEmptyBracketsAutomaticRemoval": {
