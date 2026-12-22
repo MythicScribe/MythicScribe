@@ -9,7 +9,7 @@ export const DESCRIPTION_WITH_LINKS =
     '[the materials](https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Material.html), ' +
     '<img src="https://i.imgur.com/yOc8Hnm.gif" alt="Totem">, ' +
     '[its attributes](https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Skills/Mechanics/damage#attributes) ' +
-    'and [the changelog](https://github.com/MythicScribe/MythicScribe/blob/master/CHANGELOG.md).';
+    'and [the changelog](https://github.com/MythicScribe/MythicScribe/blob/main/CHANGELOG.md).';
 
 /** `DESCRIPTION_WITH_LINKS` as it is shown in a hover or a completion: every link tagged but ours. */
 export function taggedFor(content: ShownInMarkdown): string {
@@ -19,6 +19,6 @@ export function taggedFor(content: ShownInMarkdown): string {
         `[the materials](https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Material.html${tags}), ` +
         '<img src="https://i.imgur.com/yOc8Hnm.gif" alt="Totem">, ' +
         `[its attributes](https://git.lumine.io/mythiccraft/MythicMobs/-/wikis/Skills/Mechanics/damage${tags}#attributes) ` +
-        'and [the changelog](https://github.com/MythicScribe/MythicScribe/blob/master/CHANGELOG.md).'
+        'and [the changelog](https://github.com/MythicScribe/MythicScribe/blob/main/CHANGELOG.md).'
     );
 }
