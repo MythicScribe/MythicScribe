@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs are local Markdown files under `.scratch/`. How a ticket closes, and how a branch lands on `main`: see `docs/agents/issue-tracker.md`.
+Issues and specs are local Markdown files under `.scratch/`. How a ticket closes, how to name an integration branch, and how it lands on `main`: see `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
