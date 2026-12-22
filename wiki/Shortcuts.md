@@ -24,7 +24,7 @@ becomes
 
 | Type | Writes |
 | --- | --- |
-| none | `integer` |
+| none | `INTEGER` |
 | `i` | `INTEGER` |
 | `f` | `FLOAT` |
 | `d` | `DOUBLE` |
