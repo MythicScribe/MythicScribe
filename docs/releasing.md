@@ -12,7 +12,7 @@ Steps, in order:
 
 ## The frozen `master` branch
 
-The default branch is `main`. `master`, its name before, is still on GitHub, frozen where `main` began: nothing is merged or pushed there. Do not delete or rename it. The versions up to 1.7.8 download their data from its `data/` folder, and their README on the Marketplace shows images from its `demos/`, through `raw.githubusercontent.com`, which does not redirect the files of a renamed branch.
+The default branch is `main`. `master`, its name before, is still on GitHub, frozen where `main` began: nothing is merged or pushed there. Do not delete or rename it. The versions up to 1.7.8 download their data from its `data/` folder, and their README shows images from its `demos/`, through `raw.githubusercontent.com`, which does not redirect the files of a renamed branch.
 
 ## MythicScribe's wiki
 
