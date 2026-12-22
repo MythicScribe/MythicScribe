@@ -42,6 +42,8 @@ pnpm test
 
 This builds, then downloads about 1 GB of VS Code into `.vscode-test/` the first time. To share one copy between several checkouts, set `VSCODE_TEST_CACHE` to a shared folder. VS Code prints many unrelated errors during the run: search the output for `passing|failing`.
 
+While you work on one suite, set `TEST_GREP` to run only the tests whose full title, with those of the suites around it, matches that regular expression: `TEST_GREP='The graph view' pnpm test`, or in PowerShell `$env:TEST_GREP = 'The graph view'; pnpm test`, which keeps it set until `Remove-Item Env:TEST_GREP`.
+
 To time the extension's start and each step of its scan on a folder of config files, in that VS Code, run `pnpm run bench:scan -- <folder> [--runs N]` ([scripts/bench/scan.ts](scripts/bench/scan.ts)).
 
 The tests under `test/web/` run the web build in VS Code for the Web, in a headless Chromium (see [Set up](#set-up)):

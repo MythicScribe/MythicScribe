@@ -35,6 +35,12 @@ export async function run(): Promise<void> {
     // before Mocha stops the test: up to six of 5 s. Keep `.vscode-test.mjs` in step.
     mocha.timeout(TEST_TIMEOUT);
 
+    // Only the tests whose title matches, to work on one suite: CONTRIBUTING.md, "Test".
+    const { TEST_GREP } = process.env;
+    if (TEST_GREP) {
+        mocha.grep(TEST_GREP);
+    }
+
     // Get the path to the test files
     const testsRoot = path.resolve(__dirname, '../test/suite');
     // Log every file in the testsRoot directory
@@ -51,9 +57,11 @@ export async function run(): Promise<void> {
     return new Promise((resolve, reject) => {
         try {
             // Run the tests
-            mocha.run((failures) => {
+            const runner = mocha.run((failures) => {
                 if (failures > 0) {
                     reject(new Error(`${failures} tests failed.`));
+                } else if (runner.total === 0) {
+                    reject(new Error(`No test matches TEST_GREP: ${TEST_GREP}`));
                 } else {
                     resolve();
                 }
