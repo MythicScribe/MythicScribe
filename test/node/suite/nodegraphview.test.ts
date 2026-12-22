@@ -80,7 +80,11 @@ suite('The graph view', () => {
         return uri;
     }
 
-    /** Shows the document, and waits until Go to Definition finds the Node named at `at`. */
+    /**
+     * Shows the document, and waits until Go to Definition finds the Node named at `at`. The Link is
+     * read from the text on screen, so that Node is in the store, but those of the document itself
+     * may not be: {@link inStore} waits for them.
+     */
     async function scanned(uri: vscode.Uri, at: vscode.Position): Promise<void> {
         const document = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(document);
@@ -181,6 +185,26 @@ suite('The graph view', () => {
         return pick;
     }
 
+    /**
+     * Waits until the store has the Nodes of these ids, which a graph of every Node shows as in
+     * scope, and forgets what that graph posted. A Node that is only named is in no scope.
+     */
+    async function inStore(...ids: string[]): Promise<void> {
+        await openGraph();
+        send('setScope', 'all');
+        await waitFor(
+            `the store to have ${ids.join(', ')}`,
+            () => {
+                send('refresh');
+                return latest()
+                    .data.nodes.filter(({ data }) => data.bucket === 'inScope')
+                    .map(({ data }) => data.id);
+            },
+            (found) => ids.every((id) => found.includes(id))
+        );
+        posted = [];
+    }
+
     /** Opens the graph, and chooses the selected document as its scope in the left panel. */
     async function showGraph(): Promise<void> {
         await openGraph();
@@ -219,6 +243,7 @@ suite('The graph view', () => {
         // The scan runs in the background: wait until it knows the Links to the horse and the foal.
         await scanned(files[0], new vscode.Position(3, 10));
         await scanned(rider, new vscode.Position(2, 10));
+        await inStore('mob_GraphRider');
 
         await showGraph();
 
@@ -452,6 +477,7 @@ suite('The graph view', () => {
             'KeptRider:\n  Skills:\n  - skill:KeptSkill\n'
         );
         await scanned(rider, new vscode.Position(2, 12));
+        await inStore('mob_KeptRider');
         await showGraph();
         assert.ok(nodeIds(latest()).includes('metaskill_KeptSkill'), nodeIds(latest()).join());
 
@@ -480,7 +506,7 @@ suite('The graph view', () => {
             'DropSkill:\n  # @mob: DropMinion\n  Skills:\n  - delay 1\n'
         );
         const rider = await createFile('mobs/graphdroprider.yml', 'DropRider:\n  Health: 1\n');
-        await scanned(skill, new vscode.Position(1, 12));
+        await inStore('metaskill_DropSkill', 'mob_DropMinion', 'mob_DropRider');
         // Both stay open: a preview tab would give its place to the next document.
         for (const uri of [skill, rider]) {
             const document = await vscode.workspace.openTextDocument(uri);
@@ -515,6 +541,7 @@ suite('The graph view', () => {
         );
         await scanned(files[0], new vscode.Position(1, 10));
         await scanned(rider, new vscode.Position(1, 10));
+        await inStore('mob_KeptHorseman');
         await showGraph();
         send('discoverNode', { registry: 'mob', label: 'KeptHorse' });
         assert.ok(nodeIds(latest()).includes('mob_KeptFoal'), nodeIds(latest()).join());
@@ -539,6 +566,7 @@ suite('The graph view', () => {
         const other = await createFile('mobs/graphother.yml', 'OtherMob:\n  Health: 1\n');
         const chosen = await createFile('mobs/graphchosen.yml', 'ChosenMob:\n  Mount: OtherMob\n');
         await scanned(chosen, new vscode.Position(1, 10));
+        await inStore('mob_ChosenMob');
         await showGraph();
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(other));
 
@@ -708,7 +736,7 @@ suite('The graph view', () => {
                 'mobs/graphspeaker.yml',
                 'GraphSpeaker:\n  # @dialog: GraphTalk\n  Health: 1\n'
             );
-            // Go to Definition finds the dialog once the scan has read both files.
+            // Go to Definition finds the dialog once its file is read.
             await scanned(speaker, new vscode.Position(1, 16));
             await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(dialog));
 
@@ -847,6 +875,7 @@ suite('The graph view', () => {
                 'GraphShouter:\n  # @dialog: GRAPHCASE\n  Health: 1\n'
             );
             await scanned(speaker, new vscode.Position(1, 16));
+            await inStore('mob_GraphShouter');
 
             await showGraph();
 
