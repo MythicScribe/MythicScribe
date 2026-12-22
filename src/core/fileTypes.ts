@@ -14,7 +14,8 @@ const EXTENSION = '\\.(yaml|yml|txt)$';
 export function getFileRegex({ folder, file, identifiers }: FileType): string {
     const places: string[] = [];
     if (folder) {
-        places.push(SEPARATOR + anyCase(escaped(folder)) + SEPARATOR);
+        const path = folder.split('/').map((name) => anyCase(escaped(name)));
+        places.push(SEPARATOR + path.join(SEPARATOR) + SEPARATOR);
     }
     if (file) {
         const path = escaped(file.replace(/\.\w+$/, '')).replaceAll('/', SEPARATOR);

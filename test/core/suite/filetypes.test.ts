@@ -50,6 +50,18 @@ suite('File types', () => {
         assert.ok(matches({ identifiers: ['c++'] }, '/MythicMobs/Files/x.C++.yml'));
     });
 
+    test('a nested folder, with the separators of any platform and its words in either case', () => {
+        const regex = new RegExp(
+            getFileRegex({ title: 'Zzz', plugin: 'Zzz', folder: 'Scripts/triggers' })
+        );
+        assert.match('C:\\MythicMobs\\Scripts\\triggers\\x.yml', regex);
+        assert.match('/MythicMobs/Scripts/triggers/x.yml', regex);
+        assert.match('/MythicMobs/Scripts/Triggers/x.yml', regex);
+        assert.match('/MythicMobs/scripts/triggers/x.yml', regex);
+        assert.doesNotMatch('/MythicMobs/Scripts/x.yml', regex);
+        assert.doesNotMatch('/MythicMobs/Scripts/old/triggers/x.yml', regex);
+    });
+
     suite('with a pattern of the settings that is no regex', () => {
         const mobs = 'file:///w/MythicMobs/Mobs/a.yml';
         const skills = 'file:///w/MythicMobs/Skills/a.yml';
