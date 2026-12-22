@@ -656,7 +656,7 @@
                             "$ref": "#/$defs/IconCredits"
                         }
                     ],
-                    "description": "Whom the picture is owed to, which MythicScribe shows."
+                    "description": "Whom the picture is owed to. It stays in the data: MythicScribe does not show\nit."
                 }
             },
             "required": [

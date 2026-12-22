@@ -413,7 +413,8 @@ export interface Icon {
      */
     color?: string;
     /**
-     * Whom the picture is owed to, which MythicScribe shows.
+     * Whom the picture is owed to. It stays in the data: MythicScribe does not show
+     * it.
      */
     credits?: IconCredits;
 }
