@@ -173,6 +173,7 @@ suite('Links in the editor', () => {
                 (line) => line !== 'Ask:'
             );
             assert.strictEqual(written, '# @mechanic  ');
+            assert.match(document.lineAt(6).text, /^# @param \{ParameterType\} who /);
         });
 
         test('Go to Definition lists each file that defines the name', async () => {

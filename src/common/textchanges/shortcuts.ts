@@ -63,7 +63,7 @@ const mechanicShortcuts: { [key: string]: MechanicShortcut } = {
 
 function shortcutSetVariable(match: RegExpMatchArray): vscode.SnippetString {
     let scope = 'skill';
-    let type = 'integer';
+    let type = 'INTEGER';
     const name = match[3];
 
     switch (match[1]) {
