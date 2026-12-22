@@ -805,6 +805,7 @@
     "openweb": "pnpm run compile && vscode-test-web --extensionPath .",
     "scripts": "tsx ./scripts/preScripts.ts && tsx ./scripts/runScripts.ts",
     "data": "tsx ./scripts/downloadDatasets.ts",
+    "check": "tsx ./scripts/check.ts",
     "check-configs": "tsx ./scripts/checkConfigs.ts",
     "check-generated": "tsx ./scripts/checkGenerated.ts",
     "check-vsix": "tsx ./scripts/checkVsix.ts",

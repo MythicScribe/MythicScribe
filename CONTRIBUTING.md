@@ -66,7 +66,13 @@ It scans the folder as the extension scans a workspace ([scripts/checkConfigs.ts
 
 ## Check before you push
 
-The list of checks is the steps of the `checks` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) up to `Upload the coverage report`; the steps after it build the dev build ([docs/releasing.md](docs/releasing.md)). Each command of a check also runs locally.
+```
+pnpm run check
+```
+
+This runs every check of CI ([scripts/check.ts](scripts/check.ts)), and prints how each one ended and, for one that failed, the file with its output. The tests need Chromium (see [Set up](#set-up)) and, on Linux, `xvfb-run`. They do not start when a check before them failed.
+
+The list of checks is the steps of the `checks` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) up to `Upload the coverage report`; the steps after it build the dev build ([docs/releasing.md](docs/releasing.md)). A step added to the list goes into `scripts/check.ts` too: a test holds the two equal. Each command of a check also runs by itself, off Linux without `xvfb-run -a`.
 
 CI also runs on `main` once a day, and on demand from the Actions tab, because each run tests the newest `datasets-v4.json`: a new build can break `main` with no push to show it. GitHub mails a failed scheduled run to whoever last changed the `cron` line, and turns the schedule off after 60 days with no activity in the repo. When that happens, turn it back on from the workflow's page in the Actions tab.
 
