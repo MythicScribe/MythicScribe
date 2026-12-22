@@ -2,6 +2,7 @@ import * as assert from 'assert';
 
 import { type CompletionItem, MarkupKind } from 'vscode-languageserver-types';
 
+import { rowAfter } from '../acceptedItem';
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { DESCRIPTION_WITH_LINKS, taggedFor } from '../linksInDescriptions';
@@ -38,7 +39,10 @@ function again(label: string, insertText = label): Shown {
 }
 
 function shown(item: CompletionItem): Shown {
-    const result: Shown = { label: item.label, insertText: item.insertText ?? item.label };
+    const result: Shown = {
+        label: item.label,
+        insertText: item.textEdit?.newText ?? item.insertText ?? item.label,
+    };
     if (item.command) {
         result.command = item.command.command;
     }
@@ -395,6 +399,105 @@ suite('Schema completions', () => {
 
         test('on a list of mechanic lines, nothing', () => {
             assertOffered(mob('  Skills:\n  - |'), mobSchema, []);
+        });
+
+        suite('over what is written of the value', () => {
+            const PREFIXED = 'schemacompletionsprefixed';
+            const schema = schemaOf({
+                Value: { type: 'enum', enum: PREFIXED, description: '' },
+                Values: { type: 'csv', of: PREFIXED, description: '' },
+                List: { type: 'list', of: PREFIXED, description: '' },
+                Pairs: { type: 'list', of: PREFIXED, values: ['1', '2'], description: '' },
+                Tuple: {
+                    type: 'tuple',
+                    description: '',
+                    parts: [
+                        { type: 'enum', enum: PREFIXED, description: '' },
+                        { type: 'enum', enum: PREFIXED, description: '' },
+                    ],
+                },
+            });
+            suiteSetup(() =>
+                useDatasets({
+                    enums: {
+                        [COLOR]: listing('RED', 'BLUE'),
+                        [PREFIXED]: {
+                            parts: [
+                                { source: 'values', values: ['HEALTH'], prefix: 'stat.' },
+                                { source: 'values', values: ['sharpness'], prefix: 'minecraft:' },
+                                { source: 'values', values: ['PLAIN'] },
+                            ],
+                        },
+                    },
+                })
+            );
+            suiteTeardown(() => useDatasets({ enums: { [COLOR]: listing('RED', 'BLUE') } }));
+
+            /** The row once the item of the label is taken, as an editor that inserts writes it. */
+            const taken = (row: string, label: string) =>
+                rowAfter(mob(row), itemsAt(mob(row), schema), label);
+
+            const PLACES: [string, (value: string) => string][] = [
+                ['after a key', (value) => `  Value: ${value}`],
+                ['in a csv', (value) => `  Values: ${value}`],
+                ['in a csv, after a comma', (value) => `  Values: other, ${value}`],
+                ['in a list', (value) => `  List:\n  - ${value}`],
+                ['in the first value of a pair', (value) => `  Pairs:\n  - ${value}`],
+                ['in the first part of a tuple', (value) => `  Tuple: ${value}`],
+                ['in the next part of a tuple', (value) => `  Tuple: PLAIN ${value}`],
+            ];
+            for (const [where, row] of PLACES) {
+                const last = (value: string) => row(value).split('\n').at(-1)!;
+
+                test(`${where}, a value takes the place of its prefix`, () => {
+                    for (const written of ['', 'stat.', 'stat.he']) {
+                        assert.strictEqual(
+                            taken(row(`${written}|`), 'stat.HEALTH').trimEnd(),
+                            last('stat.HEALTH')
+                        );
+                    }
+                    assert.strictEqual(
+                        taken(row('minecraft:sh|'), 'minecraft:sharpness').trimEnd(),
+                        last('minecraft:sharpness')
+                    );
+                });
+
+                test(`${where}, a value with no prefix takes the place of its start`, () => {
+                    assert.strictEqual(taken(row('PL|'), 'PLAIN').trimEnd(), last('PLAIN'));
+                });
+            }
+
+            test('in quotes, the quotes stay', () => {
+                for (const quote of ['"', "'"]) {
+                    const inQuotes = (value: string) => `${quote}${value}${quote}`;
+                    for (const place of ['  Value: ', '  Values: ', '  List:\n  - ']) {
+                        assert.strictEqual(
+                            taken(place + inQuotes('stat.he|'), 'stat.HEALTH'),
+                            place.split('\n').at(-1) + inQuotes('stat.HEALTH')
+                        );
+                    }
+                }
+            });
+
+            test('in the middle of a value, it is over the start, or over all where the editor replaces', () => {
+                const row = mob('  Value: stat.HE|ALTH # why');
+                const items = itemsAt(row, schema);
+                assert.strictEqual(
+                    rowAfter(row, items, 'stat.HEALTH'),
+                    '  Value: stat.HEALTHALTH # why'
+                );
+                assert.strictEqual(
+                    rowAfter(row, items, 'stat.HEALTH', 'replace'),
+                    '  Value: stat.HEALTH # why'
+                );
+            });
+
+            test('in a quoted csv, the values not written yet', () => {
+                const labels = itemsAt(mob('  Values: "PLAIN,|"'), schema)?.map(
+                    ({ label }) => label
+                );
+                assert.deepStrictEqual(labels, ['stat.HEALTH', 'minecraft:sharpness']);
+            });
         });
     });
 });

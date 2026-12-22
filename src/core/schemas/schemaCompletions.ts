@@ -7,7 +7,7 @@
  */
 import { type CompletionItem, CompletionItemKind, MarkupKind } from 'vscode-languageserver-types';
 
-import { snippet } from '../completionCommands';
+import { overWritten, snippet } from '../completionCommands';
 import type { NodesInUse } from '../mythicnodes/nodesInUse';
 import {
     getKeySchema,
@@ -18,7 +18,7 @@ import {
     SchemaElementTypes,
     type SchemaKeys,
 } from '../objectInfos';
-import { rangesOf, rowAt, rowStart, spaceAfterDash } from '../textPlaces';
+import { isAtFirstWord, rangesOf, rowAt, rowStart } from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
 import { datasetsInUse } from '../datasets/datasetsInUse';
 
@@ -46,7 +46,8 @@ export function schemaCompletionsAt(
         return undefined;
     }
     const before = row.substring(0, offset - rowStart(text, offset));
-    return valueCompletions(text, line, { row, before, written: '', nodes }, schema, place);
+    const valuePlace = { text, offset, row, before, written: '', nodes };
+    return valueCompletions(line, valuePlace, schema, place);
 }
 
 // --- A new row ---
@@ -161,11 +162,16 @@ function afterKey(element: SchemaElement, indentation: string): [CompletionItemK
 
 /** Where values are asked for: the row up to the cursor, and its written value. */
 interface ValuePlace {
+    text: string;
+    offset: number;
     /** The whole row. */
     row: string;
     /** The row up to the cursor. */
     before: string;
-    /** The value written up to the cursor, after the key or the dash of the row. */
+    /**
+     * The value written up to the cursor, after the key or the dash of the row. For an item of a csv
+     * or a part of a tuple, only what is written of that one.
+     */
     written: string;
     /** The Nodes in use, which the values of a Composed Enum come from. */
     nodes: NodesInUse;
@@ -181,19 +187,18 @@ const LAST: Next = { suffix: '', again: false };
 const ANOTHER: Next = { suffix: ' ', again: true };
 
 function valueCompletions(
-    text: string,
     line: number,
     place: ValuePlace,
     schema: Schema,
     { uri }: { uri?: string }
 ): CompletionItem[] | undefined {
-    const found = findElement(text, line, schema, { uri, nodes: place.nodes });
+    const found = findElement(place.text, line, schema, { uri, nodes: place.nodes });
     if (!found?.element || !found.offered) {
         return undefined;
     }
     const value = place.before.substring(found.valueStart);
     // After a key, the spaces before the value are not part of it.
-    const written = found.key ? value.trim() : value;
+    const written = found.key ? value.trimStart() : value;
     return valuesOf(found.element, { ...place, written }, LAST);
 }
 
@@ -205,18 +210,17 @@ function valuesOf(
 ): CompletionItem[] | undefined {
     switch (element.type) {
         case SchemaElementTypes.BOOLEAN:
-            return listedValues(['true', 'false'], '', next);
+            return listedValues(['true', 'false'], place, next);
         case SchemaElementTypes.ENUM:
-            return element.dataset ? enumValues(element.dataset, '', next, place.nodes) : undefined;
+            return element.dataset ? enumValues(element.dataset, place, next) : undefined;
         case SchemaElementTypes.CSV: {
-            const items = element.dataset
-                ? enumValues(element.dataset, '', next, place.nodes)
-                : listedValues(element.values, '', next);
             // The values before the last comma are written already.
-            const written = place.written
-                .split(',')
-                .slice(0, -1)
-                .map((value) => value.trim().toLowerCase());
+            const values = withoutOpening(place.written).split(',');
+            const last = { ...place, written: values.pop()! };
+            const items = element.dataset
+                ? enumValues(element.dataset, last, next)
+                : listedValues(element.values, last, next);
+            const written = values.map((value) => value.trim().toLowerCase());
             return items?.filter(({ label }) => !written.includes(label.toLowerCase()));
         }
         case SchemaElementTypes.LIST:
@@ -224,8 +228,13 @@ function valuesOf(
         case SchemaElementTypes.ENTRY_LIST:
             return partValues(element.entries, place);
         default:
-            return listedValues(element.values, '', next);
+            return listedValues(element.values, place, next);
     }
+}
+
+/** What is written of a value, without the blanks, the quote or the bracket that open it. */
+function withoutOpening(written: string): string {
+    return written.replace(/^[\s["']+/, '');
 }
 
 /**
@@ -241,14 +250,17 @@ function listValues(
         return sectionOptions(element.keys);
     }
     if (element.dataset || element.values) {
-        const space = spaceAfterDash(place.row, place.before);
-        if (space !== undefined) {
+        if (isAtFirstWord(place.row, place.before)) {
+            // Asked right after the dash, each value puts a space before itself.
+            const space = place.before.endsWith('-') && place.written === '' ? ' ' : '';
             return element.dataset
-                ? enumValues(element.dataset, space, element.values ? ANOTHER : next, place.nodes)
-                : listedValues(element.values, space, next);
+                ? enumValues(element.dataset, place, element.values ? ANOTHER : next, space)
+                : listedValues(element.values, place, next, space);
         }
-        const afterFirst = /\s$/.test(place.before) && wordsWritten(place) === 1;
-        return element.dataset && afterFirst ? listedValues(element.values, '', next) : undefined;
+        const afterFirst = /\s$/.test(place.before) && wordsWritten(place.written) === 1;
+        return element.dataset && afterFirst
+            ? listedValues(element.values, { ...place, written: '' }, next)
+            : undefined;
     }
     return partValues(element.entries, place);
 }
@@ -266,7 +278,7 @@ function sectionOptions(keys: SchemaKeys): CompletionItem[] {
 }
 
 /** How many words, separated by spaces, are written. A group in braces is part of its word. */
-function wordsWritten({ written }: ValuePlace): number {
+function wordsWritten(written: string): number {
     return (
         written
             // Each `{` up to its next `}` goes. A `{` with no `}` after it keeps the rest of the
@@ -279,8 +291,9 @@ function wordsWritten({ written }: ValuePlace): number {
 }
 
 /**
- * The values of the part of a tuple that the cursor is in: the words written count the parts
- * before it. Each part but the last writes a space after its value and asks for the next.
+ * The values of the part of a tuple that the cursor is in: the words written before the word at the
+ * cursor count the parts before it. Each part but the last writes a space after its value and asks
+ * for the next.
  */
 function partValues(
     parts: SchemaElement[] | undefined,
@@ -289,41 +302,53 @@ function partValues(
     if (!parts?.length) {
         return undefined;
     }
-    const index = wordsWritten(place);
+    const written = place.written.split(/\s/).at(-1)!;
+    const index = wordsWritten(place.written.slice(0, place.written.length - written.length));
     const part = parts[index];
     const hasNext = parts.length > index + 1;
-    return part && valuesOf(part, place, hasNext ? ANOTHER : LAST);
+    return part && valuesOf(part, { ...place, written }, hasNext ? ANOTHER : LAST);
 }
 
-/** The values of an Enum, with the Nodes in use, each with its description. */
+/**
+ * The values of an Enum, with the Nodes in use, each with its description, after the space that goes
+ * before it, if any.
+ */
 function enumValues(
     enumName: string,
-    prefix: string,
+    place: ValuePlace,
     next: Next,
-    nodes: NodesInUse
+    space = ''
 ): CompletionItem[] | undefined {
     const dataset = datasetsInUse().enums.getEnum(enumName);
     if (!dataset) {
         return undefined;
     }
-    return [...dataset.getDataset(nodes)].map(([value, { description }]) => {
+    const items = [...dataset.getDataset(place.nodes)].map(([value, { description }]) => {
         const kind = next.again ? CompletionItemKind.EnumMember : CompletionItemKind.Enum;
-        const item = valueItem(value, kind, prefix + value, next);
+        const item = valueItem(value, kind, space + value, next);
         item.detail = description;
         return item;
     });
+    return overValue(items, place);
 }
 
-/** The values that an element lists, in their order. */
+/** The values that an element lists, in their order, after the space that goes before each, if any. */
 function listedValues(
     values: string[] | undefined,
-    prefix: string,
-    next: Next
+    place: ValuePlace,
+    next: Next,
+    space = ''
 ): CompletionItem[] | undefined {
-    return values?.map((value, index) => ({
-        ...valueItem(value, CompletionItemKind.EnumMember, prefix + value, next),
+    const items = values?.map((value, index) => ({
+        ...valueItem(value, CompletionItemKind.EnumMember, space + value, next),
         sortText: index.toString().padStart(4, '0'),
     }));
+    return items && overValue(items, place);
+}
+
+/** The items of a value, over what is written of it. */
+function overValue(items: CompletionItem[], { text, offset, written }: ValuePlace) {
+    return overWritten(items, text, offset, withoutOpening(written));
 }
 
 function valueItem(

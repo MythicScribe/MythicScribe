@@ -82,8 +82,8 @@ function convertCompletionItem(item: CompletionItem): vscode.CompletionItem {
         converted.documentation =
             typeof documentation === 'string' ? documentation : toVsDocumentation(documentation);
     }
-    // The core's edits are `TextEdit`s: the range that the item replaces, and its text.
-    const edit = item.textEdit && 'range' in item.textEdit ? item.textEdit : undefined;
+    // The text of the item, and the range it goes over: one, or one for each mode of the editor.
+    const edit = item.textEdit;
     const text = edit?.newText ?? insertText;
     if (text !== undefined) {
         converted.insertText =
@@ -92,7 +92,10 @@ function convertCompletionItem(item: CompletionItem): vscode.CompletionItem {
                 : text;
     }
     if (edit) {
-        converted.range = toVsRange(edit.range);
+        converted.range =
+            'range' in edit
+                ? toVsRange(edit.range)
+                : { inserting: toVsRange(edit.insert), replacing: toVsRange(edit.replace) };
     }
     converted.command = item.command;
     return converted;

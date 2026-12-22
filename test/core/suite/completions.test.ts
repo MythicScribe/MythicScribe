@@ -3,6 +3,7 @@ import * as assert from 'assert';
 import type { CompletionItem } from 'vscode-languageserver-types';
 import { URI } from 'vscode-uri';
 
+import { rowAfter } from '../acceptedItem';
 import { splitCursor } from '../cursorMarker';
 import { defaultSettings } from '../defaultSettings';
 import { shippedComposedEnums, shippedDatasets, shippedSigns } from '../shippedDatasets';
@@ -756,6 +757,70 @@ suite('Completions', () => {
         test('after an attribute with no Enum, nothing', () => {
             assertOffered(skills('damage{amount='), { trigger: '=' }, []);
         });
+
+        suite('over what is written of the value', () => {
+            suiteSetup(() =>
+                useObjects(
+                    { mechanic: [object('bind', [{ name: ['value'], enum: 'pinnedprefixed' }])] },
+                    {
+                        pinnedprefixed: {
+                            parts: [
+                                { source: 'values', values: ['HEALTH'], prefix: 'stat.' },
+                                { source: 'values', values: ['sharpness'], prefix: 'minecraft:' },
+                                { source: 'values', values: ['PLAIN'] },
+                            ],
+                        },
+                    }
+                )
+            );
+            suiteTeardown(() => useRegistries());
+
+            /** The row once the item of the label is taken, as an editor that inserts writes it. */
+            function taken(row: string, label: string, mode?: 'insert' | 'replace'): string {
+                const marked = mob(`  Skills:\n  - ${row}`);
+                const { text, offset } = splitCursor(marked);
+                const items = completionsAt(text, offset, fileTypeIn(), undefined, store);
+                return rowAfter(marked, items, label, mode);
+            }
+
+            test('a value takes the place of its prefix', () => {
+                for (const before of ['', 'PLAIN,', '"', '"PLAIN,']) {
+                    for (const written of ['', 'stat.', 'stat.he']) {
+                        assert.strictEqual(
+                            taken(`bind{value=${before}${written}|`, 'stat.HEALTH'),
+                            `  - bind{value=${before}stat.HEALTH`
+                        );
+                    }
+                    assert.strictEqual(
+                        taken(`bind{value=${before}minecraft:sh|`, 'minecraft:sharpness'),
+                        `  - bind{value=${before}minecraft:sharpness`
+                    );
+                }
+            });
+
+            test('a value with no prefix takes the place of its start', () => {
+                assert.strictEqual(taken('bind{value=PL|}', 'PLAIN'), '  - bind{value=PLAIN}');
+            });
+
+            test('in the middle of a value, it is over the start, or over all where the editor replaces', () => {
+                const row = 'bind{value=stat.HE|ALTH;a=1}';
+                assert.strictEqual(
+                    taken(row, 'stat.HEALTH'),
+                    '  - bind{value=stat.HEALTHALTH;a=1}'
+                );
+                assert.strictEqual(
+                    taken(row, 'stat.HEALTH', 'replace'),
+                    '  - bind{value=stat.HEALTH;a=1}'
+                );
+            });
+
+            test('after a closing quote, a blank or a placeholder, no value', () => {
+                for (const value of ['"PLAIN"|', 'PLAIN |', '<caster.|']) {
+                    const values = offered(skills('').replace('|', `bind{value=${value}`));
+                    assert.ok(!values.some(({ label }) => label === 'PLAIN'), value);
+                }
+            });
+        });
     });
 
     suite('Which keys hold mechanic lines', () => {
@@ -782,6 +847,41 @@ suite('Completions', () => {
             const KEYWORDS = [again('uppercase', 'uppercase.'), plain('uppercase>')];
             assertOffered(skills('message{m=<caster.name.'), { trigger: '.' }, KEYWORDS);
             assertOffered(skills('message{m=<caster.name.'), {}, KEYWORDS);
+        });
+
+        test("a case's value takes the place of its prefix, and leaves the next segment", () => {
+            useDatasets({
+                enums: {
+                    pinnedprefixed: {
+                        parts: [{ source: 'values', values: ['sharpness'], prefix: 'minecraft:' }],
+                    },
+                },
+                placeholders: {
+                    MythicMobs: {
+                        'caster.level.[pinnedprefixed]': {
+                            aliases: [],
+                            description: '',
+                            returnType: 'INTEGER',
+                        },
+                    },
+                },
+            });
+            try {
+                const row = '<caster.level.minecraft:sh|arp.abs>';
+                const { text, offset } = splitCursor(row);
+                const items = completionsAt(text, offset, undefined, undefined, store);
+                const label = 'minecraft:sharpness';
+                assert.strictEqual(
+                    rowAfter(row, items, label),
+                    '<caster.level.minecraft:sharpness>arp.abs>'
+                );
+                assert.strictEqual(
+                    rowAfter(row, items, label, 'replace'),
+                    '<caster.level.minecraft:sharpness>.abs>'
+                );
+            } finally {
+                useRegistries();
+            }
         });
 
         test('after a `.` outside a placeholder, nothing', () => {

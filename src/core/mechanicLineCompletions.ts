@@ -10,7 +10,7 @@ import {
     InsertTextFormat,
     type Range,
 } from 'vscode-languageserver-types';
-import { retriggerCompletionsCommand, snippet } from '@core/completionCommands';
+import { overWritten, retriggerCompletionsCommand, snippet } from '@core/completionCommands';
 import { type ObjectTypeId, type Sign, SIGN_CHARACTERS } from '@core/datasets/objectTypes';
 import type { FileTypeInfo } from '@core/fileType';
 import {
@@ -467,11 +467,21 @@ const attributes: Part = {
     },
 };
 
-/** After the `=` of an attribute or a `,` in its value, the values of its Enum. */
+/**
+ * What a row up to the cursor ends with in a value: a `=` or a `,`, a quote that opens the value,
+ * and what is written of it since.
+ */
+const WRITTEN_VALUE = /[=,]"?([^\s=,;"'<>()[\]{}|&]*)$/;
+
+/**
+ * After the `=` of an attribute or a `,` in its value, the values of its Enum, over what is written
+ * of the value.
+ */
 const attributeValues: Part = {
     triggers: ['=', ','],
     offer(request) {
-        if (!isAfter(request, ['=', ','])) {
+        const written = WRITTEN_VALUE.exec(request.before)?.[1];
+        if (written === undefined) {
             return undefined;
         }
         const here = request.here;
@@ -479,11 +489,12 @@ const attributeValues: Part = {
         if (!values) {
             return undefined;
         }
-        return [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
+        const items = [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
             label: value,
             kind: CompletionItemKind.Enum,
             detail: description,
         }));
+        return overWritten(items, request.text, request.offset, written);
     },
 };
 

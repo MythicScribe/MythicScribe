@@ -25,7 +25,10 @@ interface Shown {
     documentation?: string;
     insertText: string;
     snippet: boolean;
-    /** What it replaces, when it says: `line:column-line:column`. */
+    /**
+     * What it goes over, when it says: `line:column-line:column`, or two of them where an editor
+     * that inserts and one that replaces differ.
+     */
     range?: string;
     command?: string;
 }
@@ -41,7 +44,10 @@ function rangeText(range: {
 function shownOfVs(item: vscode.CompletionItem): Shown {
     const label = typeof item.label === 'string' ? item.label : item.label.label;
     const text = item.insertText ?? label;
-    const range = item.range && 'replacing' in item.range ? item.range.replacing : item.range;
+    const range =
+        item.range && 'replacing' in item.range
+            ? `${rangeText(item.range.inserting)}, ${rangeText(item.range.replacing)}`
+            : item.range && rangeText(item.range);
     const documentation = item.documentation;
     return {
         label,
@@ -51,14 +57,19 @@ function shownOfVs(item: vscode.CompletionItem): Shown {
         }),
         insertText: typeof text === 'string' ? text : text.value,
         snippet: text instanceof vscode.SnippetString,
-        ...(range && { range: rangeText(range) }),
+        ...(range && { range }),
         ...(item.command && { command: item.command.command }),
     };
 }
 
 /** An item of the core as the user sees it: its edit's text, else its own, else its label. */
 function shownOfCore(item: CompletionItem): Shown {
-    const edit = item.textEdit && 'range' in item.textEdit ? item.textEdit : undefined;
+    const edit = item.textEdit;
+    const range =
+        edit &&
+        ('range' in edit
+            ? rangeText(edit.range)
+            : `${rangeText(edit.insert)}, ${rangeText(edit.replace)}`);
     const documentation = item.documentation;
     return {
         label: item.label,
@@ -68,7 +79,7 @@ function shownOfCore(item: CompletionItem): Shown {
         }),
         insertText: edit?.newText ?? item.insertText ?? item.label,
         snippet: item.insertTextFormat === InsertTextFormat.Snippet,
-        ...(edit && { range: rangeText(edit.range) }),
+        ...(range && { range }),
         ...(item.command && { command: item.command.command }),
     };
 }
@@ -169,6 +180,8 @@ suite('The completion provider', () => {
             // Items that replace a range.
             ['Pinned:\n  Skills:\n  -', undefined],
             ['Pinned:\n  # mythicscribe-disable-next-line ', ' '],
+            // Items that go over what is written of a value.
+            ['Pinned:\n  Flag: tr', undefined],
             // Items with a detail and documentation.
             ['Pinned:\n  Skills:\n  - damage{', '{'],
         ];

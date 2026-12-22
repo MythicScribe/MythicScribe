@@ -10,6 +10,7 @@ import {
     commentTagValuesAt,
     lineCommentCompletionsAt,
 } from './commentCompletions';
+import { overWritten } from './completionCommands';
 import type { FileTypeInfo } from './fileType';
 import type { NodesInUse } from './mythicnodes/nodesInUse';
 import {
@@ -47,7 +48,8 @@ interface Family {
 
 /**
  * A placeholder's segments, after its `<` or a `.` in it, outside comments: just typed, or the
- * last symbol before the cursor when the user asks. A case's values can be Nodes in use.
+ * last symbol before the cursor when the user asks. A case's values can be Nodes in use. Each goes
+ * over what is written of its segment.
  */
 const placeholders: Family = {
     triggers: ['<', '.'],
@@ -58,9 +60,12 @@ const placeholders: Family = {
             return undefined;
         }
         const symbol = symbolBefore(text, offset, trigger);
-        return ['<', '.'].includes(symbol)
-            ? datasetsInUse().placeholders.completionsAt(row, column, nodes)
-            : undefined;
+        if (!['<', '.'].includes(symbol)) {
+            return undefined;
+        }
+        const items = datasetsInUse().placeholders.completionsAt(row, column, nodes);
+        const written = row.slice(0, column).split(/[<.]/).at(-1)!;
+        return items && overWritten(items, text, offset, written, /^[\w:]*/);
     },
 };
 

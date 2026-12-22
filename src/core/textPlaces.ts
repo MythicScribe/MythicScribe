@@ -349,6 +349,14 @@ export function spaceAfterDash(row: string, before: string): string | undefined 
     return before.endsWith('-') ? ' ' : '';
 }
 
+/**
+ * Whether the cursor is at the first word after the dash that starts a row, from the row and the
+ * row up to the cursor: before the word or in it, whatever its characters, with nothing after it.
+ */
+export function isAtFirstWord(row: string, before: string): boolean {
+    return /^\s*-\s*\S*$/.test(before) && !dashHasValue(row);
+}
+
 /** Whether a row holds nothing but blanks, or a comment. */
 function isBlankOrComment(row: string): boolean {
     return row.trim() === '' || isCommentRow(row);
