@@ -93,15 +93,20 @@ jobs:
           echo "file=$file" >> "$GITHUB_OUTPUT"
 
       # Packaging runs `pnpm run scripts`, which writes package.json from the data: the release
-      # ships the package.json of its commit. What to do: docs/releasing.md.
+      # ships the package.json of its commit, but for the Minecraft versions, of which the .vsix can
+      # list some that the commit does not. What to do: docs/releasing.md.
       - name: Check the newest data changes no tracked file
         run: |
-          if ! git diff --quiet; then
-            git diff --stat
-            echo "::error::The newest Published datasets change the tracked files above. Run 'pnpm run scripts', commit, and tag that commit again (see docs/releasing.md)"
+          if ! pnpm run check-generated .; then
+            echo "::error::The check above failed. If the newest Published datasets change files, in more than the Minecraft versions that package.json lists, run 'pnpm run scripts', commit, and tag that commit again (see docs/releasing.md)"
             exit 1
           fi
-          echo "The newest Published datasets change no tracked file"
+          echo "The newest Published datasets change no tracked file, but for the Minecraft versions that the package.json of the .vsix can list and the commit does not"
+
+      - name: Check the .vsix lists the Minecraft versions of its Published datasets
+        env:
+          VSIX: ${{ steps.package.outputs.file }}
+        run: pnpm run check-vsix "$VSIX"
 
       - name: Check the .vsix has the Published datasets, and not the data folder
         env:

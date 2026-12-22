@@ -63,18 +63,12 @@ jobs:
         run: pnpm run unused
 
       # The checkout has no datasets-v4.json: this step gets the newest one, which the tests then
-      # run on. How a checkout gets it, and what to do when this fails: CONTRIBUTING.md.
+      # run on. How a checkout gets it, what to do when this fails, and the one difference that
+      # passes: CONTRIBUTING.md.
       - name: Check the generated files are up to date
         run: |
           pnpm run scripts
-          paths=(package.json src/core/datasets/types/generated.ts)
-          git diff --exit-code -- "${paths[@]}"
-          status="$(git status --porcelain -- "${paths[@]}")"
-          if [ -n "$status" ]; then
-            echo "The generator changed or added files:"
-            echo "$status"
-            exit 1
-          fi
+          pnpm run check-generated
 
       - name: Test
         # Builds with esbuild, then runs the core's tests in plain Node and test/node/ in VS Code,
@@ -117,6 +111,10 @@ jobs:
           else
             pnpm exec vsce package --no-dependencies
           fi
+
+      # The checkout has one .vsix: its name depends on the kind of run.
+      - name: Check the .vsix lists the Minecraft versions of its Published datasets
+        run: pnpm run check-vsix ./*.vsix
 
       # Zipped, behind a GitHub login, for as long as the repository keeps artifacts (90 days).
       - name: Upload the dev build

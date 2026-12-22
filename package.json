@@ -810,6 +810,8 @@
     "scripts": "tsx ./scripts/preScripts.ts && tsx ./scripts/runScripts.ts",
     "data": "tsx ./scripts/downloadDatasets.ts",
     "check-configs": "tsx ./scripts/checkConfigs.ts",
+    "check-generated": "tsx ./scripts/checkGenerated.ts",
+    "check-vsix": "tsx ./scripts/checkVsix.ts",
     "bench:scan": "node esbuild.js && tsx ./scripts/bench/scan.ts",
     "prepare": "husky"
   },
