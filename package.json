@@ -169,10 +169,6 @@
       {
         "command": "MythicScribe.openExternalTool",
         "title": "Open External Tool"
-      },
-      {
-        "command": "MythicScribe.createMetaskillDocumentation",
-        "title": "Create the documentation for a Metaskill"
       }
     ],
     "languages": [
