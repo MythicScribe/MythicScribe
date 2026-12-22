@@ -83,7 +83,7 @@ The core does not import `vscode`, the extension's modules or Node's built-ins (
 Its files are in `src/core/`, where ESLint rejects such an import, and any import of the rest of `src/`.
 The core logs through `log.ts`, to the logger that `activate` gives it, and reads the settings through `settings.ts`, which `activate` fills in from `src/common/providers/configProvider.ts`.
 
-## Places and URIs: `vscodeValues.ts`
+## Places and URIs: `mechanicLine.ts`, `vscodeValues.ts`
 
 The core's places are LSP `Range`s and `Position`s from `vscode-languageserver-types`, and it names documents by URI strings (`vscode-uri` where it needs a path).
 `mechanicLine.ts` reads a text and an offset, not a VS Code document.

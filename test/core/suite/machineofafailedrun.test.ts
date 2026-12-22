@@ -16,7 +16,7 @@ function linesOfRunWith(test: string): string[] {
         fs.writeFileSync(path.join(folder, 'one.test.ts'), test);
         const { stdout } = spawnSync(
             process.execPath,
-            ['node_modules/mocha/bin/mocha.js', ...args, folder],
+            ['node_modules/mocha/bin/mocha.js', '--no-color', ...args, folder],
             { cwd: checkoutRoot(), encoding: 'utf8' }
         );
         return stdout.trimEnd().split('\n');

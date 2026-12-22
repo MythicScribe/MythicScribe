@@ -32,9 +32,9 @@ The tests under `test/core/` check the core, the code that imports nothing of VS
 pnpm run test:core
 ```
 
-A run with a failure ends with a line on the machine: its free memory, the peak memory of the tests' process, and its CPU time beside the time elapsed. Little CPU time in a long run means that the process waited, for a CPU or for the disk. Quote the line in the ticket of a failure that a rerun does not repeat.
-
 They also check the highlighting grammar, `syntaxes/mythicscript.tmLanguage.json`, with the TextMate engine that VS Code uses (`vscode-textmate`), in `test/core/suite/grammar.test.ts`.
+
+A run with a failure ends with a line on the machine: its free memory, the peak memory of the tests' process, and its CPU time beside the time elapsed. Little CPU time in a long run means that the process waited, for a CPU or for the disk. Quote the line in the ticket of a failure that a rerun does not repeat.
 
 The tests under `test/node/` run in VS Code:
 

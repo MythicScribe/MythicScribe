@@ -7,10 +7,10 @@ import * as os from 'os';
 import * as path from 'path';
 
 /**
- * The commands of the `checks` job in ci.yml, as they are written there: a test holds the two
- * equal.
+ * The commands of the `checks` job in ci.yml up to `Upload the coverage report`, as they are
+ * written there: a test holds the two equal.
  */
-export const CHECKS = {
+export const CI_COMMANDS = {
     /** One after the other, before the rest: `scripts` writes files that the others read. */
     generated: ['pnpm run scripts', 'pnpm run check-generated'],
     /** All at the same time. */
@@ -47,12 +47,12 @@ export async function runChecks(
             await check(command);
         }
     };
-    await oneByOne(CHECKS.generated);
-    await Promise.all(CHECKS.statics.map(check));
+    await oneByOne(CI_COMMANDS.generated);
+    await Promise.all(CI_COMMANDS.statics.map(check));
     if (failed) {
-        print(`Not run: ${CHECKS.tests.map(nameOf).join(', ')}`);
+        print(`Not run: ${CI_COMMANDS.tests.map(nameOf).join(', ')}`);
     } else {
-        await oneByOne(CHECKS.tests);
+        await oneByOne(CI_COMMANDS.tests);
     }
     return failed ? 1 : 0;
 }

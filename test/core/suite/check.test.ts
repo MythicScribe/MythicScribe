@@ -5,9 +5,10 @@ import * as path from 'path';
 
 import { parse } from 'yaml';
 
-import { CHECKS, runChecks, runCommand } from '../../../scripts/check';
+import { CI_COMMANDS, runChecks, runCommand } from '../../../scripts/check';
+import { checkoutRoot } from '../shippedDatasets';
 
-const ciYml = path.join(__dirname, '../../../.github/workflows/ci.yml');
+const ciYml = path.join(checkoutRoot(), '.github/workflows/ci.yml');
 
 /** What the `checks` job does before its checks: a step that is not here must be a check. */
 const SET_UP = [
@@ -27,7 +28,7 @@ function checksOfCi(): string[] {
     return steps
         .slice(0, end)
         .flatMap(({ run, uses }) => run?.trim().split('\n') ?? [uses?.split('@')[0] ?? ''])
-        .filter((action) => !SET_UP.includes(action));
+        .filter((commandOrAction) => !SET_UP.includes(commandOrAction));
 }
 
 /** Runs the checks with commands that only end, with these exit codes by name, or else with 0. */
@@ -50,7 +51,7 @@ async function checkWith(exitCodes: Record<string, number>) {
 
 suite('`pnpm run check`', () => {
     test('runs each check of the `checks` job in ci.yml, once', () => {
-        const { generated, statics, tests } = CHECKS;
+        const { generated, statics, tests } = CI_COMMANDS;
         assert.deepStrictEqual([...generated, ...statics, ...tests].sort(), checksOfCi().sort());
     });
 
