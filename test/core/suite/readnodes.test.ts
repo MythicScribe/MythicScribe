@@ -90,9 +90,43 @@ suite('Reading Nodes', () => {
         );
         assert.deepStrictEqual(
             lambdaMechanicOf(foo)?.attributes.map(({ description }) => description),
-            ['- The amount']
+            ['The amount']
         );
         assert.strictEqual(at(foo.range), '0:0');
+    });
+
+    /** The description and the default value of the parameter that this comment row documents. */
+    function parameterOf(row: string) {
+        const text = `# @mechanic\n# ${row}\nFoo:\n  Skills: []\n`;
+        const [foo] = readNodes(text, nodeFileType('metaskill'), uri, new NodeStore()).nodes;
+        const [attribute] = lambdaMechanicOf(foo)?.attributes ?? [];
+        return [attribute.description, attribute.default_value];
+    }
+
+    test('the dash between the name and the description of a `@param` is no part of either', () => {
+        assert.deepStrictEqual(
+            [
+                '@param {String} amount - The amount',
+                '@param {String} [amount=-1] - The amount',
+                '@param {String} amount -',
+            ].map(parameterOf),
+            [
+                ['The amount', ''],
+                ['The amount', '-1'],
+                ['', ''],
+            ]
+        );
+    });
+
+    test('a `@param` description keeps a dash that is part of its text', () => {
+        assert.deepStrictEqual(
+            [
+                '@param {String} amount -1 means none',
+                '@param {String} amount The amount - or none',
+                '@param {String} amount - - The amount',
+            ].map((row) => parameterOf(row)[0]),
+            ['-1 means none', 'The amount - or none', '- The amount']
+        );
     });
 
     test('each Node has its Links, with their places in the file', () => {

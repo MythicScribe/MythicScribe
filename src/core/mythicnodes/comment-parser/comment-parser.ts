@@ -48,7 +48,8 @@ export function getMechanicFromComment(
         attributes: tags.param.map((paramTag) => {
             return {
                 name: [paramTag.name],
-                description: paramTag.description,
+                // The dash of `name - description`; that of `-1 means none` is text.
+                description: paramTag.description.replace(/^-(\s+|$)/, ''),
                 default_value: paramTag.default || '',
                 ...readEnumText(paramTag.type),
                 codeType: 'String',

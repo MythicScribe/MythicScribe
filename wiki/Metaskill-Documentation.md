@@ -26,7 +26,7 @@ The text between `@mechanic` and the first tag after it is the mechanic's descri
 
 | Tag | What it says |
 | --- | --- |
-| `@param {type} name description` | A parameter. `type` is the name of an enum, such as `Material`, whose values the completions offer, or values separated by commas, such as `{fire,ice}`; leave `{type}` out for a parameter that takes any value. Write the name as `[name=value]` to give it a default value. The rest of the row is its description: a `-` before it, as the completion of `@param` writes, shows in the hover too. |
+| `@param {type} name description` | A parameter. `type` is the name of an enum, such as `Material`, whose values the completions offer, or values separated by commas, such as `{fire,ice}`; leave `{type}` out for a parameter that takes any value. Write the name as `[name=value]` to give it a default value. The rest of the row is its description: a `-` and a space before it, as the completion of `@param` writes, are left out. |
 | `@author name` | An author, by the first word after the tag. Write one tag per author. |
 | `@plugin name` | The plugin the hover names, by the first word after the tag. Without it, the hover names the metaskill's file, with a link to it. |
 | `@link url` | The page that the hover links to. |
