@@ -193,18 +193,19 @@ export type PathFileType = { type?: string } | undefined;
 
 /**
  * The file type of a path: the one whose pattern matches earliest after the MythicMobs
- * folder. Folders before it do not count. See `GLOSSARY.md`.
+ * folder, and of those that match at the same place, the one with the longest match, so that
+ * `Mobs/bosses` wins over `Mobs`. Folders before it do not count. See `GLOSSARY.md`.
  */
 export function findFileType(path: string, patterns: FilePatterns): PathFileType {
     const from = startOfFiles(path, patterns);
     if (from === undefined) {
         return undefined;
     }
-    let found: { type: string; index: number } | undefined;
+    let found: { type: string; match: Match } | undefined;
     for (const [type, pattern] of Object.entries(patterns.types)) {
-        const index = firstMatch(path, pattern, from);
-        if (index !== undefined && (!found || index < found.index)) {
-            found = { type, index };
+        const match = firstMatch(path, pattern, from);
+        if (match && (!found || winsOver(match, found.match))) {
+            found = { type, match };
         }
     }
     return { type: found?.type };
@@ -221,12 +222,26 @@ function startOfFiles(path: string, { mythicMobs, alwaysEnabled }: FilePatterns)
     return /[\\/]$/.test(folder[0]) ? end - 1 : end;
 }
 
-/** Where a pattern first matches in a path, from an index on. */
-function firstMatch(path: string, pattern: string | undefined, from: number) {
+/** Where a pattern matches in a path, and how much of it. */
+interface Match {
+    index: number;
+    length: number;
+}
+
+/** Whether a match starts before another, or at the same place and is longer. */
+function winsOver(match: Match, other: Match): boolean {
+    return (
+        match.index < other.index || (match.index === other.index && match.length > other.length)
+    );
+}
+
+/** The first match of a pattern in a path, from an index on. */
+function firstMatch(path: string, pattern: string | undefined, from: number): Match | undefined {
     if (!pattern) {
         return undefined;
     }
     const regex = new RegExp(pattern, 'g');
     regex.lastIndex = from;
-    return regex.exec(path)?.index;
+    const match = regex.exec(path);
+    return match ? { index: match.index, length: match[0].length } : undefined;
 }
