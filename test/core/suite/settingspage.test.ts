@@ -16,3 +16,16 @@ suite('The page wiki/Settings.md', () => {
         );
     });
 });
+
+suite('The settings of package.json', () => {
+    test('each have a default of their own type', () => {
+        const typeOf = (value: unknown) => (Array.isArray(value) ? 'array' : typeof value);
+        const settings = Object.entries(packageJson.contributes.configuration.properties);
+        assert.deepStrictEqual(
+            settings
+                .filter(([, setting]) => typeOf(setting.default) !== setting.type)
+                .map(([key]) => key),
+            []
+        );
+    });
+});
