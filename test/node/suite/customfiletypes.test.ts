@@ -64,7 +64,7 @@ suite('A Custom File type in the editor', () => {
         await settings().update('checks', undefined, global);
         await settings().update('fileParsingPolicy', undefined, global);
         await vscode.commands.executeCommand('MythicScribe.loadDatasets');
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
     });
 
     test('a file of it gets completions, hovers, Go to Definition and warnings', async () => {

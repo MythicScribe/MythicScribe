@@ -200,9 +200,9 @@ suite('Custom Datasets', () => {
         setSettings(extensionSettings);
     });
 
-    suiteTeardown(() => {
+    suiteTeardown(async () => {
         server.close();
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
         useShippedDatasets();
     });
 

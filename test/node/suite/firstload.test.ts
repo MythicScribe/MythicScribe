@@ -22,8 +22,8 @@ suite('The first load of the Datasets', () => {
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
     });
 
-    suiteTeardown(() => {
-        removeTestFolder(folder);
+    suiteTeardown(async () => {
+        await removeTestFolder(folder);
     });
 
     teardown(() => sinon.restore());

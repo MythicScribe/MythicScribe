@@ -329,7 +329,7 @@ suite('The graph view', () => {
             () => Promise.resolve(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''),
             (text) => text !== ''
         );
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
         assert.deepStrictEqual(JSON.parse(written), {
             version: 2,
             nodes: [
@@ -710,7 +710,7 @@ suite('The graph view', () => {
             this.timeout(60000);
             await settings().update('customDatasets', undefined, global);
             await vscode.commands.executeCommand('MythicScribe.loadDatasets');
-            removeTestFolder(folder);
+            await removeTestFolder(folder);
         });
 
         /** Opens the graph on a file of painted Nodes, once a mob's Link to the first is read. */

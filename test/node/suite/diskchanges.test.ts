@@ -40,9 +40,9 @@ suite('Files changed on disk by another program', () => {
         loadNodeEvents(context);
     });
 
-    suiteTeardown(() => {
+    suiteTeardown(async () => {
         context.subscriptions.forEach((subscription) => subscription.dispose());
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
     });
 
     setup(() => {

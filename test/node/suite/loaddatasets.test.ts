@@ -73,9 +73,9 @@ suite('Loading the Datasets', () => {
         setSettings(extensionSettings);
     });
 
-    suiteTeardown(() => {
+    suiteTeardown(async () => {
         server.close();
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
     });
 
     setup(() => {
@@ -674,7 +674,7 @@ suite('Loading the Datasets', () => {
         });
 
         test('the storage is cleaned when it does not exist yet', async function () {
-            removeTestFolder(github.globalStorageUri.fsPath);
+            await removeTestFolder(github.globalStorageUri.fsPath);
             await assert.doesNotReject(deleteLeftoverStorage(datasetHostOf(github)));
         });
     });
