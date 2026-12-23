@@ -817,7 +817,7 @@ suite('Completions', () => {
                     'bind{value|=PLAIN}',
                     'bind{a=1;value|=P}',
                 ]) {
-                    const values = offered(skills('').replace('|', row));
+                    const values = offered(mob(`  Skills:\n  - ${row}`));
                     assert.ok(!values.some(({ label }) => label === 'PLAIN'), row);
                 }
             });
@@ -836,7 +836,7 @@ suite('Completions', () => {
 
             test('after a closing quote, a blank or a placeholder, no value', () => {
                 for (const value of ['"PLAIN"|', 'PLAIN |', '<caster.|']) {
-                    const values = offered(skills('').replace('|', `bind{value=${value}`));
+                    const values = offered(mob(`  Skills:\n  - bind{value=${value}`));
                     assert.ok(!values.some(({ label }) => label === 'PLAIN'), value);
                 }
             });
