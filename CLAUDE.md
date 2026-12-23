@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs are local Markdown files under `.scratch/`. How a ticket closes, and how a branch lands on `main`: see `docs/agents/issue-tracker.md`.
+Issues and specs are local Markdown files under `.scratch/`. How a ticket closes, how to name an integration branch, and how it lands on `main`: see `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -22,7 +22,7 @@ Setting up a git worktree (install, VS Code test cache, tickets): see `docs/agen
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request, every push to `main`, once a day on `main` and on demand. The steps of its `checks` job up to `Upload the coverage report` are the list of checks, and each of their commands also runs locally (without `xvfb-run -a` off Linux); the steps after it stamp and upload a dev build (`docs/releasing.md`). Its `dev-release` and `sonar` jobs run only in CI. Its `workflows` job lints `.github/` with actionlint and zizmor: before pushing a workflow change, run both with `pnpm run lint:workflows` (needs Docker).
+`.github/workflows/ci.yml` runs on every pull request, every push to `main`, once a day on `main` and on demand. `pnpm run check` runs on this machine the steps of its `checks` job up to `Upload the coverage report`: see "Check before you push" in `CONTRIBUTING.md`. The steps after that one package the extension, as a dev build on a pull request and a push to `main` (`docs/releasing.md`). Its `dev-release` and `sonar` jobs run only in CI. Its `workflows` job lints `.github/` with actionlint and zizmor: before pushing a workflow change, run both with `pnpm run lint:workflows` (needs Docker).
 
 ## Releasing
 

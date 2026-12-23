@@ -34,6 +34,8 @@ pnpm run test:core
 
 They also check the highlighting grammar, `syntaxes/mythicscript.tmLanguage.json`, with the TextMate engine that VS Code uses (`vscode-textmate`), in `test/core/suite/grammar.test.ts`.
 
+A run with a failure ends with a line on the machine: its free memory, the peak memory of the tests' process, and its CPU time beside the time elapsed. Little CPU time in a long run means that the process waited, for a CPU or for the disk. Quote the line in the ticket of a failure that a rerun does not repeat.
+
 The tests under `test/node/` run in VS Code:
 
 ```
@@ -41,6 +43,8 @@ pnpm test
 ```
 
 This builds, then downloads about 1 GB of VS Code into `.vscode-test/` the first time. To share one copy between several checkouts, set `VSCODE_TEST_CACHE` to a shared folder. VS Code prints many unrelated errors during the run: search the output for `passing|failing`.
+
+While you work on one suite, set `TEST_GREP` to run only the tests whose full title, with those of the suites around it, matches that regular expression: `TEST_GREP='The graph view' pnpm test`, or in PowerShell `$env:TEST_GREP = 'The graph view'; pnpm test`, which keeps it set until `Remove-Item Env:TEST_GREP`.
 
 To time the extension's start and each step of its scan on a folder of config files, in that VS Code, run `pnpm run bench:scan -- <folder> [--runs N]` ([scripts/bench/scan.ts](scripts/bench/scan.ts)).
 
@@ -64,7 +68,13 @@ It scans the folder as the extension scans a workspace ([scripts/checkConfigs.ts
 
 ## Check before you push
 
-The list of checks is the steps of the `checks` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) up to `Upload the coverage report`; the steps after it build the dev build ([docs/releasing.md](docs/releasing.md)). Each command of a check also runs locally.
+```
+pnpm run check
+```
+
+This runs the checks of the `checks` job of CI ([scripts/check.ts](scripts/check.ts)), and prints how each one ended and, for one that failed, the file with its output. The tests need Chromium (see [Set up](#set-up)) and, on Linux, `xvfb-run`. They do not start when a check before them failed.
+
+The checks are the steps of that job in [.github/workflows/ci.yml](.github/workflows/ci.yml) up to `Upload the coverage report`; the steps after it build the dev build ([docs/releasing.md](docs/releasing.md)). A check added to the job goes into `scripts/check.ts` too: a test holds the two equal. Each command of a check also runs by itself, off Linux without `xvfb-run -a`.
 
 CI also runs on `main` once a day, and on demand from the Actions tab, because each run tests the newest `datasets-v4.json`: a new build can break `main` with no push to show it. GitHub mails a failed scheduled run to whoever last changed the `cron` line, and turns the schedule off after 60 days with no activity in the repo. When that happens, turn it back on from the workflow's page in the Actions tab.
 

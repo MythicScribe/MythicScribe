@@ -40,13 +40,13 @@ suite('Files changed on disk by another program', () => {
         loadNodeEvents(context);
     });
 
-    suiteTeardown(() => {
+    suiteTeardown(async () => {
         context.subscriptions.forEach((subscription) => subscription.dispose());
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
     });
 
-    setup(() => {
-        fs.rmSync(mobs, { recursive: true, force: true, maxRetries: 10 });
+    setup(async () => {
+        await fs.promises.rm(mobs, { recursive: true, force: true, maxRetries: 10 });
         fs.mkdirSync(mobs, { recursive: true });
         const { createFileSystemWatcher, findFiles } = vscode.workspace;
         const inFolder = (pattern: vscode.GlobPattern) =>
@@ -70,6 +70,11 @@ suite('Files changed on disk by another program', () => {
 
     /** Asserts that the store comes to hold the Mobs of these names, and no other. */
     async function assertMobs(...names: string[]): Promise<void> {
+        await assertMobsWithin(undefined, ...names);
+    }
+
+    /** `assertMobs` with `ms` to wait, or the default of `waitFor`. */
+    async function assertMobsWithin(ms: number | undefined, ...names: string[]): Promise<void> {
         const held = await waitFor(
             `the store to hold the Mobs ${names.join(', ') || '(none)'}`,
             () =>
@@ -77,7 +82,8 @@ suite('Files changed on disk by another program', () => {
                     .nodesOf('mob')
                     .map(({ name }) => name.text)
                     .sort(),
-            (found) => found.join() === names.join()
+            (found) => found.join() === names.join(),
+            ms
         );
         assert.deepStrictEqual(held, names);
     }
@@ -120,7 +126,7 @@ suite('Files changed on disk by another program', () => {
         fs.renameSync(outside, path.join(mobs, 'Bosses'));
         await assertMobs('BossMob', 'ChangedMob');
 
-        fs.rmSync(path.join(mobs, 'Bosses'), { recursive: true, maxRetries: 10 });
+        await removeTestFolder(path.join(mobs, 'Bosses'));
         await assertMobs('ChangedMob');
     });
 
@@ -135,9 +141,11 @@ suite('Files changed on disk by another program', () => {
         fs.writeFileSync(path.join(moved, 'a.yml'), mob('MovedMob'));
         try {
             fs.renameSync(outside, server);
-            await assertMobs('MovedMob');
+            // Longer than the other waits: the extension pauses for 2 s (`LONG_WAIT`) before it
+            // searches this folder, and on a busy machine the search alone is slow.
+            await assertMobsWithin(30000, 'MovedMob');
         } finally {
-            fs.rmSync(server, { recursive: true, force: true, maxRetries: 10 });
+            await fs.promises.rm(server, { recursive: true, force: true, maxRetries: 10 });
         }
     });
 

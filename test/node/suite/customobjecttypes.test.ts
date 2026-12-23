@@ -39,7 +39,7 @@ suite('A Custom Object type in the editor', () => {
         // The load added the plugin MyQuests to the user settings.
         await settings().update('enabledPlugins', undefined, global);
         await vscode.commands.executeCommand('MythicScribe.loadDatasets');
-        removeTestFolder(folder);
+        await removeTestFolder(folder);
     });
 
     /** Puts the text in the editor of the quest file, with the cursor at its `|`. */

@@ -10,7 +10,7 @@ import {
     InsertTextFormat,
     type Range,
 } from 'vscode-languageserver-types';
-import { retriggerCompletionsCommand, snippet } from '@core/completionCommands';
+import { overWritten, retriggerCompletionsCommand, snippet } from '@core/completionCommands';
 import { type ObjectTypeId, type Sign, SIGN_CHARACTERS } from '@core/datasets/objectTypes';
 import type { FileTypeInfo } from '@core/fileType';
 import {
@@ -23,6 +23,7 @@ import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
+    endOfValue,
     isInComment,
     rangesOf,
     rowAt,
@@ -467,23 +468,34 @@ const attributes: Part = {
     },
 };
 
-/** After the `=` of an attribute or a `,` in its value, the values of its Enum. */
+/**
+ * Whether what is written from the start of a word to the offset can be of a value of an Enum: it
+ * is after a `=`, a `,` or a quote just after one, and holds no character that ends a value.
+ */
+function isOfValue(text: string, start: number, offset: number): boolean {
+    const opening = text[start - 1] === '"' ? start - 1 : start;
+    return ['=', ','].includes(text[opening - 1]) && endOfValue(text, start) >= offset;
+}
+
+/**
+ * After the `=` of an attribute or a `,` in its value, the values of its Enum, over what is written
+ * of the value.
+ */
 const attributeValues: Part = {
     triggers: ['=', ','],
     offer(request) {
-        if (!isAfter(request, ['=', ','])) {
-            return undefined;
-        }
-        const here = request.here;
+        const { here, text, offset } = request;
         const values = here?.on === 'value' ? here.attribute?.attribute?.enum : undefined;
-        if (!values) {
+        const start = here?.valueWordStart ?? offset;
+        if (!values || !isOfValue(text, start, offset)) {
             return undefined;
         }
-        return [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
+        const items = [...values.getDataset(request.nodes)].map(([value, { description }]) => ({
             label: value,
             kind: CompletionItemKind.Enum,
             detail: description,
         }));
+        return overWritten(items, text, start, offset);
     },
 };
 
