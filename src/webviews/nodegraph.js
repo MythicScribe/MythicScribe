@@ -2,14 +2,28 @@ import './nodegraph.css';
 
 import cytoscape from 'cytoscape';
 import contextMenus from 'cytoscape-context-menus';
-import fcose from 'cytoscape-fcose';
 
-import { layOutNew, layOutWhole } from './nodegraph/layout';
-import { focusDetails, renderCounts, renderDetails, renderKinds } from './nodegraph/panels';
-import { drawnLook, graphStyle, onThemeChange, readTheme } from './nodegraph/theme';
+import { createAreas } from './nodegraph/areas';
+import { arrangeNew, arrangeWhole, boxOf } from './nodegraph/arrange';
+import { createLayout, UNPLACED, workerArranger } from './nodegraph/layout';
+import {
+    focusDetails,
+    renderCounts,
+    renderDetails,
+    renderKinds,
+    renderView,
+} from './nodegraph/panels';
+import {
+    drawnLook,
+    graphStyle,
+    hideNames,
+    onThemeChange,
+    readTheme,
+    sizesOf,
+} from './nodegraph/theme';
+import workerText from './nodegraph/worker.js?text';
 
 cytoscape.use(contextMenus);
-cytoscape.use(fcose);
 
 const vscode = acquireVsCodeApi();
 
@@ -25,6 +39,11 @@ let kinds = [];
 let looks = {};
 /** What the left panel chose: the scope, and the hidden kinds. */
 let choices = { scope: 'all', hidden: [] };
+/** How the user wants the graph drawn: the switches of `MythicScribe.nodeGraph`, by their keys. */
+let view = {};
+/** The places of the Nodes, and the areas of their Families: made with the graph. */
+let layout = null;
+let areas = null;
 /**
  * How many graphs the page asked for (a scope, a kind toggled, a Refresh) that the extension has
  * not sent yet. The extension answers each in turn; only the last answer is drawn, and until it
@@ -45,7 +64,9 @@ const elements = {
     search: document.getElementById('search'),
     scope: document.getElementById('scope'),
     kinds: document.getElementById('kinds'),
+    view: document.getElementById('view'),
     counts: document.getElementById('counts'),
+    busy: document.getElementById('busy'),
     details: document.getElementById('details'),
     zoomLevel: document.getElementById('zoom-level'),
 };
@@ -75,6 +96,8 @@ window.addEventListener('message', (event) => {
     } else if (message.type === 'importedData') {
         takeLooks(message);
         importGraph(message.data);
+    } else if (message.type === 'view') {
+        takeView(message.view);
     } else if (message.type === 'looks') {
         takeLooks(message);
         if (cy) {
@@ -112,10 +135,29 @@ function takeLookKeys(lookKeys) {
     });
 }
 
+/** Draws the graph as the settings say now: only what they change. */
+function takeView(next) {
+    const before = view;
+    view = next ?? view;
+    renderView(elements.view, view);
+    if (!cy) {
+        return;
+    }
+    const changed = (...keys) => keys.some((key) => before[key] !== view[key]);
+    if (changed('hideSmallNames')) {
+        hideNames(cy, view.hideSmallNames);
+    }
+    if (changed('groupFamilies') || (view.groupFamilies && changed('topToBottom'))) {
+        layout.layOutWhole();
+    }
+    areas.refresh();
+}
+
 /** Takes the left panel's choices, the kinds of Node and their looks from a message. */
 function takeChoices(message) {
     choices = message.choices ?? choices;
     takeLooks(message);
+    takeView(message.view);
     elements.scope.value = choices.scope;
 }
 
@@ -163,12 +205,14 @@ function restyleForSize() {
 let edgeScaleTimer;
 
 /**
- * Draws the connections again once the zoom has rested and changed their width by a tenth or more:
+ * Once the zoom has rested, hides or shows the names that became too small or big enough to read, and
+ * draws the connections again if their width changed by a tenth or more:
  * restyling every element on each step of a zoom stalled it on a big graph.
  */
 function scaleEdges() {
     clearTimeout(edgeScaleTimer);
     edgeScaleTimer = setTimeout(() => {
+        hideNames(cy, view.hideSmallNames);
         const scale = Math.max(1, 1 / cy.zoom());
         if (Math.abs(scale - edgeScale) / edgeScale >= 0.1) {
             edgeScale = scale;
@@ -202,13 +246,15 @@ function panTo(point, level) {
 
 /** Fits the graph in the part of the canvas between the panels. */
 function fitView() {
-    const drawn = cy.elements();
+    const drawn = cy.nodes();
     if (drawn.empty()) {
         return;
     }
+    // Cytoscape's own box of the graph measures each name again, which takes long on a big one.
+    const sizes = drawnSizes(drawn);
     const area = freeArea();
     const padding = 40;
-    const box = drawn.boundingBox();
+    const box = boxOf(drawn.map((node, index) => ({ ...node.position(), ...sizes[index] })));
     const level = Math.min(
         2,
         Math.max(
@@ -225,21 +271,54 @@ function fitView() {
     });
 }
 
-/** Lays out the whole graph, and fits it. */
-function layOutAll() {
-    layOutWhole(cy);
-    fitView();
+/** A canvas that is never shown, to measure the names. */
+const measuring = document.createElement('canvas').getContext('2d');
+
+/** The sizes of Nodes as they are drawn. */
+const drawnSizes = (nodes) => sizesOf(nodes, readTheme().font, measuring);
+
+/** The places of the drawn graph's Nodes: a whole graph laid out is fitted. */
+function layoutOf(graph) {
+    return createLayout(graph, {
+        arranger: workerArranger(workerText, (request) =>
+            (request.whole ? arrangeWhole : arrangeNew)(request.graph, request.options)
+        ),
+        sizesOf: drawnSizes,
+        options: () => view,
+        onBusy: (busy) => {
+            elements.busy.hidden = !busy;
+        },
+        onPlaced: (whole) => {
+            if (whole) {
+                fitView();
+            }
+            // Before they are drawn: a name drawn once takes as long as one that stays.
+            hideNames(graph, view.hideSmallNames);
+            areas.refresh();
+        },
+    });
 }
 
-/**
- * Lays out the Nodes added, around those that keep their places; fits a graph laid out anew. The
- * style follows the graph's new size.
- */
+/** The areas of the Families: the user sees them only where the Families are laid out together. */
+function areasOf(graph) {
+    return createAreas(graph, {
+        sizesOf: drawnSizes,
+        show: () => ({
+            areas: view.groupFamilies && view.familyAreas,
+            names: view.groupFamilies && view.familyNames,
+        }),
+        look: () => {
+            const theme = readTheme();
+            const kindOf = kindsIn(theme);
+            return { theme, colorOf: (kind) => kindOf(kind).color };
+        },
+    });
+}
+
+/** Lays out the Nodes added, around those drawn. The style follows the graph's new size. */
 function layOutAdded(added) {
     restyleForSize();
-    if (layOutNew(cy, added)) {
-        fitView();
-    }
+    layout.layOutNew(added);
 }
 
 /**
@@ -252,7 +331,7 @@ function addElements({ nodes, edges }, takesData) {
         nodes.forEach((node) => {
             const existing = cy.getElementById(node.data.id);
             if (existing.empty()) {
-                added.merge(cy.add(node));
+                added.merge(cy.add({ ...node, classes: UNPLACED }));
             } else if (takesData(existing)) {
                 const { id: _id, ...data } = node.data;
                 existing.data(data);
@@ -279,9 +358,9 @@ function updateGraph(graphData) {
     const wanted = new Set([...graphData.nodes, ...graphData.edges].map(({ data }) => data.id));
     let added = cy.collection();
     cy.batch(() => {
-        cy.elements()
-            .filter((element) => !wanted.has(element.id()))
-            .remove();
+        const leaving = cy.elements().filter((element) => !wanted.has(element.id()));
+        layout.remember(leaving);
+        leaving.remove();
         added = addElements(graphData, () => true);
     });
     layOutAdded(added);
@@ -299,14 +378,17 @@ function importGraph(graph) {
     }
     cy.batch(() => {
         cy.elements().remove();
-        cy.add([...graph.nodes, ...graph.edges]);
+        cy.add([
+            ...graph.nodes.map((node) => ({ ...node, classes: node.position ? '' : UNPLACED })),
+            ...graph.edges,
+        ]);
     });
     restyleForSize();
-    if (graph.nodes.some((node) => node.position)) {
+    layout.forget();
+    if (cy.nodes(`.${UNPLACED}`).empty()) {
         fitView();
-    } else {
-        layOutAll();
     }
+    areas.refresh();
     searchNodes();
     showSelection();
 }
@@ -353,6 +435,7 @@ function showSelection() {
             cy.elements().difference(selected.closedNeighborhood()).addClass('faded');
         }
     });
+    areas.refresh();
     showPanels(selected);
 }
 
@@ -458,6 +541,7 @@ function searchNodes() {
                 .addClass('searched-out');
         }
     });
+    areas.refresh();
 }
 
 /** Enter in the search box: selects the first match, centres it, and moves to the right panel. */
@@ -512,7 +596,10 @@ function exportGraph() {
 function renderGraph(graphData) {
     cy = cytoscape({
         container: document.getElementById('cy'),
-        elements: [...graphData.nodes, ...graphData.edges],
+        elements: [
+            ...graphData.nodes.map((node) => ({ ...node, classes: UNPLACED })),
+            ...graphData.edges,
+        ],
         style: graphStyleOfTheme(graphData.nodes.length),
         minZoom: 0.02,
         maxZoom: 8,
@@ -541,7 +628,9 @@ function renderGraph(graphData) {
         showZoom();
         scaleEdges();
     });
-    layOutAll();
+    layout = layoutOf(cy);
+    areas = areasOf(cy);
+    layout.layOutNew(cy.nodes());
     showZoom();
     showSelection();
 }
@@ -549,11 +638,20 @@ function renderGraph(graphData) {
 onThemeChange(() => {
     if (cy) {
         cy.style(graphStyleOfTheme());
+        areas.refresh();
         // The kinds' colours are those of the look.
         showPanels();
     }
 });
 
+elements.view.addEventListener('change', ({ target }) => {
+    // Drawn at once; the extension writes the setting, and sends the settings again.
+    takeView({ ...view, [target.dataset.setting]: target.checked });
+    vscode.postMessage({
+        type: 'setView',
+        data: { setting: target.dataset.setting, on: target.checked },
+    });
+});
 elements.search.addEventListener('input', () => cy && searchNodes());
 elements.search.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && cy) {
@@ -565,7 +663,9 @@ elements.scope.addEventListener('change', () => {
     choices = { ...choices, scope: elements.scope.value };
     askForGraph('setScope', elements.scope.value);
 });
-document.getElementById('layout-button').addEventListener('click', () => cy && layOutAll());
+document
+    .getElementById('layout-button')
+    .addEventListener('click', () => cy && layout.layOutWhole());
 document.getElementById('fit-button').addEventListener('click', () => cy && fitView());
 document.getElementById('refresh-button').addEventListener('click', () => askForGraph('refresh'));
 document.getElementById('export-button').addEventListener('click', () => cy && exportGraph());

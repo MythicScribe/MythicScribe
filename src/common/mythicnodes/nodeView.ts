@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import { getLogger } from '@common/providers/loggerProvider';
-import { ConfigProvider } from '@common/providers/configProvider';
+import {
+    ConfigProvider,
+    graphSwitches,
+    type GraphSwitch,
+    setGraphSwitch,
+} from '@common/providers/configProvider';
 import { type NodeKind } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
@@ -506,8 +511,16 @@ function postGraph(type: 'graphData' | 'updatedGraph'): void {
         type,
         data: graphOfSession(session),
         choices: session.choices,
+        view: viewOfSettings(),
         ...looksOfPage(),
     });
+}
+
+/** Which parts of its drawing the settings turn on: each is on unless they say no. */
+function viewOfSettings(): Record<GraphSwitch, boolean> {
+    return Object.fromEntries(
+        graphSwitches.map((key) => [key, ConfigProvider.registry.nodeGraph.get(key) !== false])
+    ) as Record<GraphSwitch, boolean>;
 }
 
 /** Keeps the session's choices for the workspace. */
@@ -542,6 +555,13 @@ export function showNodeGraph(context: vscode.ExtensionContext): void {
         });
     });
     webViewDisposables.push({ dispose: stopLooks });
+    const { nodeGraph: settings } = ConfigProvider.registry;
+    const onSettings = settings.registerCallback('configChange', () => {
+        void openWebView?.webview.postMessage({ type: 'view', view: viewOfSettings() });
+    });
+    webViewDisposables.push({
+        dispose: () => settings.unregisterCallback('configChange', onSettings),
+    });
     vscode.window.onDidChangeActiveTextEditor(
         (active) => {
             if (active) {
@@ -593,6 +613,16 @@ function processMessage() {
                         collapsed: collapsedPanels(message.data),
                     };
                     keepChoices(session);
+                    break;
+                }
+                case 'setView': {
+                    const { setting, on } = isObject(message.data) ? message.data : {};
+                    const key = graphSwitches.find((known) => known === setting);
+                    if (key && typeof on === 'boolean') {
+                        setGraphSwitch(key, on).catch((error) =>
+                            getLogger().error(error, `Could not write nodeGraph.${key}`)
+                        );
+                    }
                     break;
                 }
                 case 'goToNode':
@@ -759,6 +789,15 @@ const legend: [string, string][] = [
     ['undefined', 'Undefined'],
 ];
 
+/** The switches of the View section: the label of each, and the switch it needs to change anything. */
+const viewSwitches: Record<GraphSwitch, { label: string; needs?: GraphSwitch }> = {
+    groupFamilies: { label: 'Group families' },
+    topToBottom: { label: 'Top to bottom', needs: 'groupFamilies' },
+    familyAreas: { label: 'Family areas', needs: 'groupFamilies' },
+    familyNames: { label: 'Family names', needs: 'groupFamilies' },
+    hideSmallNames: { label: 'Hide small names' },
+};
+
 function getWebviewContent(context: vscode.ExtensionContext): string {
     if (!openWebView) {
         getLogger().error('Webview is not declared! Something has gone very wrong!');
@@ -784,7 +823,7 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
 
 <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource}; script-src ${webview.cspSource};">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource}; script-src ${webview.cspSource}; worker-src blob:;">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mythic Node Graph</title>
     <style>
@@ -847,6 +886,17 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
                 <h2 class="heading">Node kinds</h2>
                 <div id="kinds" class="kinds"></div>
             </section>
+            <section class="kinds-section">
+                <h2 class="heading">View</h2>
+                <div id="view" class="kinds">
+                    ${Object.entries(viewSwitches)
+                        .map(
+                            ([key, { label, needs }]) =>
+                                `<label class="row option"><input type="checkbox" data-setting="${key}"${needs ? ` data-needs="${needs}"` : ''}>${label}</label>`
+                        )
+                        .join('')}
+                </div>
+            </section>
             <section class="legend">
                 <h2 class="heading">Connections</h2>
                 <ul>
@@ -866,6 +916,8 @@ function getWebviewContent(context: vscode.ExtensionContext): string {
         ${panelToggle('right', collapsed.right)}
         <div id="details" class="side-content"${hiddenIf('right')}></div>
     </aside>
+
+    <div id="busy" class="panel busy" role="status" hidden>Laying out…</div>
 
     <div class="panel zoom" role="group" aria-label="Zoom">
         <button type="button" id="zoom-out" class="icon-button small" aria-label="Zoom out" title="Zoom out">${lineIcon('M5 12h14', 14)}</button>

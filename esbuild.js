@@ -6,6 +6,8 @@ const path = require('path'); // Add this line to import the 'path' module
 const polyfill = require('@esbuild-plugins/node-globals-polyfill');
 const esbuild = require('esbuild');
 
+const { workerTextPlugin } = require('./scripts/workerTextPlugin.cjs');
+
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
 
@@ -130,6 +132,7 @@ async function main() {
         logLevel: 'silent',
         plugins: [
             esbuildProblemMatcherPlugin,
+            workerTextPlugin,
             polyfill.NodeGlobalsPolyfillPlugin({
                 process: true,
                 buffer: true,

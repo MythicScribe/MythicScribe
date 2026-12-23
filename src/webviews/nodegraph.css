@@ -38,6 +38,8 @@ body {
     --label-selected: #f4e6c4;
     --label-outline: #0c1320;
     --fade: 0.35;
+    /* How strong the area of a Family is; its outline is stronger. */
+    --area-opacity: 0.1;
     /* `halo` (Scribe's ink) or `seal` (Parchment). */
     --selection: halo;
     /* Which look of the Nodes' pictures and colours to draw: `ink` or `parchment`. */
@@ -121,6 +123,27 @@ body {
 #cy {
     position: absolute;
     inset: 0;
+}
+
+/* The areas of the Families are behind the graph, their names in front of it. */
+.areas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.busy {
+    top: 76px;
+    left: calc(50% + (var(--left-width) - var(--right-width)) / 2);
+    transform: translateX(-50%);
+    padding: 7px 14px;
+    color: var(--text-soft);
+}
+
+.busy[hidden] {
+    display: none;
 }
 
 button,
@@ -451,6 +474,25 @@ body:has(.side.right.collapsed) {
 
 .kind[aria-pressed='false'] .name {
     text-decoration: line-through;
+}
+
+.option {
+    cursor: pointer;
+    color: var(--text-soft);
+}
+
+.option input {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--heading);
+    cursor: inherit;
+}
+
+.option:has(:disabled) {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .swatch {

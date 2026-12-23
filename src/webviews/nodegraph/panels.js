@@ -113,6 +113,17 @@ export function renderKinds(container, { kinds, hidden, counts, onToggle }) {
     }
 }
 
+/**
+ * Sets the switches of the View section to the settings. Those that draw Families can change nothing
+ * while the Families are not grouped.
+ */
+export function renderView(container, view) {
+    container.querySelectorAll('[data-setting]').forEach((input) => {
+        input.checked = view[input.dataset.setting] === true;
+        input.disabled = input.dataset.needs !== undefined && !view[input.dataset.needs];
+    });
+}
+
 /** The counts of Nodes and connections. */
 export function renderCounts(element, cy) {
     element.textContent = `${counted(cy.nodes().length, 'Node', 'Nodes')} · ${counted(
