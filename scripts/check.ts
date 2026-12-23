@@ -86,16 +86,25 @@ export function runCommand(command: string, log: string): Promise<Outcome> {
     });
 }
 
-/** Ends the running commands with the processes they started, such as VS Code. */
-function stopRunning() {
+/** Ends a command with the processes it started, such as VS Code. */
+function stopCommand(pid: number) {
+    if (isWindows) {
+        spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']);
+    } else {
+        process.kill(-pid, 'SIGTERM');
+    }
+}
+
+/** Ends every running command through `stop`. */
+export function stopRunning(stop = stopCommand) {
     for (const { pid } of running) {
         if (pid === undefined) {
             continue;
         }
-        if (isWindows) {
-            spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']);
-        } else {
-            process.kill(-pid, 'SIGTERM');
+        try {
+            stop(pid);
+        } catch {
+            // It ended just now, and `process.kill` throws. The others must still be stopped.
         }
     }
 }

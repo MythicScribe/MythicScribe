@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import { parse } from 'yaml';
 
-import { CI_COMMANDS, runChecks, runCommand } from '../../../scripts/check';
+import { CI_COMMANDS, runChecks, runCommand, stopRunning } from '../../../scripts/check';
 import { checkoutRoot } from '../shippedDatasets';
 
 const ciYml = path.join(checkoutRoot(), '.github/workflows/ci.yml');
@@ -147,6 +147,22 @@ suite('A command of `pnpm run check`', () => {
             restore('VSCODE_TEST_CACHE', VSCODE_TEST_CACHE);
             restore('TEST_GREP', TEST_GREP);
         }
+    });
+
+    test('that cannot be stopped leaves none of the others running', async () => {
+        const commands = ['one', 'other'].map((name) =>
+            runCommand('node -e "process.exitCode = 0"', path.join(folder, `${name}.log`))
+        );
+        const stopped: number[] = [];
+        try {
+            stopRunning((pid) => {
+                stopped.push(pid);
+                throw new Error('it has ended');
+            });
+        } finally {
+            await Promise.all(commands);
+        }
+        assert.strictEqual(new Set(stopped).size, 2);
     });
 });
 
