@@ -5,6 +5,7 @@ import contextMenus from 'cytoscape-context-menus';
 
 import { createAreas } from './nodegraph/areas';
 import { arrangeNew, arrangeWhole, boxOf } from './nodegraph/arrange';
+import { fitIn } from './nodegraph/fit';
 import { createLayout, UNPLACED, workerArranger } from './nodegraph/layout';
 import {
     focusDetails,
@@ -50,6 +51,8 @@ let areas = null;
  * comes the page's own choices are the newest.
  */
 let awaitedGraphs = 0;
+/** What the page waits for: the extension to read the files, and the Nodes to get their places. */
+const waits = { reading: false, layingOut: false };
 
 let wheelSensitivity = document.getElementById('wheelSensitivity').value
     ? Number.parseFloat(document.getElementById('wheelSensitivity').value)
@@ -79,6 +82,13 @@ window.addEventListener('message', (event) => {
     if (message.type === 'graphData') {
         takeChoices(message);
         renderGraph(message.data);
+    } else if (message.type === 'filesRead') {
+        takeWaits({ reading: message.reading });
+        // With a graph asked for, the answer to come has the Nodes of these files too.
+        if (awaitedGraphs === 0) {
+            takeChoices(message);
+            drawAnew(message.data);
+        }
     } else if (message.type === 'updatedGraph') {
         awaitedGraphs = Math.max(0, awaitedGraphs - 1);
         if (awaitedGraphs > 0 && cy) {
@@ -86,11 +96,7 @@ window.addEventListener('message', (event) => {
             return;
         }
         takeChoices(message);
-        if (cy) {
-            updateGraph(message.data);
-        } else {
-            renderGraph(message.data);
-        }
+        drawAnew(message.data);
     } else if (message.type === 'addGraphData') {
         addDiscovered(message.data);
     } else if (message.type === 'importedData') {
@@ -108,6 +114,22 @@ window.addEventListener('message', (event) => {
         }
     }
 });
+
+/** Draws a graph in place of the one drawn, if any. */
+function drawAnew(graphData) {
+    if (cy) {
+        updateGraph(graphData);
+    } else {
+        renderGraph(graphData);
+    }
+}
+
+/** Says what the page waits for, if anything. */
+function takeWaits(changed) {
+    Object.assign(waits, changed);
+    elements.busy.hidden = !waits.reading && !waits.layingOut;
+    elements.busy.textContent = waits.reading ? 'Reading files…' : 'Laying out…';
+}
 
 /** Asks the extension for the graph of a new choice, or of a Refresh. */
 function askForGraph(type, data) {
@@ -157,6 +179,7 @@ function takeView(next) {
 /** Takes the left panel's choices, the kinds of Node and their looks from a message. */
 function takeChoices(message) {
     choices = message.choices ?? choices;
+    takeWaits({ reading: message.reading });
     takeLooks(message);
     takeView(message.view);
     elements.scope.value = choices.scope;
@@ -252,7 +275,7 @@ function panTo(point, level) {
     };
 }
 
-/** Fits the graph in the part of the canvas between the panels. */
+/** Fits the graph, with the names of its Families, in the part of the canvas between the panels. */
 function fitView() {
     const drawn = cy.nodes();
     if (drawn.empty()) {
@@ -260,23 +283,8 @@ function fitView() {
     }
     // Cytoscape's own box of the graph measures each name again, which takes long on a big one.
     const sizes = drawnSizes(drawn);
-    const area = freeArea();
-    const padding = 40;
     const box = boxOf(drawn.map((node, index) => ({ ...node.position(), ...sizes[index] })));
-    const level = Math.min(
-        2,
-        Math.max(
-            cy.minZoom(),
-            Math.min(
-                Math.max(area.x2 - area.x1 - 2 * padding, 50) / Math.max(box.w, 1),
-                Math.max(area.y2 - area.y1 - 2 * padding, 50) / Math.max(box.h, 1)
-            )
-        )
-    );
-    cy.viewport({
-        zoom: level,
-        pan: panTo({ x: box.x1 + box.w / 2, y: box.y1 + box.h / 2 }, level),
-    });
+    cy.viewport(fitIn(freeArea(), box, areas.names(), { least: cy.minZoom(), most: 2 }));
 }
 
 /** A canvas that is never shown, to measure the names. */
@@ -285,7 +293,7 @@ const measuring = document.createElement('canvas').getContext('2d');
 /** The sizes of Nodes as they are drawn. */
 const drawnSizes = (nodes) => sizesOf(nodes, readTheme().font, measuring);
 
-/** The places of the drawn graph's Nodes: a whole graph laid out is fitted. */
+/** The places of the drawn graph's Nodes: a whole graph laid out, or imported, is fitted. */
 function layoutOf(graph) {
     return createLayout(graph, {
         arranger: workerArranger(workerText, (request) =>
@@ -293,16 +301,14 @@ function layoutOf(graph) {
         ),
         sizesOf: drawnSizes,
         options: () => view,
-        onBusy: (busy) => {
-            elements.busy.hidden = !busy;
-        },
-        onPlaced: (whole) => {
-            if (whole) {
+        onBusy: (layingOut) => takeWaits({ layingOut }),
+        onPlaced: (fits) => {
+            areas.refresh();
+            if (fits) {
                 fitView();
             }
             // Before they are drawn: a name drawn once takes as long as one that stays.
             hideNames(graph, view.hideSmallNames);
-            areas.refresh();
         },
     });
 }
@@ -393,10 +399,6 @@ function importGraph(graph) {
     });
     restyleForSize();
     layout.forget();
-    if (cy.nodes(`.${UNPLACED}`).empty()) {
-        fitView();
-    }
-    areas.refresh();
     searchNodes();
     showSelection();
 }
@@ -459,6 +461,7 @@ function showPanels(selected = cy.nodes(':selected').first()) {
         kinds: kinds.map(({ kind }) => kindOf(kind)),
         hidden: choices.hidden,
         counts,
+        reading: waits.reading,
         onToggle: (kind) => {
             const hidden = choices.hidden.includes(kind)
                 ? choices.hidden.filter((other) => other !== kind)

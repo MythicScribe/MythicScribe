@@ -5,13 +5,14 @@
  */
 import { AREA_PADDING, NAMED_FROM } from './arrange';
 import { familiesOf } from './families';
+import { READABLE } from './fit';
 import { connectionsOf, UNPLACED } from './layout';
 
 /** The size of a Family's name on the screen, in pixels, at every zoom. */
 const NAME_SIZE = 13;
 const NAME_FONT = `600 ${NAME_SIZE}px Fraunces, Georgia, serif`;
-/** Up to which size on the screen the name of a Family's head is too small to read. */
-const READABLE = 7;
+/** How far over the area of its Family a name is written, in pixels. */
+const NAME_GAP = 5;
 
 /** The points on the outside of a set of points, in order (Andrew's monotone chain). */
 function hullOf(points) {
@@ -188,7 +189,7 @@ export function createAreas(cy, { sizesOf, show, look }) {
         const written = [];
         for (const { name, half, top, isNamed, isFaded, ...family } of families) {
             const x = family.x * zoom + pan.x;
-            const y = top * zoom + pan.y - 5;
+            const y = top * zoom + pan.y - NAME_GAP;
             const isOut = x < 0 || y < 0 || x > container.clientWidth || y > container.clientHeight;
             const isTaken = () =>
                 written.some(
@@ -211,11 +212,26 @@ export function createAreas(cy, { sizesOf, show, look }) {
         stale = true;
         cy.forceRender();
     };
+    /** The names of the Families, as `fitIn` takes them. */
+    const names = () => {
+        if (stale) {
+            readFamilies();
+        }
+        return families
+            .filter(({ isNamed }) => isNamed)
+            .map(({ x, top, half, nameSize }) => ({
+                x,
+                top,
+                half,
+                high: NAME_SIZE + NAME_GAP,
+                nameSize,
+            }));
+    };
     cy.on('render', draw);
     cy.on('add remove position', () => {
         stale = true;
     });
     // The page has the font of the headings only once something asks for it.
     document.fonts?.load(`600 ${NAME_SIZE}px Fraunces`).then(refresh, () => undefined);
-    return { refresh };
+    return { refresh, names };
 }

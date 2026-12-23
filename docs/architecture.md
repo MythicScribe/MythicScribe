@@ -144,7 +144,7 @@ A document whose File type goes out of use, as a Plugin turned off or a Custom d
 
 ### The scan of the disk, and a new kind of Node: `datasetsPutInUse`
 
-The scan of the disk runs at the first load, in `src/common/datasets/datasets.ts`; after it, a set of Datasets that adds a kind of Node, as a Custom dataset's File type can, has `datasetsPutInUse` read the files of that kind alone from the disk, as the scan would; when the search for them fails, the next set tries again, and when a later set takes the kind out during the search, the set that adds it back searches again.
+The scan of the disk runs at the first load, in `src/common/datasets/datasets.ts`, and a Node graph opened before it ends is drawn again when it does (`src/common/mythicnodes/utils/startupRead.ts`); after it, a set of Datasets that adds a kind of Node, as a Custom dataset's File type can, has `datasetsPutInUse` read the files of that kind alone from the disk, as the scan would; when the search for them fails, the next set tries again, and when a later set takes the kind out during the search, the set that adds it back searches again.
 
 ## File types: `fileType.ts` and `fileTypes.ts`
 

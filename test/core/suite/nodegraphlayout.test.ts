@@ -25,7 +25,7 @@ interface LayoutModule {
             sizesOf(nodes: cytoscape.NodeCollection): object[];
             options(): object;
             onBusy(busy: boolean): void;
-            onPlaced(whole: boolean): void;
+            onPlaced(fits: boolean): void;
         }
     ): {
         layOutWhole(): void;
@@ -80,7 +80,7 @@ suite('The layout of the Node graph', () => {
             onBusy: (now) => {
                 busy = now;
             },
-            onPlaced: (whole) => placed.push(whole),
+            onPlaced: (fits) => placed.push(fits),
         });
     });
     teardown(() => cy.destroy());
@@ -188,5 +188,19 @@ suite('The layout of the Node graph', () => {
         cy.add([{ data: { id: 'z' }, position: { x: 1, y: 2 } }]);
         layout.forget();
         assert.deepStrictEqual([busy, answer, placeOf('z')], [false, undefined, { x: 1, y: 2 }]);
+        assert.deepStrictEqual(placed, [true], 'the view does not follow it');
+    });
+
+    test('an imported graph with few places missing is brought into view once it has them', () => {
+        cy.add(['x', 'y', 'z'].map((id) => ({ data: { id }, position: { x: 9000, y: 0 } })));
+        cy.add({ data: { id: 'new' }, classes: UNPLACED });
+        layout.forget();
+        assert.deepStrictEqual([asked.at(-1)?.whole, placed], [false, []]);
+        answer?.();
+        assert.deepStrictEqual([placeOf('x').x, placed], [9000, [true]]);
+
+        add('later');
+        answer?.();
+        assert.deepStrictEqual(placed, [true, false], 'a Node added later moves the view');
     });
 });

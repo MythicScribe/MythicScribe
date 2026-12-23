@@ -14,12 +14,15 @@ export const UNPLACED = 'unplaced';
  * The places of one graph's Nodes. `arranger.arrange(request, done)` works a request out and calls
  * back, and drops the one before; `arranger.cancel()` drops it with none to follow. `sizesOf(nodes)`
  * measures the Nodes, `options()` says how the user wants them, `onBusy` hears whether an answer is
- * awaited, and `onPlaced` that Nodes have new places, and whether all of them do: in the same batch, so
- * that what it changes of their style costs no second pass.
+ * awaited, and `onPlaced` that Nodes have new places, and whether the view is to be fitted to them, as
+ * all of them do or another graph took the place of the one drawn: in the same batch, so that what it
+ * changes of their style costs no second pass.
  */
 export function createLayout(cy, { arranger, sizesOf, options, onBusy, onPlaced }) {
     /** Whether the whole graph is to be laid out, once the answer comes. */
     let wholeAwaited = false;
+    /** Whether another graph took the place of the one that the view was fitted to. */
+    let isReplaced = false;
     /** Where the Nodes that left the graph were: one that comes back goes there. */
     let left = new Map();
 
@@ -35,6 +38,10 @@ export function createLayout(cy, { arranger, sizesOf, options, onBusy, onPlaced 
             wholeAwaited = false;
             arranger.cancel();
             onBusy(false);
+            if (isReplaced) {
+                isReplaced = false;
+                onPlaced(true);
+            }
             return;
         }
         const whole = wholeAwaited;
@@ -59,8 +66,9 @@ export function createLayout(cy, { arranger, sizesOf, options, onBusy, onPlaced 
                     .filter((node) => placeOf.has(node.id()))
                     .positions((node) => placeOf.get(node.id()))
                     .removeClass(UNPLACED);
-                onPlaced(whole);
+                onPlaced(whole || isReplaced);
             });
+            isReplaced = false;
             onBusy(false);
         });
     }
@@ -98,6 +106,7 @@ export function createLayout(cy, { arranger, sizesOf, options, onBusy, onPlaced 
         forget() {
             left = new Map();
             wholeAwaited = false;
+            isReplaced = true;
             ask();
         },
     };

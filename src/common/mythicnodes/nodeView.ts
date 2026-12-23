@@ -9,6 +9,7 @@ import {
 import { type NodeKind } from '@core/fileType';
 import { fromVsUri, toVsPosition, toVsRange, toVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
+import { isReadingFiles, onDidReadFiles } from '@common/mythicnodes/utils/startupRead';
 import { type DatasetsInUse, datasetsInUse } from '@core/datasets/datasetsInUse';
 import { onDidPutInUse } from '@core/datasets/datasetLoader';
 import { isObject } from '@core/datasets/publishedDatasets';
@@ -501,9 +502,9 @@ function graphOfSession({ choices, selectedDocument, discovered, imported }: Gra
 
 /**
  * Posts the graph of the session's choices: `graphData` draws it anew, `updatedGraph` keeps the
- * places of the Nodes still in it.
+ * places of the Nodes still in it, and so does `filesRead`, which the page did not ask for.
  */
-function postGraph(type: 'graphData' | 'updatedGraph'): void {
+function postGraph(type: 'graphData' | 'updatedGraph' | 'filesRead'): void {
     if (!openWebView || !session) {
         return;
     }
@@ -512,6 +513,7 @@ function postGraph(type: 'graphData' | 'updatedGraph'): void {
         data: graphOfSession(session),
         choices: session.choices,
         view: viewOfSettings(),
+        reading: isReadingFiles(),
         ...looksOfPage(),
     });
 }
@@ -582,6 +584,8 @@ export function showNodeGraph(context: vscode.ExtensionContext): void {
         });
     });
     webViewDisposables.push({ dispose: stopLooks });
+    // The command can start the extension, and then comes before its scan.
+    webViewDisposables.push({ dispose: onDidReadFiles(() => postGraph('filesRead')) });
     const { nodeGraph: settings } = ConfigProvider.registry;
     const onSettings = settings.registerCallback('configChange', () => {
         if (switchesToWrite === 0) {
