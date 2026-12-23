@@ -86,10 +86,13 @@ export function runCommand(command: string, log: string): Promise<Outcome> {
     });
 }
 
+// Called by its full path, not looked up on the PATH, which anyone may have changed.
+const TASKKILL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+
 /** Ends a command with the processes it started, such as VS Code. */
 function stopCommand(pid: number) {
     if (isWindows) {
-        spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']);
+        spawnSync(TASKKILL, ['/pid', String(pid), '/T', '/F']);
     } else {
         process.kill(-pid, 'SIGTERM');
     }
