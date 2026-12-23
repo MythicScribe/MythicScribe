@@ -77,9 +77,10 @@ function counted(count, one, many) {
 
 /**
  * The kind toggles: each kind that has Nodes in the graph, with its count, and each hidden kind,
- * so that it can be shown again. The focus stays on the toggle it was on.
+ * so that it can be shown again. The focus stays on the toggle it was on. With none, `reading` says
+ * that the files are still being read.
  */
-export function renderKinds(container, { kinds, hidden, counts, onToggle }) {
+export function renderKinds(container, { kinds, hidden, counts, reading, onToggle }) {
     const focused = container.contains(document.activeElement)
         ? document.activeElement.dataset.kind
         : undefined;
@@ -106,11 +107,28 @@ export function renderKinds(container, { kinds, hidden, counts, onToggle }) {
     container.replaceChildren(
         ...(toggles.length > 0
             ? toggles
-            : [htmlElement('p', { class: 'quiet' }, 'No Nodes in this scope')])
+            : [
+                  htmlElement(
+                      'p',
+                      { class: 'quiet' },
+                      reading ? 'Reading the files of the workspace…' : 'No Nodes in this scope'
+                  ),
+              ])
     );
     if (focused) {
         container.querySelector(`[data-kind="${CSS.escape(focused)}"]`)?.focus();
     }
+}
+
+/**
+ * Sets the switches of the View section to the settings. Those that draw Families can change nothing
+ * while the Families are not grouped.
+ */
+export function renderView(container, view) {
+    container.querySelectorAll('[data-setting]').forEach((input) => {
+        input.checked = view[input.dataset.setting] === true;
+        input.disabled = input.dataset.needs !== undefined && !view[input.dataset.needs];
+    });
 }
 
 /** The counts of Nodes and connections. */

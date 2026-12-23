@@ -55,6 +55,8 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which Nodes does a graph show, and how is each reached?                                       | `mythicnodes/nodeGraph.ts`                                |
 | How is a Node drawn in each look of the graph? (its picture and colour, from the Datasets)    | `mythicnodes/nodeLook.ts`                                 |
 | How is a graph drawn, exported and imported? With which scope and hidden kinds does it open?  | `src/common/mythicnodes/nodeView.ts`, `src/webviews/`     |
+| Which Family is a Node of the graph in, and which Node is its head?                           | `src/webviews/nodegraph/families.js`                      |
+| Where does each Node of the graph go?                                                         | `src/webviews/nodegraph/arrange.js`, run by `layout.js`   |
 | Which URL goes to a site that MythicScribe does not run, with which tags?                     | `outgoingUrl` in `outgoingUrls.ts`                        |
 | Which URL does a link of a hover's or a completion's Markdown open?                           | `outgoingMarkdown` in `outgoingUrls.ts`                   |
 | How does Markdown write a link that shows a text as written?                                  | `markdownLink` in `outgoingUrls.ts`                       |
@@ -142,7 +144,7 @@ A document whose File type goes out of use, as a Plugin turned off or a Custom d
 
 ### The scan of the disk, and a new kind of Node: `datasetsPutInUse`
 
-The scan of the disk runs at the first load, in `src/common/datasets/datasets.ts`; after it, a set of Datasets that adds a kind of Node, as a Custom dataset's File type can, has `datasetsPutInUse` read the files of that kind alone from the disk, as the scan would; when the search for them fails, the next set tries again, and when a later set takes the kind out during the search, the set that adds it back searches again.
+The scan of the disk runs at the first load, in `src/common/datasets/datasets.ts`, and a Node graph opened before it ends is drawn again when it does (`src/common/mythicnodes/utils/startupRead.ts`); after it, a set of Datasets that adds a kind of Node, as a Custom dataset's File type can, has `datasetsPutInUse` read the files of that kind alone from the disk, as the scan would; when the search for them fails, the next set tries again, and when a later set takes the kind out during the search, the set that adds it back searches again.
 
 ## File types: `fileType.ts` and `fileTypes.ts`
 

@@ -37,6 +37,8 @@ interface GraphMessage {
     type: string;
     data: GraphData;
     choices?: { scope: string; hidden: string[]; collapsed: { left: boolean; right: boolean } };
+    /** Which parts of its drawing the settings turn on. */
+    view?: Record<string, boolean>;
     looks?: Record<string, { ink: DrawnLook; parchment: DrawnLook }>;
     /** With new looks: the key of the look of each Node of the store, by its id. */
     lookKeys?: Record<string, string>;
@@ -591,6 +593,76 @@ suite('The graph view', () => {
         assert.deepStrictEqual(directives.get('default-src'), ["'none'"]);
         assert.deepStrictEqual(directives.get('font-src'), ['vscode-resource:']);
         assert.deepStrictEqual(directives.get('img-src'), ['vscode-resource:', 'data:']);
+        // The page starts its Web Worker from its own text, and fetches nothing for it.
+        assert.deepStrictEqual(directives.get('worker-src'), ['blob:']);
+        assert.strictEqual(directives.has('connect-src'), false);
+    });
+
+    test('a switch of the View section writes its setting, which the open graph follows', async function () {
+        this.timeout(20000);
+        const before = settings().inspect('nodeGraph')?.globalValue;
+        try {
+            await settings().update('nodeGraph', { wheelSensitivity: 3 }, global);
+            await showGraph();
+            assert.deepStrictEqual(latest().view, {
+                groupFamilies: true,
+                topToBottom: true,
+                familyAreas: true,
+                familyNames: true,
+                hideSmallNames: true,
+            });
+
+            send('setView', { setting: 'topToBottom', on: false });
+            await waitFor(
+                'the page to be sent the new settings',
+                () => posted.filter(({ type }) => type === 'view').at(-1)?.view,
+                (view) => view?.topToBottom === false
+            );
+
+            assert.deepStrictEqual(settings().inspect('nodeGraph')?.globalValue, {
+                wheelSensitivity: 3,
+                topToBottom: false,
+            });
+        } finally {
+            await settings().update('nodeGraph', before, global);
+        }
+    });
+
+    test('two switches turned off at once are both written, and the page hears of both together', async function () {
+        this.timeout(20000);
+        const before = settings().inspect('nodeGraph')?.globalValue;
+        try {
+            await settings().update('nodeGraph', undefined, global);
+            await showGraph();
+            const sent = posted.length;
+            send('setView', { setting: 'familyAreas', on: false });
+            send('setView', { setting: 'familyNames', on: false });
+            const views = () => posted.slice(sent).filter(({ type }) => type === 'view');
+            await waitFor(
+                'the page to be sent both settings',
+                () => views().at(-1)?.view,
+                (view) => view?.familyAreas === false && view.familyNames === false
+            );
+
+            assert.deepStrictEqual(settings().inspect('nodeGraph')?.globalValue, {
+                familyAreas: false,
+                familyNames: false,
+            });
+            // One sent between the two would turn the second switch back on in the page.
+            assert.ok(
+                views().every(({ view }) => view?.familyNames === false),
+                JSON.stringify(views().map(({ view }) => view))
+            );
+        } finally {
+            await settings().update('nodeGraph', before, global);
+        }
+    });
+
+    test('the View section has a switch for each setting that draws a part of the graph', async function () {
+        this.timeout(20000);
+        await showGraph();
+        const switches = [...page().matchAll(/data-setting="(\w+)"/g)].map((match) => match[1]);
+        assert.deepStrictEqual(switches.sort(), Object.keys(latest().view ?? {}).sort());
     });
 
     test('a side panel collapsed stays collapsed when the graph opens again', async function () {

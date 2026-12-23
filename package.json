@@ -747,10 +747,45 @@
               "type": "number",
               "default": 2,
               "description": "The sensitivity of the mouse wheel for zooming in the Node Graph."
+            },
+            "groupFamilies": {
+              "title": "Group Families",
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the Node Graph keeps each family together, clear of the others: a node that no other uses, such as a mob, with all that it leads to. A node that three or more families use stands between them."
+            },
+            "topToBottom": {
+              "title": "Top To Bottom",
+              "type": "boolean",
+              "default": true,
+              "description": "Whether each family of the Node Graph is a tree, from its first node at the top down to the nodes that it leads to. Needs groupFamilies."
+            },
+            "familyAreas": {
+              "title": "Family Areas",
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the Node Graph draws an area behind each family. Needs groupFamilies."
+            },
+            "familyNames": {
+              "title": "Family Names",
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the Node Graph writes the name of each family over it when zoomed out. Needs groupFamilies."
+            },
+            "hideSmallNames": {
+              "title": "Hide Small Names",
+              "type": "boolean",
+              "default": true,
+              "description": "Whether the Node Graph hides the names of nodes that are too small to read when zoomed out."
             }
           },
           "default": {
-            "wheelSensitivity": 2
+            "wheelSensitivity": 2,
+            "groupFamilies": true,
+            "topToBottom": true,
+            "familyAreas": true,
+            "familyNames": true,
+            "hideSmallNames": true
           }
         },
         "MythicScribe.decorationOptions": {
@@ -852,7 +887,8 @@
     "comment-parser": "^1.4.11",
     "cytoscape": "^3.35.1",
     "cytoscape-context-menus": "^4.2.1",
-    "cytoscape-fcose": "^2.2.0",
+    "d3-force": "^3.0.1",
+    "d3-quadtree": "^3.0.2",
     "p-limit": "^7.3.3",
     "path-browserify": "^1.0.1",
     "vscode-languageserver-types": "^3.18.6",

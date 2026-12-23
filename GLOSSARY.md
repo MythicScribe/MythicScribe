@@ -28,6 +28,10 @@ _Avoid_: edge, reference
 A view that draws **Nodes** and how they name each other, as a template or by a **Link**, from the Nodes of the files the user picks.
 _Avoid_: node map, node view
 
+**Family**:
+A **Node** that no other Node of the **Node graph** names, such as a mob, with all the Nodes that it leads to by **Links**: the graph draws them together, under the name of the first, its head. A Node that several lead to is of the nearest Family; one that three or more Families lead to, and three or more Nodes name, heads a Family of its own. A template joins no Families.
+_Avoid_: cluster, group, tree
+
 **Finding**:
 A problem that MythicScribe reports in a config file, such as a **Link** that names no **Node** or a template defined twice.
 _Avoid_: diagnostic, problem, warning

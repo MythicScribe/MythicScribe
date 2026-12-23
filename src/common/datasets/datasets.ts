@@ -15,6 +15,7 @@ import {
     removeCustomDataset,
 } from './customDatasetCommands';
 import { scanAllDocuments } from '../mythicnodes/utils/NodeEvents';
+import { filesRead } from '../mythicnodes/utils/startupRead';
 import { drawMarks } from '../mythicnodes/utils/NodeDecorations';
 import {
     builtInBuild,
@@ -80,10 +81,14 @@ export async function loadDatasetsAndScan(context: vscode.ExtensionContext) {
         return;
     }
     scanned = true;
-    // A later load may have replaced this one: the scan waits for a set of Datasets in use.
-    await whenDatasetsLoaded();
-    if (ConfigProvider.registry.fileParsingPolicy.get('parseOnStartup')) {
-        await scanAllDocuments();
+    try {
+        // A later load may have replaced this one: the scan waits for a set of Datasets in use.
+        await whenDatasetsLoaded();
+        if (ConfigProvider.registry.fileParsingPolicy.get('parseOnStartup')) {
+            await scanAllDocuments();
+        }
+    } finally {
+        filesRead();
     }
 }
 

@@ -118,7 +118,22 @@ const checksConfigCache = Object.fromEntries(Check.map((check) => [check, undefi
 
 const nodeGraphConfigCache = {
     wheelSensitivity: undefined as number | undefined,
+    groupFamilies: undefined as boolean | undefined,
+    topToBottom: undefined as boolean | undefined,
+    familyAreas: undefined as boolean | undefined,
+    familyNames: undefined as boolean | undefined,
+    hideSmallNames: undefined as boolean | undefined,
 };
+
+/** The settings of `MythicScribe.nodeGraph` that turn a part of the graph's drawing on or off. */
+export const graphSwitches = [
+    'groupFamilies',
+    'topToBottom',
+    'familyAreas',
+    'familyNames',
+    'hideSmallNames',
+] as const satisfies (keyof typeof nodeGraphConfigCache)[];
+export type GraphSwitch = (typeof graphSwitches)[number];
 
 const decorationOptions: Record<DecorationKind, boolean | undefined> = {
     delayTracking: undefined as boolean | undefined,
@@ -206,6 +221,22 @@ export async function resetMinecraftVersion(): Promise<void> {
         'Invalid MythicScribe.minecraftVersion configuration value detected. Resetting to default value "latest".'
     );
     await config.update('minecraftVersion', undefined, target);
+}
+
+/**
+ * Turns a switch of `MythicScribe.nodeGraph` on or off where the setting comes from: in the workspace
+ * settings when they hold that switch, else in the user's, for every workspace.
+ */
+export async function setGraphSwitch(key: GraphSwitch, on: boolean): Promise<void> {
+    const config = vscode.workspace.getConfiguration('MythicScribe');
+    const { workspaceValue, globalValue } =
+        config.inspect<Record<string, unknown>>('nodeGraph') ?? {};
+    const inWorkspace = workspaceValue?.[key] !== undefined;
+    await config.update(
+        'nodeGraph',
+        { ...(inWorkspace ? workspaceValue : globalValue), [key]: on },
+        inWorkspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global
+    );
 }
 
 /** `MythicScribe.enabledPlugins`, read now. */

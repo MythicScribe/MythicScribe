@@ -22,6 +22,8 @@ export function readTheme() {
         label: value('--label'),
         labelSelected: value('--label-selected'),
         labelOutline: value('--label-outline'),
+        title: value('--title'),
+        areaOpacity: number('--area-opacity', 0.1),
         accent: value('--accent'),
         fade: number('--fade', 0.35),
         selection: value('--selection') === 'seal' ? 'seal' : 'halo',
@@ -30,6 +32,56 @@ export function readTheme() {
         disc: value('--panel-solid'),
         font: value('--vscode-font-family') || 'sans-serif',
     };
+}
+
+/** The width of a Node's disc, without its ring, by how many connections it has. */
+const discOf = (degree) => 34 + Math.min(60, degree * 3);
+/** The size of a Node's name, by how many connections it has. */
+const fontSizeOf = (degree) => 13 + Math.min(17, degree * 1.5);
+const RING = 3;
+/** The space between a Node's disc and its name, and the outline of the name. */
+const LABEL = { margin: 4, outline: 2 };
+/** Below which size on the screen a Node's name is too small to read. */
+const SMALLEST_NAME = 5;
+
+/**
+ * Measures Nodes as `graphStyle` draws them, for `arrange.js`: Cytoscape can too, but it takes a
+ * second for some thousands of Nodes. `context` is that of any canvas; without one, as in a test, a
+ * name's width is a guess.
+ */
+export function sizesOf(nodes, font, context) {
+    return nodes.map((node) => {
+        const degree = node.degree();
+        const size = fontSizeOf(degree);
+        const label = node.data('label') ?? '';
+        if (context) {
+            context.font = `${size}px ${font}`;
+        }
+        const written = context ? context.measureText(label).width : label.length * size * 0.55;
+        const r = discOf(degree) / 2 + RING / 2;
+        const under = LABEL.margin + size * 1.2 + LABEL.outline;
+        return {
+            r,
+            w: Math.max(2 * r, written + 2 * LABEL.outline),
+            h: 2 * r + under,
+            dy: under / 2,
+            font: size,
+        };
+    });
+}
+
+/**
+ * Hides the names of the Nodes that are too small to read at the graph's zoom, or none. Cytoscape's
+ * own `min-zoomed-font-size` does the same, but makes each frame of a zoom twice as long.
+ */
+export function hideNames(cy, tooSmall) {
+    const zoom = cy.zoom();
+    cy.batch(() => {
+        cy.nodes().forEach((node) => {
+            const isSmall = fontSizeOf(node.degree()) * zoom < SMALLEST_NAME;
+            node.toggleClass('nameless', tooSmall && isSmall);
+        });
+    });
 }
 
 /** How the selected Node stands out: Scribe's ink's halo, or Parchment's seal ring. */
@@ -69,7 +121,8 @@ export function drawnLook(looks, theme, key, kind) {
  * a connection runs from the Node that names to the Node it names, with one arrow at the named
  * Node: dashed for a template, solid for a Link. `edgeScale` says how much wider the connections
  * are drawn, so that they stay visible when the graph is zoomed out. With `animated`, a fade (the
- * selection's, the search's) takes a quarter of a second, which costs too much on a big graph.
+ * selection's, the search's) takes a quarter of a second, which costs too much on a big graph. A
+ * `nameless` Node has no name (`hideNames`).
  */
 export function graphStyle(theme, looks, edgeScale, animated) {
     const lookOf = (ele) => drawnLook(looks(), theme, ele.data('look'), ele.data('registry'));
@@ -79,23 +132,23 @@ export function graphStyle(theme, looks, edgeScale, animated) {
             style: {
                 label: 'data(label)',
                 'font-family': theme.font,
-                'font-size': (ele) => 20 + ele.degree() * 2,
+                'font-size': (ele) => fontSizeOf(ele.degree()),
                 'text-valign': 'bottom',
-                'text-margin-y': 6,
+                'text-margin-y': LABEL.margin,
                 color: theme.label,
                 'text-outline-color': theme.labelOutline,
-                'text-outline-width': 2,
+                'text-outline-width': LABEL.outline,
                 shape: 'ellipse',
                 'background-color': theme.disc,
                 'background-image': (ele) => lookOf(ele).image ?? 'none',
                 'background-fit': 'none',
                 'background-width': '58%',
                 'background-height': '58%',
-                'border-width': 3,
+                'border-width': RING,
                 'border-style': 'solid',
                 'border-color': (ele) => lookOf(ele).color,
-                width: (ele) => 30 + ele.degree() * 2,
-                height: (ele) => 30 + ele.degree() * 2,
+                width: (ele) => discOf(ele.degree()),
+                height: (ele) => discOf(ele.degree()),
             },
         },
         ...(animated
@@ -159,6 +212,9 @@ export function graphStyle(theme, looks, edgeScale, animated) {
                 'z-index': 10,
             },
         },
+        { selector: 'node.nameless', style: { 'text-opacity': 0 } },
+        // It has no place yet: neither it nor its connections are drawn.
+        { selector: 'node.unplaced', style: { display: 'none' } },
         { selector: 'node.faded', style: { opacity: theme.fade } },
         { selector: 'edge.faded', style: { opacity: theme.fade * theme.edgeOpacity } },
         { selector: '.searched-out', style: { opacity: 0.2 } },
