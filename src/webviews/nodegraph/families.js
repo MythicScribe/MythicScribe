@@ -6,6 +6,9 @@
  * the target, as a template or by a Link.
  */
 
+/** The order of two ids. */
+export const compareIds = (a, b) => (a < b ? -1 : Number(a > b));
+
 /** From how many Families a Node that they all lead to heads one of its own. */
 const SHARED_FROM = 3;
 
@@ -98,7 +101,7 @@ function topsOf(nodes, named) {
                     named.get(best).length - named.get(id).length ||
                     place.get(id) - place.get(best);
                 return better < 0 ? id : best;
-            })
+            }, loop[0])
         )
         .sort((a, b) => place.get(a) - place.get(b));
 }
@@ -128,9 +131,11 @@ function nearestOf(starts, named, enters = () => true) {
 /**
  * The head of each Node's Family, by the Node's id. A Family is a Node that no other leads to, with
  * the Nodes it leads to by Links; a Node that several lead to is of the nearest one's. A Node that
- * three or more Families name is shared: it heads a Family of its own.
+ * three or more Families name is shared: it heads a Family of its own. The order of the Nodes changes
+ * nothing: those who place the Nodes and those who draw the areas have the same Families.
  */
-export function familiesOf(nodes, connections) {
+export function familiesOf(given, connections) {
+    const nodes = [...given].sort((a, b) => compareIds(a.id, b.id));
     const { named, namedBy } = linksOf(nodes, connections);
     const nearest = nearestOf(topsOf(nodes, named), named);
     const isShared = (id) => nearest.get(id).length >= SHARED_FROM;

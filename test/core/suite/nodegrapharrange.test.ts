@@ -137,6 +137,15 @@ suite('The Families of the Node graph', () => {
         ]);
     });
 
+    test('a Node as near to two is of the same one, whatever the order of the Nodes', () => {
+        const all = connections('m1>a', 'm2>a');
+        const nodes = nodesOf(all);
+        assert.deepStrictEqual(
+            [nodes, [...nodes].reverse()].map((given) => familiesOf(given, all).get('a')),
+            ['m1', 'm1']
+        );
+    });
+
     test('a Node that three Families name heads one of its own, with what only it leads to', () => {
         assert.deepStrictEqual(
             families(connections('m1>shared', 'm2>shared', 'm3>shared', 'shared>x', 'm1>a')),

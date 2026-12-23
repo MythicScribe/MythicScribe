@@ -10,7 +10,7 @@
 import { forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force';
 import { quadtree } from 'd3-quadtree';
 
-import { familiesOf } from './families';
+import { compareIds, familiesOf } from './families';
 
 /** The least space between two boxes. */
 const GAP = 5;
@@ -458,7 +458,7 @@ function byFamilies(nodes, connections, topToBottom) {
     });
     const across = new Map();
     for (const { source, target } of connections) {
-        const pair = [familyOf.get(source), familyOf.get(target)].sort();
+        const pair = [familyOf.get(source), familyOf.get(target)].sort(compareIds);
         if (pair[0] !== pair[1]) {
             across.set(JSON.stringify(pair), { source: pair[0], target: pair[1] });
         }
@@ -493,9 +493,6 @@ function between(nodes, connections) {
     );
 }
 
-/** The order of two ids. */
-const compare = (a, b) => (a < b ? -1 : Number(a > b));
-
 /** The place of each Node, by its id. */
 const placesOf = (nodes) => nodes.map(({ id, x, y }) => ({ id, x, y }));
 
@@ -505,9 +502,9 @@ const placesOf = (nodes) => nodes.map(({ id, x, y }) => ({ id, x, y }));
  */
 export function arrangeWhole({ nodes: given, connections: all }, { groupFamilies, topToBottom }) {
     // In an order of their own: the page's changes as kinds are hidden and shown.
-    const nodes = given.map((node) => ({ ...node })).sort((a, b) => compare(a.id, b.id));
+    const nodes = given.map((node) => ({ ...node })).sort((a, b) => compareIds(a.id, b.id));
     const connections = between(nodes, all).sort(
-        (a, b) => compare(a.source, b.source) || compare(a.target, b.target)
+        (a, b) => compareIds(a.source, b.source) || compareIds(a.target, b.target)
     );
     if (nodes.length === 0) {
         return [];
