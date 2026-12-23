@@ -4,6 +4,7 @@ import './mochaSetup';
 import './suite/bundledcopy.test';
 import './suite/downloads.test';
 import './suite/authorschemas.test';
+import './suite/importgraph.test';
 
 /** Called by VS Code for the Web, which @vscode/test-web runs (test/web/runTests.ts). */
 export function run(): Promise<void> {

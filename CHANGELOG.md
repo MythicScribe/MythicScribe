@@ -183,6 +183,7 @@ ExampleMetaskill:
 - With two files that define the same name, renaming it in one making the name unknown, though the other file still defines it
 - Saving a file with `skill{s=Bar}` failing when `fileParsingPolicy.parseOnStartup` is off, and sound buttons missing until all files were scanned
 - The node graph staying empty until a Refresh when it was opened before any YAML file. It now says that the files are being read, and shows their nodes once they are
+- In VS Code for the Web, importing a graph file into the node graph doing nothing
 - The node graph going to the wrong line for a `# @mob:` comment or a stat's `ParentStats` in a node that is not the first of its file
 - The warning about a template, or a random spawn's type, named twice being on the wrong line in a node that is not the first of its file
 - The warnings, marks and CodeLenses of a file staying after it was deleted or renamed, or after the datasets were reloaded

@@ -760,7 +760,9 @@ function processMessage() {
                             const file = await vscode.workspace.fs.readFile(uri[0]);
                             // The imported graph takes the place of the drawn one, without the
                             // Nodes of the hidden kinds.
-                            const imported = importedGraph(JSON.parse(file.toString()));
+                            const imported = importedGraph(
+                                JSON.parse(new TextDecoder().decode(file))
+                            );
                             if (session) {
                                 session.discovered = [];
                                 session.imported = imported;
