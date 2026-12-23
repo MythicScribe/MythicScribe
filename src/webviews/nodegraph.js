@@ -204,6 +204,8 @@ function restyleForSize() {
 
 /** The wait for the zoom to rest before the connections take their new width. */
 let edgeScaleTimer;
+/** When the zoom last changed. */
+let zoomedAt = 0;
 
 /**
  * Once the zoom has rested, hides or shows the names that became too small or big enough to read, and
@@ -212,6 +214,11 @@ let edgeScaleTimer;
  */
 function scaleEdges() {
     clearTimeout(edgeScaleTimer);
+    // On a graph so big that a frame takes longer than the wait, the next step of the zoom comes
+    // after it: the wait is then twice the time between two steps, up to a second.
+    const since = performance.now() - zoomedAt;
+    zoomedAt += since;
+    const wait = Math.min(1000, Math.max(150, since < 1000 ? 2 * since : 0));
     edgeScaleTimer = setTimeout(() => {
         hideNames(cy, view.hideSmallNames);
         const scale = Math.max(1, 1 / cy.zoom());
@@ -219,7 +226,7 @@ function scaleEdges() {
             edgeScale = scale;
             cy.edges().updateStyle();
         }
-    }, 150);
+    }, wait);
 }
 
 /** The part of the canvas that no panel covers, in rendered pixels. */
