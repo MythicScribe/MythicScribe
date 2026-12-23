@@ -523,6 +523,64 @@ export function arrangeWhole({ nodes: given, connections: all }, { groupFamilies
     return placesOf(nodes);
 }
 
+/**
+ * Moves each new Node that is still on another to the free place nearest it, on ever wider rings: in
+ * a crowd that keeps its places, pushing finds it no room.
+ */
+function toFreePlaces(added, drawn) {
+    const all = [...drawn, ...added];
+    // Two boxes that meet are in the same cell of a grid, or in two side by side.
+    const cellW = all.reduce((most, { w }) => Math.max(most, w), 1) + GAP;
+    const cellH = all.reduce((most, { h }) => Math.max(most, h), 1) + GAP;
+    const cellOf = ({ x, y, dy }) => [Math.floor(x / cellW), Math.floor((y + dy) / cellH)];
+    const keyOf = (i, j) => `${i} ${j}`;
+    const cells = grouped(all, (node) => keyOf(...cellOf(node)));
+    const isFree = (node, gap) => {
+        const [column, row] = cellOf(node);
+        return [-1, 0, 1].every((i) =>
+            [-1, 0, 1].every((j) =>
+                (cells.get(keyOf(column + i, row + j)) ?? []).every(
+                    (other) =>
+                        other.id === node.id ||
+                        Math.abs(other.x - node.x) >= (other.w + node.w) / 2 + gap ||
+                        Math.abs(other.y + other.dy - node.y - node.dy) >=
+                            (other.h + node.h) / 2 + gap
+                )
+            )
+        );
+    };
+    for (const node of added.filter((each) => !isFree(each, 0))) {
+        const from = keyOf(...cellOf(node));
+        cells.set(
+            from,
+            cells.get(from).filter((other) => other !== node)
+        );
+        Object.assign(
+            node,
+            freePlaceBy(node, (place) => isFree({ ...node, ...place }, GAP))
+        );
+        const to = keyOf(...cellOf(node));
+        cells.set(to, [...(cells.get(to) ?? []), node]);
+    }
+}
+
+/** The first free place on ever wider rings around a place. */
+function freePlaceBy({ x, y }, isFree) {
+    for (let ring = 1; ; ring++) {
+        const steps = ring * 6;
+        for (let step = 0; step < steps; step++) {
+            const angle = (step / steps) * 2 * Math.PI;
+            const place = {
+                x: x + ring * 20 * Math.cos(angle),
+                y: y + ring * 20 * Math.sin(angle),
+            };
+            if (isFree(place)) {
+                return place;
+            }
+        }
+    }
+}
+
 /** How far from a new Node's first place a drawn Node is near enough to matter to it. */
 const NEAR = 1200;
 
@@ -573,6 +631,7 @@ export function arrangeNew({ nodes, connections: all }, options) {
             reach: 500,
             untangle: 120,
         });
+        toFreePlaces(starts, drawn);
     }
     const alone = groups.filter((group) => !isAnchored(group)).flatMap((group) => group.nodes);
     const apartFrom = arrangeWhole({ nodes: alone, connections }, options);

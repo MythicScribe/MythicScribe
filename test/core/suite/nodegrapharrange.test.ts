@@ -242,6 +242,31 @@ suite('The arrangement of the Node graph', () => {
         assert.deepStrictEqual(arrangeWhole({ nodes: [], connections: [] }, TREES), []);
     });
 
+    test('Nodes that come into a crowd go to the free places nearest it, on no other Node', () => {
+        // Rows of Nodes with no room between them, and new ones that the Node in the middle names.
+        const crowd = Array.from({ length: 225 }, (_, at) => `m${at}`);
+        const added = Array.from({ length: 12 }, (_, at) => ({
+            source: 'm112',
+            target: `new${at}`,
+        }));
+        const nodes = nodesOf(added, ...crowd).map((node) => {
+            const at = crowd.indexOf(node.id);
+            return at < 0 ? node : { ...node, x: (at % 15) * 126, y: Math.floor(at / 15) * 66 };
+        });
+        const places = arrangeNew({ nodes, connections: added }, TREES);
+
+        assert.deepStrictEqual(
+            places.map(({ id }) => id).sort(),
+            added.map((c) => c.target).sort()
+        );
+        const drawn = nodes.filter((node): node is Sized & Place => node.x !== undefined);
+        assert.deepStrictEqual(overlaps(nodes, [...drawn, ...places]), []);
+        for (const { id, x, y } of places) {
+            const away = Math.hypot(x - 882, y - 462);
+            assert.ok(away < 1300, `${id} is ${Math.round(away)} away`);
+        }
+    });
+
     test('Nodes that come into a drawn graph go by those they are connected to, clear of all', () => {
         const all = pack(20);
         const nodes = nodesOf(all);
