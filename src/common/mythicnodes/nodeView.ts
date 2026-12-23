@@ -523,6 +523,33 @@ function viewOfSettings(): Record<GraphSwitch, boolean> {
     ) as Record<GraphSwitch, boolean>;
 }
 
+/** Sends the page the settings that it draws by. */
+function postView(): void {
+    void openWebView?.webview.postMessage({ type: 'view', view: viewOfSettings() });
+}
+
+/** The writes of the switches that the page turned, one after the other, and how many are left. */
+let switchWrites = Promise.resolve();
+let switchesToWrite = 0;
+
+/**
+ * Writes a switch that the page turned. Each write reads the setting that the one before wrote, and
+ * the page, which has drawn its switches already, hears of the settings after the last one: those
+ * between two writes would turn its next switch back.
+ */
+function writeSwitch(key: GraphSwitch, on: boolean): void {
+    switchesToWrite++;
+    switchWrites = switchWrites
+        .then(() => setGraphSwitch(key, on))
+        .catch((error) => getLogger().error(error, `Could not write nodeGraph.${key}`))
+        .finally(() => {
+            switchesToWrite--;
+            if (switchesToWrite === 0) {
+                postView();
+            }
+        });
+}
+
 /** Keeps the session's choices for the workspace. */
 function keepChoices(current: GraphSession): void {
     void current.state.update(choicesKey, current.choices);
@@ -557,7 +584,9 @@ export function showNodeGraph(context: vscode.ExtensionContext): void {
     webViewDisposables.push({ dispose: stopLooks });
     const { nodeGraph: settings } = ConfigProvider.registry;
     const onSettings = settings.registerCallback('configChange', () => {
-        void openWebView?.webview.postMessage({ type: 'view', view: viewOfSettings() });
+        if (switchesToWrite === 0) {
+            postView();
+        }
     });
     webViewDisposables.push({
         dispose: () => settings.unregisterCallback('configChange', onSettings),
@@ -619,9 +648,7 @@ function processMessage() {
                     const { setting, on } = isObject(message.data) ? message.data : {};
                     const key = graphSwitches.find((known) => known === setting);
                     if (key && typeof on === 'boolean') {
-                        setGraphSwitch(key, on).catch((error) =>
-                            getLogger().error(error, `Could not write nodeGraph.${key}`)
-                        );
+                        writeSwitch(key, on);
                     }
                     break;
                 }

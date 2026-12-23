@@ -628,6 +628,36 @@ suite('The graph view', () => {
         }
     });
 
+    test('two switches turned off at once are both written, and the page hears of both together', async function () {
+        this.timeout(20000);
+        const before = settings().inspect('nodeGraph')?.globalValue;
+        try {
+            await settings().update('nodeGraph', undefined, global);
+            await showGraph();
+            const sent = posted.length;
+            send('setView', { setting: 'familyAreas', on: false });
+            send('setView', { setting: 'familyNames', on: false });
+            const views = () => posted.slice(sent).filter(({ type }) => type === 'view');
+            await waitFor(
+                'the page to be sent both settings',
+                () => views().at(-1)?.view,
+                (view) => view?.familyAreas === false && view.familyNames === false
+            );
+
+            assert.deepStrictEqual(settings().inspect('nodeGraph')?.globalValue, {
+                familyAreas: false,
+                familyNames: false,
+            });
+            // One sent between the two would turn the second switch back on in the page.
+            assert.ok(
+                views().every(({ view }) => view?.familyNames === false),
+                JSON.stringify(views().map(({ view }) => view))
+            );
+        } finally {
+            await settings().update('nodeGraph', before, global);
+        }
+    });
+
     test('the View section has a switch for each setting that draws a part of the graph', async function () {
         this.timeout(20000);
         await showGraph();

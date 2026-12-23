@@ -103,6 +103,7 @@ window.addEventListener('message', (event) => {
         if (cy) {
             takeLookKeys(message.lookKeys ?? {});
             cy.style(graphStyleOfTheme());
+            areas.refresh();
             showPanels();
         }
     }
