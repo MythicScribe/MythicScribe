@@ -244,6 +244,42 @@ suite('Reading Nodes', () => {
         );
     });
 
+    suite('A key with a namespace', () => {
+        const read = (text: string) =>
+            readNodes(text, nodeFileType('enchantment'), uri, new NodeStore());
+
+        test('the Node has the name after it, and its body starts after the whole key', () => {
+            const text =
+                '# About\nminecraft:binding_curse:\n  Display: x\n"mythicenchantspets:swift_hooves":\n  Display: y\n';
+            const { nodes } = read(text);
+
+            assert.deepStrictEqual(
+                nodes.map(({ name, range, description }) => [
+                    name.text,
+                    span(name.range),
+                    at(range),
+                    description.text,
+                ]),
+                [
+                    ['binding_curse', '1:10-1:23', '0:0', ' About\n'],
+                    ['swift_hooves', '3:20-3:32', '3:0', ''],
+                ]
+            );
+        });
+
+        test('two namespaces with one name are no repeated key, and one of them twice is', () => {
+            const repeated = (text: string) => read(text).findings.map(({ check }) => check);
+
+            assert.deepStrictEqual(
+                repeated('mythicenchants:foo:\n  A: 1\nminecraft:foo:\n  A: 1\n'),
+                []
+            );
+            assert.deepStrictEqual(repeated('minecraft:foo:\n  A: 1\nminecraft:foo:\n  A: 1\n'), [
+                'duplicate-key',
+            ]);
+        });
+    });
+
     suite('Stats, as the Bundled copy writes their Schema', () => {
         const stat = () => nodeFileType('stat', shippedDatasets().schemas.stat);
 

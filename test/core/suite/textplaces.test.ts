@@ -235,6 +235,21 @@ suite('Places in a text', () => {
         ]);
     });
 
+    test('a Node whose key has a namespace has the name after it, in quotes too', () => {
+        assert.deepStrictEqual(nodeKeys('one:a:\n"two:b-c":\n\'three:d\':\n'), [
+            { text: 'a', start: 4 },
+            { text: 'b-c', start: 12 },
+            { text: 'd', start: 25 },
+        ]);
+    });
+
+    test('a key has no namespace without a `:` after the name, or with a blank before it', () => {
+        assert.deepStrictEqual(nodeKeys('a:b\nc: d:\n'), [
+            { text: 'a', start: 0 },
+            { text: 'c', start: 4 },
+        ]);
+    });
+
     suite('The line comment', () => {
         /** The text, with the `|` marker taken out, after the quick fix for a Finding at the marker. */
         function silenced(rows: string[], check: Check = 'missing-node'): string[] {
