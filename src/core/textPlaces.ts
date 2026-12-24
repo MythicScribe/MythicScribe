@@ -487,17 +487,17 @@ export function lineCommentNameAt(
 
 // --- Nodes ---
 
-/** A key in the first column starts a Node. It can be in quotes. */
-const NODE_KEY = /^(["']?)([\w-]+)\1(?=:)/gm;
+/** A key in the first column starts a Node. It can be in quotes, and have a namespace. */
+const NODE_KEY = /^(["']?)((?:[\w-]+:)?)([\w-]+)\1(?=:)/gm;
 
 /**
- * The name of each key in the first column of a text, without the quotes around it: a Node starts
- * at its row.
+ * The name of each key in the first column of a text, without the quotes around it and without its
+ * namespace, as `foo` of `namespace:foo:`: a Node starts at its row.
  */
 export function nodeKeys(text: string): Word[] {
     return [...text.matchAll(NODE_KEY)].map((match) => ({
-        text: match[2],
-        start: match.index + match[1].length,
+        text: match[3],
+        start: match.index + match[1].length + match[2].length,
     }));
 }
 
@@ -505,9 +505,9 @@ export function nodeKeys(text: string): Word[] {
 export interface NodePlace {
     /** Where it starts: at its description, or at the row of its key if it has none. */
     start: number;
-    /** Where the row of its key starts: before the key, or before the quote that opens it. */
+    /** Where the row of its key starts: before the key, with its namespace and its quote. */
     keyRow: number;
-    /** Its key, without the quotes around it. */
+    /** Its name: its key, without the quotes around it and without its namespace. */
     key: Word;
     /** Where it ends: at the end of the last row before the next Node. */
     end: number;

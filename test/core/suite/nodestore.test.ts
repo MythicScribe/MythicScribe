@@ -465,6 +465,47 @@ suite('The document store', () => {
             ]);
         });
 
+        test('a namespace that a part of the Enum has as its prefix finds the Node of such a key', () => {
+            useLists({
+                keyedenchantment: {
+                    parts: [
+                        { source: 'nodes', fileType: 'enchantment' },
+                        {
+                            source: 'nodes',
+                            fileType: 'enchantment',
+                            prefix: 'mythicenchants:',
+                        },
+                    ],
+                },
+            });
+            try {
+                const item = nodeFileType('mob', {
+                    Enchantments: { type: 'list', of: 'keyedenchantment', description },
+                });
+                for (const key of ['mythicenchants:foo', '"mythicenchants:foo"', 'foo']) {
+                    store.replaceDocument(
+                        b,
+                        nodeFileType('enchantment'),
+                        `${key}:\n  Display: x\n`
+                    );
+                    store.replaceDocument(
+                        a,
+                        item,
+                        'Sword:\n  Enchantments:\n  - mythicenchants:foo 2\n  - mythicenchants:nope 2\n'
+                    );
+
+                    assert.deepStrictEqual(links(a), ['enchantment foo', 'enchantment nope'], key);
+                    assert.deepStrictEqual(
+                        warnings(a),
+                        ['Unresolved enchantment at Sword -> nope'],
+                        key
+                    );
+                }
+            } finally {
+                useLists();
+            }
+        });
+
         suite('of `Drops`, as the Bundled copy writes their Schemas', () => {
             const shipped = (kind: 'mob' | 'item') =>
                 nodeFileType(kind, shippedDatasets().schemas[kind]);
