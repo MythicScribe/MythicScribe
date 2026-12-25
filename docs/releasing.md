@@ -21,13 +21,15 @@ The `release` job signs in with [Trusted Publishing](https://code.visualstudio.c
 
 Renaming any of the four breaks the sign-in until the policy has the new name.
 
-The Marketplace step comes after the GitHub release, so when it fails, the version is on GitHub and not on the Marketplace. Its error says what to fix:
+The Marketplace step comes after the GitHub release, so when the sign-in fails, the version is on GitHub and not on the Marketplace. The error says what to fix:
 
-- `Marketplace OIDC token exchange failed with ...`: the Marketplace refused the sign-in, or could not be reached. Compare the policy with the names above.
+- `Marketplace OIDC token exchange failed with ...`: the Marketplace refused the sign-in. Compare the policy with the names above.
+- `... failed: ...`, with no HTTP status: GitHub or the Marketplace could not be reached. There is nothing to fix.
 - `GitHub Actions did not provide an OIDC token request URL and token`: the `release` job has lost its `id-token: write`.
-- `... already exists.`: the Marketplace has the version already. Only the wiki is left: run `wiki.yml` by hand on the tag (see [below](#mythicscribes-wiki)).
 
 Then finish the release with "Re-run failed jobs" on the run's page, which also runs the `wiki` job. It is safe with the GitHub release there: the job packages again, with the Published datasets of that moment, and replaces the `.vsix` of that release with the one it publishes. A re-run keeps the `main.yml` of its commit, so when the fix is a commit, move the tag to it instead, as above.
+
+When the error is `... already exists.`, the Marketplace has the version already, and a re-run fails the same way. Only the wiki is left: run `wiki.yml` by hand on the tag (see [below](#mythicscribes-wiki)).
 
 ## The frozen `master` branch
 
