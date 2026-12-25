@@ -1,6 +1,11 @@
 import * as assert from 'assert';
 
-import { type VersionState, versionState, waitUntilLive } from '../../../scripts/marketplace';
+import {
+    marketplaceHas,
+    type VersionState,
+    versionState,
+    waitUntilLive,
+} from '../../../scripts/marketplace';
 
 /** An answer of the Marketplace, cut down to what a version's state is read from. */
 const answer = (versions: unknown) => ({ results: [{ extensions: [{ versions }] }] });
@@ -76,6 +81,54 @@ suite('The state of a version on the Marketplace', () => {
             }
         });
     }
+});
+
+suite('Whether the Marketplace has a version', () => {
+    /** Asks with these answers, one for each time, on a clock that only the pauses move. */
+    async function has(answers: (VersionState | Error)[]) {
+        let seconds = 0;
+        const askedAt: number[] = [];
+        const outcome = await marketplaceHas('1.8.1050', {
+            ask: async () => {
+                const state = answers[askedAt.length];
+                askedAt.push(seconds);
+                if (state instanceof Error) {
+                    throw state;
+                }
+                return state;
+            },
+            pause: async (milliseconds) => {
+                seconds += milliseconds / 1000;
+            },
+            print: () => {},
+        }).catch((error: Error) => error.message);
+        return { outcome, askedAt };
+    }
+
+    test('is yes at the first answer that lists it', async () => {
+        assert.deepStrictEqual(await has(['live']), { outcome: true, askedAt: [0] });
+    });
+
+    test('is yes when it is not validated: vsce refuses to publish it again', async () => {
+        assert.deepStrictEqual(await has(['not validated']), { outcome: true, askedAt: [0] });
+    });
+
+    test('is yes when the answers before were old ones', async () => {
+        const { outcome } = await has(['missing', 'missing', 'missing', 'missing', 'live']);
+        assert.strictEqual(outcome, true);
+    });
+
+    test('is no when five answers, a few seconds apart, do not list it', async () => {
+        const { outcome, askedAt } = await has(Array(5).fill('missing'));
+        assert.strictEqual(outcome, false);
+        assert.deepStrictEqual(askedAt, [0, 5, 10, 15, 20]);
+    });
+
+    test('stops at an answer that cannot be read', async () => {
+        const unread = new Error('Cannot read the Marketplace: the server answered 503');
+        assert.strictEqual((await has([unread])).outcome, unread.message);
+        assert.strictEqual((await has(['missing', unread])).outcome, unread.message);
+    });
 });
 
 suite('Waiting until a version is live on the Marketplace', () => {

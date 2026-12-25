@@ -6,9 +6,11 @@ Merging a pull request that changes `version` in `package.json` publishes the re
 2. Commit both files, for example `release: 1.8.0`, and open a pull request to `main`.
 3. Merge it when CI passes. The merge is the approval: nothing asks again.
 
+Every night the same workflow publishes `main` as a [Nightly](#nightlies).
+
 ## What the workflow does
 
-`.github/workflows/release.yml` runs on every push to `main`. Its jobs, in order:
+`.github/workflows/release.yml` runs on every push to `main`, which can publish only a Release, and every night and when started by hand, which can publish only a [Nightly](#nightlies). Its jobs, in order, for a Release:
 
 1. `version` finds the version to release: the one in `package.json`, when it is that of a Release and has no `v<version>` tag (`scripts/pendingRelease.ts`). On most pushes there is none, and the run ends here. It fails when it cannot read the tags, or when `CHANGELOG.md` has nothing under the version's heading.
 2. `checks` calls `ci.yml`.
@@ -18,14 +20,15 @@ Merging a pull request that changes `version` in `package.json` publishes the re
 6. `github-release` tags the commit that was packaged, and creates the GitHub release with the same `.vsix`.
 7. `wiki` publishes [MythicScribe's wiki](#mythicscribes-wiki) from that commit.
 
-One run goes at a time, and the others wait for it in their order: a push during a release waits, then finds the tag and ends.
+One run goes at a time, Releases and Nightlies alike, and the others wait for it in their order: a push during a release waits, then finds the tag and ends. A release merged while a Nightly runs waits for its end too, which can take two hours when the Marketplace is slow.
 
 The `package` job stops when:
 
 - the download of the Published datasets, `datasets-v4.json`, fails, or is not whole, valid JSON of the shape this version reads, with a build number;
 - they do not fit the Dataset shape, `json-schemas/datasets-v4.shape.json` ([CONTRIBUTING.md](../CONTRIBUTING.md#check-before-you-push) says what to run);
 - they change a tracked file when packaging runs `pnpm run scripts` (`package.json`), in more than the Minecraft versions that `MythicScribe.minecraftVersion` lists: run `pnpm run scripts`, and commit in a pull request;
-- the `.vsix` does not list exactly the Minecraft versions of its `datasets-v4.json`. The commit can list fewer, which is expected.
+- the `.vsix` does not list exactly the Minecraft versions of its `datasets-v4.json`. The commit can list fewer, which is expected;
+- a Nightly lacks the Marketplace's pre-release mark, or a Release has it.
 
 ## When a release fails
 
@@ -41,6 +44,26 @@ By the job that failed:
 - **`live`**, when the Marketplace never listed the version: `vsce` can say "Published" for an upload that was lost ([microsoft/vscode-vsce#1354](https://github.com/microsoft/vscode-vsce/issues/1354)). When the management page does not show the version either, run the `publish` job again with the button beside it, which also runs the jobs after it. "Re-run failed jobs" only waits again.
 - **`github-release`**, when GitHub refuses the tag: it can refuse one on a commit whose workflow files are no longer those of `main`. Push it by hand, `git tag v<version> <commit of the run>` and `git push origin v<version>`, then use "Re-run failed jobs": the job accepts a tag that is already on that commit.
 - **`wiki`**: the release is out. Use "Re-run failed jobs", or run `wiki.yml` by hand on the tag.
+
+## Nightlies
+
+`release.yml` runs every day at 05:17 UTC, after the daily CI run. To start one sooner, such as for a fix that the users of Nightlies wait for: Actions tab, "Release", "Run workflow", on `main`. On another branch it publishes nothing.
+
+Such a run never makes a Release, a tag, a GitHub release or a wiki, also when the version in `package.json` waits to be released. It goes through the jobs above up to `live`, with these differences:
+
+- `version` makes the [version](#the-version-of-each-build) from the commit number. When the Marketplace already has that version, validated or not, `main` has no commit since the last Nightly: the run says so and ends. It asks five times before it takes a no, and fails when it cannot read an answer (`scripts/marketplace.ts`).
+- `package` stamps the version into the `.vsix` only, and marks it as a pre-release. A Nightly has no notes, so `CHANGELOG.md` needs no section for it.
+
+A Nightly rehearses a release. It catches what would stop one in the checks, in packaging with the newest data, in the sign-in, and in the Marketplace's own checks and scans. It misses:
+
+- the jobs that only a Release has: the tag, the GitHub release, its notes, and the wiki;
+- whatever breaks while `main` has no new commit: such a night does not even sign in.
+
+So read a failed Nightly as a failed release: the same cause would stop the next one. GitHub mails the failure to one person, and turns the schedule off after a while: see [CONTRIBUTING.md](../CONTRIBUTING.md#check-before-you-push). The list [above](#when-a-release-fails) says what the failure of each job means, but a Nightly needs less:
+
+- Fix the cause, in a pull request when it is in the code. The next night tries again, with another number when `main` has a new commit. To know sooner, use "Re-run failed jobs" when nothing changed in the code, or start a run by hand.
+- When the Marketplace has the version, but refused it or is still validating it, the next nights skip that number. After a refusal, the next commit on `main` gets another one.
+- In `publish`, `... already exists.` means that the Nightly is there: there is nothing to finish by hand.
 
 ## Signing in to the Marketplace
 
@@ -78,10 +101,10 @@ After the GitHub release, the `wiki` job of `release.yml` calls `.github/workflo
 | Dev build of `main`         | the next minor, `-dev.<commit number>`, `+sha.<short SHA>`                            | `1.9.0-dev.1050+sha.88d6a6f`   |
 | Dev build of a pull request | the next minor, `-pr.<number>.<commit number>`, `+sha.<short SHA of its last commit>` | `1.9.0-pr.57.1050+sha.88d6a6f` |
 
-They follow [SemVer](https://semver.org), and sort in this order: 1.8.0, 1.8.1, the Nightly, the Dev builds of `main`, those of pull requests, 1.9.0. The SHA does not count in the order. The Marketplace takes no version with a prerelease part, so that of a Nightly has none, and only its patch, 1000 or more, tells it from a Release (`isReleaseVersion` in `src/core/releaseVersion.ts`). No workflow publishes Nightlies yet.
+They follow [SemVer](https://semver.org), and sort in this order: 1.8.0, 1.8.1, the Nightly, the Dev builds of `main`, those of pull requests, 1.9.0. The SHA does not count in the order. The Marketplace takes no version with a prerelease part, so that of a Nightly has none, and only its patch, 1000 or more, tells it from a Release (`isReleaseVersion` in `src/core/releaseVersion.ts`).
 
 ## Dev builds
 
-`.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `main`, its `checks` job packages the extension with the version of a Dev build ([above](#the-version-of-each-build)), and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. The version of a pull request's build has the number of the pull request, because the merge commit that CI checks out can have the commit number of a later build of `main`; its SHA is that of the pull request's last commit. The daily run and a release run, in which `release.yml` calls `ci.yml`, package as a check only: they stamp and upload nothing.
+`.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `main`, its `checks` job packages the extension with the version of a Dev build ([above](#the-version-of-each-build)), and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. The version of a pull request's build has the number of the pull request, because the merge commit that CI checks out can have the commit number of a later build of `main`; its SHA is that of the pull request's last commit. The daily run, and a run that `release.yml` called for a Release or a Nightly, package as a check only: they stamp and upload nothing.
 
 On a push to `main` whose checks pass, the `dev-release` job moves the `dev` tag to the commit through the GitHub REST API, and replaces `mythicscribe-dev.vsix` on the "Dev Build" prerelease, whose notes give the version and the commit number. It publishes nothing when `dev` already points at a newer commit, as builds of quick pushes can finish in either order, and it stops when it cannot read an existing `dev` tag. One `dev-release` job runs at a time, and a pending one gives way to the next push's, so after quick pushes `dev` can stay one commit behind until the next push. A pull request publishes nothing: its .vsix is only the artifact of its run.

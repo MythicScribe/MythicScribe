@@ -6,4 +6,4 @@ Welcome to MythicScribe's wiki, the documentation of the [MythicScribe](https://
 - [Shortcuts](Shortcuts): short texts that turn into a whole mechanic as you type them.
 - [Metaskill Documentation](Metaskill-Documentation): a comment above a metaskill that makes it a mechanic, with completions and a hover.
 
-The features, the known issues and the dev builds are on the [README](https://github.com/MythicScribe/MythicScribe#readme).
+The features, the known issues, the Nightlies and the dev builds are on the [README](https://github.com/MythicScribe/MythicScribe#readme).

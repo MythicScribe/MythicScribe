@@ -1,5 +1,10 @@
 // What the VS Code Marketplace says, signed out, of a version of the extension.
 //
+//     tsx ./scripts/marketplace.ts has <version>
+//
+// prints `yes` when the Marketplace has the version, validated or not, or `no`, and each answer on
+// stderr. It fails when it cannot read one.
+//
 //     tsx ./scripts/marketplace.ts wait <version>
 //
 // waits until the version is live, for up to 90 minutes: then it fails, and says what to do
@@ -85,6 +90,38 @@ export async function versionState(
     return listed.flags.split(/,\s*/).includes('validated') ? 'live' : 'not validated';
 }
 
+async function pauseFor(milliseconds: number): Promise<void> {
+    await setTimeout(milliseconds);
+}
+
+const TIMES_ASKED = 5;
+const SECONDS_BETWEEN = 5;
+
+/**
+ * Whether the Marketplace has this version, validated or not: vsce publishes neither again. Only
+ * several answers in a row without it say no, as one can be old. It throws when it cannot read one.
+ */
+export async function marketplaceHas(
+    version: string,
+    {
+        ask = () => versionState(version),
+        pause = pauseFor,
+        print = (line: string): void => console.error(line),
+    } = {}
+): Promise<boolean> {
+    for (let asked = 1; ; asked++) {
+        const state = await ask();
+        print(`${version}: ${state}`);
+        if (state !== 'missing') {
+            return true;
+        }
+        if (asked === TIMES_ASKED) {
+            return false;
+        }
+        await pause(SECONDS_BETWEEN * 1000);
+    }
+}
+
 const MINUTE = 60_000;
 const WAIT_MINUTES = 90;
 const MANAGE_URL = 'https://marketplace.visualstudio.com/manage';
@@ -92,7 +129,7 @@ const MANAGE_URL = 'https://marketplace.visualstudio.com/manage';
 /** Why the wait ended without the version, and what to do. */
 function whatToDo(seen: VersionState | undefined, unread: string): string {
     if (seen === 'not validated') {
-        return `The Marketplace has it, but has not validated it: ${MANAGE_URL} says why. If it is only slow, "Re-run failed jobs" waits again. If the version was refused, release the next one.`;
+        return `The Marketplace has it, but has not validated it: ${MANAGE_URL} says why. If it is only slow, "Re-run failed jobs" waits again. If the version was refused, publish another one.`;
     }
     if (seen === 'missing') {
         return `The Marketplace never listed it. If ${MANAGE_URL} does not show it either, the upload was lost: run the publish job again, with the button beside that job, not "Re-run failed jobs", which only waits again.`;
@@ -106,9 +143,7 @@ export async function waitUntilLive(
     {
         ask = () => versionState(version),
         now = Date.now,
-        pause = async (milliseconds: number): Promise<void> => {
-            await setTimeout(milliseconds);
-        },
+        pause = pauseFor,
         print = (line: string): void => console.log(line),
     } = {}
 ): Promise<void> {
@@ -140,15 +175,24 @@ export async function waitUntilLive(
     }
 }
 
+const COMMANDS: Record<string, (version: string) => Promise<void>> = {
+    has: async (version) => console.log((await marketplaceHas(version)) ? 'yes' : 'no'),
+    wait: (version) => waitUntilLive(version),
+};
+
 if (require.main === module) {
-    const [command, version, ...rest] = process.argv.slice(2);
-    if (command === 'wait' && version && rest.length === 0) {
-        waitUntilLive(version).catch((error: unknown) => {
+    const [name, version, ...rest] = process.argv.slice(2);
+    const command = Object.hasOwn(COMMANDS, name ?? '') ? COMMANDS[name] : undefined;
+    if (command && version && rest.length === 0) {
+        command(version).catch((error: unknown) => {
             console.error(messageOf(error));
             process.exitCode = 1;
         });
     } else {
-        console.error('Usage: tsx ./scripts/marketplace.ts wait <version>');
+        console.error(
+            'Usage: tsx ./scripts/marketplace.ts has <version>\n' +
+                '       tsx ./scripts/marketplace.ts wait <version>'
+        );
         process.exitCode = 2;
     }
 }

@@ -1,17 +1,28 @@
 name: Release
 
-# Merging a pull request that changes the version in package.json publishes it. What each job does,
-# and what to do when one fails: docs/releasing.md. Why they come in this order: docs/adr/0009.
+# Merging a pull request that changes the version in package.json publishes it, as a Release. Every
+# night, and when started by hand, the same jobs publish main as a Nightly, up to the wait. What each
+# job does, and what to do when one fails: docs/releasing.md. Why they come in this order, and why
+# both share this file: docs/adr/0009.
 on:
   push:
     branches:
       - main
+  # After the daily CI run. Who hears of a failure: CONTRIBUTING.md.
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# One run at a time, in the order of the pushes: a run reads whether its version has its tag only
-# when the run before it is over, so no version is released twice. `queue: max` keeps every waiting
+# The event alone says what a run publishes, never the version: a push a Release, any other event a
+# Nightly. The jobs that only a Release has ask the event too, as a job's `if` cannot read `env`.
+env:
+  NIGHTLY: ${{ github.event_name != 'push' }}
+
+# One run at a time, Releases and Nightlies alike: a run reads whether its version is already out only
+# when the run before it is over, so no version is published twice. `queue: max` keeps every waiting
 # run; without it, a newer run cancels the one that waits.
 concurrency:
   group: release
@@ -20,12 +31,13 @@ concurrency:
 
 jobs:
   version:
-    name: Find the version to release
-    # Not in forks, which can lack the tags.
-    if: github.repository == 'MythicScribe/MythicScribe'
+    name: Find the version to publish
+    # Not in forks, which can lack the tags. Only a run started by hand can be on another branch: it
+    # publishes nothing.
+    if: github.repository == 'MythicScribe/MythicScribe' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      # Empty when there is nothing to release: every other job is then skipped.
+      # Empty when there is nothing to publish: every other job is then skipped.
       version: ${{ steps.version.outputs.version }}
 
     steps:
@@ -33,6 +45,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The version of a Nightly counts every commit of the history.
+          fetch-depth: 0
 
       - name: Set up pnpm
         # Installs the version in package.json's packageManager field.
@@ -47,16 +61,29 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Find the version to release
+      # Each command has its own line: the step fails with it.
+      - name: Find the version to publish
         id: version
         run: |
-          version="$(pnpm exec tsx ./scripts/pendingRelease.ts)"
+          if [ "$NIGHTLY" = true ]; then
+            number="$(git rev-list --count HEAD)"
+            version="$(pnpm exec tsx ./scripts/buildVersion.ts nightly "$number")"
+            published="$(pnpm exec tsx ./scripts/marketplace.ts has "$version")"
+            if [ "$published" = no ]; then
+              echo "To publish: $version, the Nightly of this commit"
+            else
+              echo "::notice::Nothing to publish: the Marketplace already has $version, the Nightly of this commit"
+              version=""
+            fi
+          else
+            version="$(pnpm exec tsx ./scripts/pendingRelease.ts)"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # The package job writes the same notes to a file: a missing section stops the release here,
-      # before the checks.
+      # before the checks. A Nightly has no notes.
       - name: Check CHANGELOG.md has the notes of this version
-        if: steps.version.outputs.version != ''
+        if: env.NIGHTLY != 'true' && steps.version.outputs.version != ''
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: pnpm exec tsx ./scripts/changelog.ts "$VERSION"
@@ -109,15 +136,37 @@ jobs:
         run: pnpm run data
 
       - name: Package the extension
-        run: pnpm exec vsce package --no-dependencies --out "$VSIX"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if [ "$NIGHTLY" = true ]; then
+            # The version goes into the .vsix only: package.json keeps that of the last Release.
+            pnpm exec vsce package --no-dependencies --no-update-package-json --pre-release --out "$VSIX" "$VERSION"
+          else
+            pnpm exec vsce package --no-dependencies --out "$VSIX"
+          fi
 
-      # Packaging runs `pnpm run scripts`, which writes package.json from the data: the release
-      # ships the package.json of its commit, but for the Minecraft versions, of which the .vsix can
-      # list some that the commit does not. What to do: docs/releasing.md.
+      # The mark keeps a Nightly from the users who did not ask for one. package.json never shows it.
+      - name: Check a Nightly is marked as a pre-release, and a Release is not
+        run: |
+          manifest="$(unzip -p "$VSIX" extension.vsixmanifest)"
+          marked=false
+          if grep -qF '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"' <<< "$manifest"; then
+            marked=true
+          fi
+          echo "Nightly: $NIGHTLY. Marked as a pre-release: $marked"
+          if [ "$marked" != "$NIGHTLY" ]; then
+            echo "::error::$VSIX must have the pre-release mark when it is a Nightly, and only then"
+            exit 1
+          fi
+
+      # Packaging runs `pnpm run scripts`, which writes package.json from the data: the .vsix has the
+      # package.json of its commit, but for the version of a Nightly and the Minecraft versions, of
+      # which it can list some that the commit does not. What to do: docs/releasing.md.
       - name: Check the newest data changes no tracked file
         run: |
           if ! pnpm run check-generated .; then
-            echo "::error::The check above failed. If the newest Published datasets change files, in more than the Minecraft versions that package.json lists, run 'pnpm run scripts' and commit in a pull request: its merge starts the release again (see docs/releasing.md)"
+            echo "::error::The check above failed. If the newest Published datasets change files, in more than the Minecraft versions that package.json lists, run 'pnpm run scripts' and commit in a pull request (see docs/releasing.md)"
             exit 1
           fi
           echo "The newest Published datasets change no tracked file, but for the Minecraft versions that the package.json of the .vsix can list and the commit does not"
@@ -139,12 +188,13 @@ jobs:
           echo "$VSIX has datasets-v4.json, and not the data folder"
 
       - name: Write the notes of the GitHub release
+        if: env.NIGHTLY != 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: pnpm exec tsx ./scripts/changelog.ts "$VERSION" > release-notes.md
 
       # The jobs below publish these files, also when they run again.
-      - name: Upload the .vsix and the notes
+      - name: Upload the .vsix and the notes of a Release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vsix
@@ -195,7 +245,13 @@ jobs:
       - name: Publish the .vsix
         env:
           VSIX: mythicscribe-${{ needs.version.outputs.version }}.vsix
-        run: ./node_modules/.bin/vsce publish --oidc --packagePath "$VSIX"
+        run: |
+          if [ "$NIGHTLY" = true ]; then
+            # The mark is in the .vsix: with --pre-release, vsce refuses one that lacks it.
+            ./node_modules/.bin/vsce publish --oidc --pre-release --packagePath "$VSIX"
+          else
+            ./node_modules/.bin/vsce publish --oidc --packagePath "$VSIX"
+          fi
 
   live:
     name: Wait until the Marketplace lists the version
@@ -229,10 +285,11 @@ jobs:
         run: pnpm exec tsx ./scripts/marketplace.ts wait "$VERSION"
 
   # Needs no code of the repository: the tag goes on the commit of the run, which is the one that was
-  # packaged, wherever `main` is by now.
+  # packaged, wherever `main` is by now. A Nightly ends before this job.
   github-release:
     name: Tag the commit and create the GitHub release
     needs: [version, live]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write # makes the tag and the release
@@ -276,6 +333,7 @@ jobs:
   # It checks out the commit of the run, so it publishes the wiki/ of the release.
   wiki:
     needs: github-release
+    if: github.event_name == 'push'
     permissions:
       contents: write # wiki.yml's job asks for it, and a called workflow cannot ask for more than its caller grants
     # zizmor prefers GitHub's `$/` self-repository syntax, which actionlint 1.7.12 rejects.
