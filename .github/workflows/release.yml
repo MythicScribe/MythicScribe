@@ -1,7 +1,7 @@
 name: Release
 
-# Merging a pull request that changes the version in package.json publishes it. Why the jobs come in
-# this order, and what to do when one fails: docs/releasing.md.
+# Merging a pull request that changes the version in package.json publishes it. What each job does,
+# and what to do when one fails: docs/releasing.md. Why they come in this order: docs/adr/0009.
 on:
   push:
     branches:
