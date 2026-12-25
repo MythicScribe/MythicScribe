@@ -14,6 +14,7 @@ import { getFormatter } from './common/formatter/formatter';
 import { doVersionSpecificMigrations } from './common/migration/migration';
 import { getLogger, openLogs, showInfoMessageWithOptions } from './common/providers/loggerProvider';
 import { logRejection, setLogger } from './core/log';
+import { isReleaseVersion } from './core/releaseVersion';
 import { setSettings } from './core/settings';
 import {
     CustomDatasetsHandling,
@@ -123,26 +124,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<Mythic
 
 export function deactivate() {}
 
+/**
+ * Whether the version changed since the last start, for `activate` to run the migrations. Saves the
+ * version, and shows the update message when it is a Release's: Nightlies change almost every day.
+ */
 export function checkExtensionVersion(context: vscode.ExtensionContext): boolean {
     const version = context.extension.packageJSON.version;
     const savedVersion = context.globalState.get<string>('extensionVersion');
     getLogger().debug(`Current version: ${version}, Saved version: ${savedVersion}`);
     if (version && version !== savedVersion) {
-        const checkExtensionVersionOptions: Parameters<typeof showInfoMessageWithOptions>[1] = {
-            'Check Changelogs': {
-                target: 'https://github.com/MythicScribe/MythicScribe/blob/main/CHANGELOG.md',
-                type: 'external',
-            },
-        };
-        logRejection(
-            showInfoMessageWithOptions(
-                `Updated MythicScribe to version ${version}\nYou may need to restart VSCode for changes to take effect`,
-                checkExtensionVersionOptions
-            ),
-            'Error while showing the update message'
-        );
+        if (isReleaseVersion(version)) {
+            showUpdateMessage(version);
+        }
         context.globalState.update('extensionVersion', version);
         return true;
     }
     return false;
+}
+
+function showUpdateMessage(version: string) {
+    logRejection(
+        showInfoMessageWithOptions(
+            `Updated MythicScribe to version ${version}\nYou may need to restart VSCode for changes to take effect`,
+            {
+                'Check Changelogs': {
+                    target: 'https://github.com/MythicScribe/MythicScribe/blob/main/CHANGELOG.md',
+                    type: 'external',
+                },
+            }
+        ),
+        'Error while showing the update message'
+    );
 }
