@@ -52,7 +52,7 @@ if (require.main === module) {
                 `package.json and CHANGELOG.md are ready for ${version}. Next:\n` +
                     `1. Commit both: git commit -m "release: ${version}" package.json CHANGELOG.md\n` +
                     '2. Push the branch, and open a pull request to main.\n' +
-                    '3. Merge it when CI passes.'
+                    '3. Merge it when CI passes: the merge publishes the release.'
             );
         } catch (error) {
             console.error(messageOf(error));

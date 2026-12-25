@@ -5,7 +5,15 @@ on:
   push:
     branches:
       - main
+  # release.yml calls it before it packages a release.
   workflow_call:
+    inputs:
+      # A called run has the event and the branch of its caller, a push to main, so this input tells
+      # the two apart. It is always true in a called run, and empty in any other.
+      called:
+        description: Whether another workflow called this one. Leave it out.
+        type: boolean
+        default: true
   # Once a day on main (a scheduled run checks only the default branch), and on demand: why, and
   # who hears of a failure, in CONTRIBUTING.md.
   schedule:
@@ -20,10 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # A pull request and a push to main make a dev build: its version has the commit number and
-      # SHA, and its .vsix is uploaded. The daily run and a release run (the workflow_call from
-      # main.yml, a push of a tag) only check that the extension packages. docs/releasing.md says
-      # how dev builds are published.
-      DEV_BUILD: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      # SHA, and its .vsix is uploaded. The daily run and a release run (called by release.yml)
+      # only check that the extension packages. docs/releasing.md says how dev builds are published.
+      DEV_BUILD: ${{ !inputs.called && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     outputs:
       version: ${{ steps.version.outputs.version }}
       commit-number: ${{ steps.version.outputs.commit-number }}
@@ -133,8 +140,8 @@ jobs:
     name: Update the Dev Build release
     needs: checks
     # A push to main only, once its checks have passed: never a pull request, the daily run, or
-    # a release run (main.yml grants contents: write to its call of this workflow for this job).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # a release run (release.yml grants contents: write to its call of this workflow for this job).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.called
     # One dev release at a time, and a running one is never cancelled: an older build that
     # queues behind a newer one would cancel it, then skip itself at the ordering check.
     concurrency:
@@ -246,15 +253,16 @@ jobs:
     name: SonarQube Cloud analysis
     needs: checks
     # Pushes to main and pull requests from this repo only. GitHub gives fork pull requests no
-    # OIDC token, and no source says secretless analysis works for Dependabot's. A release run (the
-    # workflow_call from main.yml) is a push of a tag, and skips this job so that releases never
-    # get a SonarQube Cloud token. A scheduled or on-demand run skips it too: it has no pull request
-    # to report on, and main's analysis already comes from its last push.
+    # OIDC token, and no source says secretless analysis works for Dependabot's. A release run
+    # (called by release.yml) skips this job so that releases never get a SonarQube Cloud token. A
+    # scheduled or on-demand run skips it too: it has no pull request to report on, and main's
+    # analysis already comes from its last push.
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.fork == false &&
-       github.actor != 'dependabot[bot]')
+      !inputs.called &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.fork == false &&
+        github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,35 +1,61 @@
 # Releasing
 
-Pushing a `v<version>` tag runs `.github/workflows/main.yml`, which packages the extension and publishes it to GitHub and the VS Code Marketplace. Before it packages anything, it stops if the tag does not match `version` in `package.json`, or if `CHANGELOG.md` has no `## [<version>]` heading. It packs the newest Published datasets, `datasets-v4.json`: it stops if their download fails or is not whole, valid JSON of the shape this version reads, with a build number, or if they do not fit the Dataset shape, `json-schemas/datasets-v4.shape.json` ([CONTRIBUTING.md](../CONTRIBUTING.md#check-before-you-push) says what to run). It also stops if they change a tracked file when packaging runs `pnpm run scripts` (`package.json`), in more than the Minecraft versions that `MythicScribe.minecraftVersion` lists: run `pnpm run scripts`, commit, push, then move the tag to that commit: `git tag -f v<version>`, then `git push -f origin v<version>`. The tagged commit can list fewer Minecraft versions than its `.vsix`, which is expected; the release stops if the `.vsix` does not list exactly those of its `datasets-v4.json`.
+Merging a pull request that changes `version` in `package.json` publishes the release: nobody pushes a tag. The steps, in order:
 
-Steps, in order:
+1. On a branch, run `pnpm run release <version>`, for example `pnpm run release 1.8.0`. It writes the version in `package.json` and gives it the Unreleased section of `CHANGELOG.md`, which becomes the notes of the GitHub release as it is. The version is above the last one, with a patch below 1000.
+2. Commit both files, for example `release: 1.8.0`, and open a pull request to `main`.
+3. Merge it when CI passes. The merge is the approval: nothing asks again.
 
-1. In `package.json`, set `version` to that of the release (for example `1.7.8` becomes `1.8.0`), with a patch below 1000.
-2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [<version>]`, exactly that, with no date. Above it, open a new empty `## [Unreleased]`.
-3. Commit, for example `release: 1.8.0`.
-4. Tag that commit `v<version>`, for example `git tag v1.8.0`.
-5. Push the commit, then the tag: `git push`, then `git push origin v<version>`.
+## What the workflow does
+
+`.github/workflows/release.yml` runs on every push to `main`. Its jobs, in order:
+
+1. `version` finds the version to release: the one in `package.json`, when it is that of a Release and has no `v<version>` tag (`scripts/pendingRelease.ts`). On most pushes there is none, and the run ends here. It fails when it cannot read the tags, or when `CHANGELOG.md` has nothing under the version's heading.
+2. `checks` calls `ci.yml`.
+3. `package` makes the `.vsix` with the newest Published datasets, and keeps it with the notes as the artifact `vsix` of the run.
+4. `publish` sends that `.vsix` to the VS Code Marketplace. Only this job can sign in there, so it runs no build and no install script of a dependency.
+5. `live` asks the Marketplace, signed out, until it lists the version as validated (`scripts/marketplace.ts`). It gives up after 90 minutes.
+6. `github-release` tags the commit that was packaged, and creates the GitHub release with the same `.vsix`.
+7. `wiki` publishes [MythicScribe's wiki](#mythicscribes-wiki) from that commit.
+
+One run goes at a time, and the others wait for it in their order: a push during a release waits, then finds the tag and ends.
+
+The `package` job stops when:
+
+- the download of the Published datasets, `datasets-v4.json`, fails, or is not whole, valid JSON of the shape this version reads, with a build number;
+- they do not fit the Dataset shape, `json-schemas/datasets-v4.shape.json` ([CONTRIBUTING.md](../CONTRIBUTING.md#check-before-you-push) says what to run);
+- they change a tracked file when packaging runs `pnpm run scripts` (`package.json`), in more than the Minecraft versions that `MythicScribe.minecraftVersion` lists: run `pnpm run scripts`, and commit in a pull request;
+- the `.vsix` does not list exactly the Minecraft versions of its `datasets-v4.json`. The commit can list fewer, which is expected.
+
+## When a release fails
+
+When there is nothing to fix in the code, use "Re-run failed jobs" on the run's page: it goes on from the job that failed, with the same `.vsix`. Never use "Re-run all jobs", which packages another one. A re-run uses the workflow and the scripts of its own commit, and GitHub allows it for 30 days.
+
+When the fix needs a commit, open a pull request with it. Its merge starts the release again, as the version still has no tag. It cannot fix a version that the Marketplace already has: once `publish` has passed, finish that run, or release the next version. Until then every push to `main` tries that release again, and fails in `publish` with `... already exists.`
+
+By the job that failed:
+
+- **`publish`**, signing in: see [below](#signing-in-to-the-marketplace).
+- **`publish`**, with `... already exists.`: the Marketplace has the version, and a re-run fails the same way. When an earlier run published it, use "Re-run failed jobs" on that run. When it was this run, in an attempt that failed after the upload, wait until the version is live, download the artifact `vsix` of the run, and finish by hand: `gh release create v<version> --target <commit of the run> --title v<version> --notes-file release-notes.md mythicscribe-<version>.vsix`, then `wiki.yml` on the tag.
+- **`live`**, when the Marketplace has the version but has not validated it: [its management page](https://marketplace.visualstudio.com/manage) says why. When it is only slow, "Re-run failed jobs" waits again. When it refused the version, release the next one.
+- **`live`**, when the Marketplace never listed the version: `vsce` can say "Published" for an upload that was lost ([microsoft/vscode-vsce#1354](https://github.com/microsoft/vscode-vsce/issues/1354)). When the management page does not show the version either, run the `publish` job again with the button beside it, which also runs the jobs after it. "Re-run failed jobs" only waits again.
+- **`github-release`**, when GitHub refuses the tag: it can refuse one on a commit whose workflow files are no longer those of `main`. Push it by hand, `git tag v<version> <commit of the run>` and `git push origin v<version>`, then use "Re-run failed jobs": the job accepts a tag that is already on that commit.
+- **`wiki`**: the release is out. Use "Re-run failed jobs", or run `wiki.yml` by hand on the tag.
 
 ## Signing in to the Marketplace
 
-The `release` job signs in with [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension), and no token is stored: `vsce publish --oidc` exchanges the job's GitHub OIDC token for a Marketplace login that lasts 15 minutes. The Marketplace accepts it through a policy of the publisher `Lxlp`, under "Trusted Publishing" on [its management page](https://marketplace.visualstudio.com/manage), which must name exactly:
+The `publish` job signs in with [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension), and no token is stored: `vsce publish --oidc` exchanges the job's GitHub OIDC token for a Marketplace login that lasts 15 minutes. The Marketplace accepts it through a policy of the publisher `Lxlp`, under "Trusted Publishing" on [its management page](https://marketplace.visualstudio.com/manage), which must name exactly:
 
 - Repository owner: `MythicScribe`
 - Repository: `MythicScribe`
-- Workflow: `main.yml`
+- Workflow: `release.yml`
 - Environment: `vscode-marketplace`
 
-When you rename any of the four, check the policy before the next release.
+Before you rename any of the four, change the policy. When the sign-in fails, nothing was published, and the error says what to fix:
 
-The Marketplace step comes after the GitHub release, so when the sign-in fails, the version is on GitHub and not on the Marketplace. The error says what to fix:
-
-- `Marketplace OIDC token exchange failed with ...`: the Marketplace refused the sign-in. Compare the policy with the names above.
-- `... failed: ...`, with no HTTP status: GitHub or the Marketplace could not be reached. There is nothing to fix.
-- `GitHub Actions did not provide an OIDC token request URL and token`: the `release` job has lost its `id-token: write`.
-
-Then finish the release with "Re-run failed jobs" on the run's page, which also runs the `wiki` job. It is safe with the GitHub release there: the job packages again, with the Published datasets of that moment, and replaces the `.vsix` of that release with the one it publishes. A re-run keeps the `main.yml` of its commit, so when the fix is a commit, move the tag to it instead, as above.
-
-When the error is `... already exists.`, the Marketplace has the version already, and a re-run fails the same way. Only the wiki is left: run `wiki.yml` by hand on the tag (see [below](#mythicscribes-wiki)).
+- `Marketplace OIDC token exchange failed with ...`: the Marketplace refused the sign-in. Compare the policy with the names above, then use "Re-run failed jobs".
+- `... failed: ...`, with no HTTP status: GitHub or the Marketplace could not be reached. There is nothing to fix: use "Re-run failed jobs".
+- `GitHub Actions did not provide an OIDC token request URL and token`: the `publish` job has lost its `id-token: write`. Give it back in a pull request.
 
 ## The frozen `master` branch
 
@@ -37,7 +63,7 @@ The default branch is `main`. `master`, its name before, is still on GitHub, fro
 
 ## MythicScribe's wiki
 
-After the `release` job publishes, the `wiki` job of `main.yml` calls `.github/workflows/wiki.yml`, which makes MythicScribe's GitHub wiki exactly the files of `wiki/`: a page the folder lacks is deleted, and an edit made in the browser is overwritten. It commits as `github-actions[bot]`, with the source commit's SHA in the message, and commits nothing when the wiki already matches. A failed publish does not undo the release: run `wiki.yml` by hand on the tag (Actions tab, "Run workflow", choose the tag).
+After the GitHub release, the `wiki` job of `release.yml` calls `.github/workflows/wiki.yml`, which makes MythicScribe's GitHub wiki exactly the files of `wiki/`: a page the folder lacks is deleted, and an edit made in the browser is overwritten. It commits as `github-actions[bot]`, with the source commit's SHA in the message, and commits nothing when the wiki already matches. To run it by hand on the tag of a release: Actions tab, "Run workflow", choose the tag.
 
 `wiki.yml` can be run by hand on any branch or tag, for a fix that cannot wait for a release. Run on `main`, it publishes whatever `main` says, unreleased features included, so pick when. If the push is refused, the organization does not let `GITHUB_TOKEN` write: change that setting of the organization.
 
@@ -56,6 +82,6 @@ They follow [SemVer](https://semver.org), and sort in this order: 1.8.0, 1.8.1, 
 
 ## Dev builds
 
-`.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `main`, its `checks` job packages the extension with the version of a Dev build ([above](#the-version-of-each-build)), and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. The version of a pull request's build has the number of the pull request, because the merge commit that CI checks out can have the commit number of a later build of `main`; its SHA is that of the pull request's last commit. The daily run and the release run package as a check only: they stamp and upload nothing.
+`.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `main`, its `checks` job packages the extension with the version of a Dev build ([above](#the-version-of-each-build)), and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. The version of a pull request's build has the number of the pull request, because the merge commit that CI checks out can have the commit number of a later build of `main`; its SHA is that of the pull request's last commit. The daily run and a release run, in which `release.yml` calls `ci.yml`, package as a check only: they stamp and upload nothing.
 
 On a push to `main` whose checks pass, the `dev-release` job moves the `dev` tag to the commit through the GitHub REST API, and replaces `mythicscribe-dev.vsix` on the "Dev Build" prerelease, whose notes give the version and the commit number. It publishes nothing when `dev` already points at a newer commit, as builds of quick pushes can finish in either order, and it stops when it cannot read an existing `dev` tag. One `dev-release` job runs at a time, and a pending one gives way to the next push's, so after quick pushes `dev` can stay one commit behind until the next push. A pull request publishes nothing: its .vsix is only the artifact of its run.
