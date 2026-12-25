@@ -44,7 +44,7 @@ jobs:
     # id-token here, every release run fails before it starts.
     permissions:
       contents: write # ci.yml's dev-release job asks for it, but runs only on a push to main, never on a tag run
-      id-token: write # ci.yml's sonar job asks for it, but skips tag runs, so a release never requests a token
+      id-token: write # ci.yml's sonar job asks for it, but skips tag runs: of a release, only the release job requests a token
     # zizmor prefers GitHub's `$/` self-repository syntax, which actionlint 1.7.12 rejects.
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
@@ -53,6 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write # Lets the job sign in to the VS Code Marketplace with a GitHub OIDC token (docs/releasing.md)
     environment:
       name: vscode-marketplace
       deployment: true
@@ -131,10 +132,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish the same .vsix to the VS Code Marketplace
-        run: pnpm exec vsce publish --packagePath "$VSIX"
+        run: pnpm exec vsce publish --oidc --packagePath "$VSIX"
         env:
           VSIX: ${{ steps.package.outputs.file }}
-          VSCE_PAT: ${{ secrets.AZURE_RELEASE_TOKEN }}
 
   wiki:
     needs: release

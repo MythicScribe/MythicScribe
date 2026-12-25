@@ -10,6 +10,25 @@ Steps, in order:
 4. Tag that commit `v<version>`, for example `git tag v1.7.9`.
 5. Push the commit, then the tag: `git push`, then `git push origin v<version>`.
 
+## Signing in to the Marketplace
+
+The `release` job signs in with [Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension), and no token is stored: `vsce publish --oidc` exchanges the job's GitHub OIDC token for a Marketplace login that lasts 15 minutes. The Marketplace accepts it through a policy of the publisher `Lxlp`, under "Trusted Publishing" on [its management page](https://marketplace.visualstudio.com/manage), which must name exactly:
+
+- Repository owner: `MythicScribe`
+- Repository: `MythicScribe`
+- Workflow: `main.yml`
+- Environment: `vscode-marketplace`
+
+Renaming any of the four breaks the sign-in until the policy has the new name.
+
+The Marketplace step comes after the GitHub release, so when it fails, the version is on GitHub and not on the Marketplace. Its error says what to fix:
+
+- `Marketplace OIDC token exchange failed with ...`: the Marketplace refused the sign-in, or could not be reached. Compare the policy with the names above.
+- `GitHub Actions did not provide an OIDC token request URL and token`: the `release` job has lost its `id-token: write`.
+- `... already exists.`: the Marketplace has the version already. Only the wiki is left: run `wiki.yml` by hand on the tag (see [below](#mythicscribes-wiki)).
+
+Then finish the release with "Re-run failed jobs" on the run's page, which also runs the `wiki` job. It is safe with the GitHub release there: the job packages again, with the Published datasets of that moment, and replaces the `.vsix` of that release with the one it publishes. A re-run keeps the `main.yml` of its commit, so when the fix is a commit, move the tag to it instead, as above.
+
 ## The frozen `master` branch
 
 The default branch is `main`. `master`, its name before, is still on GitHub, frozen where `main` began: nothing is merged or pushed there. Do not delete or rename it. The versions up to 1.7.8 download their data from its `data/` folder, and their README shows images from its `demos/`, through `raw.githubusercontent.com`, which does not redirect the files of a renamed branch.
