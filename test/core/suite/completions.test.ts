@@ -380,6 +380,137 @@ suite('Completions', () => {
         });
     });
 
+    suite('Names, over what is written of the name', () => {
+        const runnerFile = URI.file('/srv/MythicMobs/Skills/runner.yml').toString();
+
+        /** Puts in use objects with a prefix in their names. */
+        function usePrefixed(): void {
+            useObjects({
+                mechanic: [
+                    { ...object('geyser'), name: ['effect:geyser', 'e:geyser'] },
+                    object('aura', [
+                        { name: ['components'], type: 'list', lines: 'auracomponent' },
+                    ]),
+                ],
+                auracomponent: [{ ...object('glow'), name: ['effect:glow', 'e:glow'] }],
+                targeter: [object('near:Owner')],
+                trigger: [object('on!Hold', [], ['pinnedtrigger'])],
+            });
+        }
+
+        suiteSetup(() => {
+            usePrefixed();
+            store.replaceDocument(
+                runnerFile,
+                datasetsInUse().fileTypes.getNodeFileType(runnerFile)!,
+                '# @mechanic\nZzrunner:\n  Skills:\n  - damage{a=1}\n'
+            );
+        });
+        suiteTeardown(() => {
+            store.forgetDocument(runnerFile);
+            useRegistries();
+        });
+
+        /** The items at the `|` of a row of `Skills`, which a request of the user gets. */
+        function itemsAt(row: string): CompletionItem[] {
+            const { text, offset } = splitCursor(mob(`  Skills:\n  - ${row}`));
+            return completionsAt(text, offset, fileTypeIn(), undefined, store) ?? [];
+        }
+
+        /** The row once the item of the label is taken, as an editor that inserts writes it. */
+        function taken(row: string, label: string, mode?: 'insert' | 'replace'): string {
+            return rowAfter(mob(`  Skills:\n  - ${row}`), itemsAt(row), label, mode);
+        }
+
+        test('a Lambda Mechanic takes the place of its `skill:`, in any case', () => {
+            for (const prefix of ['skill:', 'SKILL:']) {
+                assert.strictEqual(taken(`${prefix}Zzr|`, 'skill:Zzrunner'), '  - skill:Zzrunner');
+            }
+        });
+
+        test('a Lambda Mechanic leaves a `meta:` as it is typed, and is over the name alone', () => {
+            for (const prefix of ['meta:', 'META:']) {
+                assert.strictEqual(
+                    taken(`${prefix}Zzr|`, 'skill:Zzrunner'),
+                    `  - ${prefix}Zzrunner`
+                );
+                // An editor offers an item only where its label matches what its range covers.
+                const item = itemsAt(`${prefix}Zzr|`).find(
+                    ({ label }) => label === 'skill:Zzrunner'
+                );
+                const edit = item?.textEdit;
+                assert.ok(edit && 'insert' in edit);
+                assert.strictEqual(edit.insert.start.character, `  - ${prefix}`.length);
+            }
+        });
+
+        test('a Lambda Mechanic leaves the `meta:` also where a mechanic has it in its name', () => {
+            useRegistries(object('meta:other'));
+            try {
+                assert.strictEqual(taken('meta:Zzr|', 'skill:Zzrunner'), '  - meta:Zzrunner');
+                assert.strictEqual(taken('meta:ot|', 'meta:other'), '  - meta:other');
+            } finally {
+                usePrefixed();
+            }
+        });
+
+        test('a mechanic takes the place of its prefix', () => {
+            assert.strictEqual(taken('effect:gey|', 'effect:geyser'), '  - effect:geyser');
+            assert.strictEqual(taken('e:gey|', 'e:geyser'), '  - e:geyser');
+        });
+
+        test('in a list of aura components in a value, one takes the place of its prefix', () => {
+            assert.strictEqual(
+                taken('aura{components=[\n    - effect:gl|', 'effect:glow'),
+                '    - effect:glow'
+            );
+        });
+
+        test('after a sign, a name takes the place of its prefix', () => {
+            assert.strictEqual(taken('damage @near:Ow|', 'near:Owner'), '  - damage @near:Owner');
+            assert.strictEqual(taken('damage ~on!Ho|', 'on!Hold'), '  - damage ~on!Hold $0');
+        });
+
+        test('in the middle of a name after a sign, it is over the start, or over all where the editor replaces', () => {
+            const row = 'damage @near:Ow|ner{a=1} ~onAttack';
+            assert.strictEqual(
+                taken(row, 'near:Owner'),
+                '  - damage @near:Ownerner{a=1} ~onAttack'
+            );
+            assert.strictEqual(
+                taken(row, 'near:Owner', 'replace'),
+                '  - damage @near:Owner{a=1} ~onAttack'
+            );
+        });
+
+        // VS Code converts an item once: a new one for each Mechanic would cost at every request.
+        test('with no prefix typed, the items have no range, and those of the Datasets are the same ones', () => {
+            for (const row of ['|', 'dam|', 'Zzr|', 'damage @|', 'damage @ne|']) {
+                const items = itemsAt(row);
+                const secondItems = itemsAt(row);
+                assert.ok(items.length > 0, row);
+                for (const [index, item] of items.entries()) {
+                    assert.strictEqual(item.textEdit, undefined, `${item.label} at ${row}`);
+                    if (item.label !== 'skill:Zzrunner') {
+                        assert.strictEqual(secondItems[index], item, `${item.label} at ${row}`);
+                    }
+                }
+            }
+            const lambda = itemsAt('Zzr|').find(({ label }) => label === 'skill:Zzrunner');
+            assert.strictEqual(lambda?.insertText, 'skill:Zzrunner');
+        });
+
+        test('right after `skill:` or `meta:`, the metaskills, over nothing', () => {
+            for (const prefix of ['skill:', 'meta:']) {
+                assertOffered(skills(prefix), { trigger: ':' }, [
+                    again('Fireball', 'Fireball{$0}'),
+                    again('Icebolt', 'Icebolt{$0}'),
+                    again('Zzrunner', 'Zzrunner{$0}'),
+                ]);
+            }
+        });
+    });
+
     suite('After the mechanic of a line', () => {
         const NEXT = [again('?'), again('@'), again('~')];
 

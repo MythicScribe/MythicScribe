@@ -133,13 +133,21 @@ const metaskillPrefixes = ['skill:', 'meta:'];
 const metaskillPrefix = new RegExp(`^(?:${metaskillPrefixes.join('|')})`, 'i');
 
 /**
+ * The prefix `skill:` or `meta:`, in lower case, that a mechanic name has at its start in any case.
+ * Undefined for a name with neither.
+ */
+export function metaskillPrefixOf(name: string): string | undefined {
+    return metaskillPrefix.exec(name)?.[0].toLowerCase();
+}
+
+/**
  * The metaskill that a mechanic name names after its prefix `skill:` or `meta:`, as `Fire` in
  * `meta:Fire`: MythicMobs reads `meta:Name`, in any case, as `skill:Name`. Undefined for a name
  * with neither prefix at its start.
  */
 export function metaskillOf(name: string): string | undefined {
-    const prefix = metaskillPrefix.exec(name);
-    return prefix ? name.substring(prefix[0].length) : undefined;
+    const prefix = metaskillPrefixOf(name);
+    return prefix === undefined ? undefined : name.substring(prefix.length);
 }
 
 /**
