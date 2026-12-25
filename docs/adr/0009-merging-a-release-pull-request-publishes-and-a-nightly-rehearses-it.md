@@ -11,9 +11,11 @@ Decided on 2026-12-25.
 - **An approval of each release in GitHub**: rejected. The one maintainer would approve their own merge, and Nightlies would need another environment and policy, so they would no longer test the ones a release uses.
 - **Nightlies in a workflow file of their own**: rejected. A Marketplace policy names one workflow file, so they would test another policy.
 - **A nightly sign-in that publishes nothing**: rejected. It misses the Marketplace's scans and content rules.
+- **Even minor numbers for releases and odd ones for Nightlies**: rejected. VS Code recommends it, but its update code only compares versions and reads the pre-release mark, and releases would skip every other number.
 
 ## Consequences
 
-- The Marketplace takes no version with a prerelease part, so a Nightly has a plain one. Releases have an even minor number and Nightlies the odd one after it, which is VS Code's convention: after 1.8 comes 1.10. SemVer would put the commit number of a Nightly in a prerelease part.
+- The Marketplace takes no version with a prerelease part, so a Nightly has a plain one: the last release's, with the commit number as the patch (1.8.1050 after 1.8.0). A patch of 1000 or more is therefore a Nightly's, never a release's.
+- A release that only raises the patch (1.8.1) sorts below the Nightlies before it. Their users stay on the Nightly, and get the fix with the next one.
 - `package.json` on `main` holds the version of the last release, never the next one.
 - Renaming the workflow file or the environment needs a new policy on the Marketplace first.

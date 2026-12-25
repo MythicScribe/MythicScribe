@@ -121,11 +121,11 @@ A name that two enabled plugins both give to something of the same **Object type
 _Avoid_: collision, duplicate name
 
 **Release**:
-A version of the extension that every user gets, with an even minor number, such as 1.8.0.
+A version of the extension that every user gets, such as 1.8.0. Its patch number is below 1000.
 _Avoid_: stable, stable release, production build
 
 **Nightly**:
-The extension as it was on `main` one night, published as a Marketplace pre-release for the users who ask for those. Its version has the odd minor number after that of the last **Release**, and the commit number, such as 1.9.1050.
+The extension as it was on `main` one night, published as a Marketplace pre-release for the users who ask for those. Its version is that of the last **Release** with the commit number as the patch, such as 1.8.1050.
 _Avoid_: pre-release (the Marketplace's word for the channel), beta, preview
 
 **Dev build**:
