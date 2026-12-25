@@ -119,3 +119,15 @@ _Avoid_: vanilla name, hardcoded name
 **Shared name**:
 A name that two enabled plugins both give to something of the same **Object type**, so a **Mechanic line** that uses it could mean either. A **Custom dataset** that uses the name makes it its own.
 _Avoid_: collision, duplicate name
+
+**Release**:
+A version of the extension that every user gets, such as 1.8.0. Its patch number is below 1000.
+_Avoid_: stable, stable release, production build
+
+**Nightly**:
+The extension as it was on `main` one night, published as a Marketplace pre-release for the users who ask for those. Its version is that of the last **Release** with the commit number as the patch, such as 1.8.1050.
+_Avoid_: pre-release (the Marketplace's word for the channel), beta, preview
+
+**Dev build**:
+The extension as it is at one commit of `main` or on a pull request, which the user downloads from GitHub and installs by hand. The Marketplace never has it.
+_Avoid_: nightly, snapshot, beta

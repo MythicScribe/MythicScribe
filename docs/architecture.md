@@ -1,6 +1,6 @@
 # Where each question is answered
 
-Each question about a config file has one home module. Ask it there, and add a new rule for the question there, rather than writing the rule again where you need it. Every module reads plain text, so tests need no VS Code document. The words are in [GLOSSARY.md](../GLOSSARY.md).
+Each question about a config file, or about the extension's own version, has one home module. Ask it there, and add a new rule for the question there, rather than writing the rule again where you need it. Every module reads plain text, so tests need no VS Code document. The words are in [GLOSSARY.md](../GLOSSARY.md).
 
 Paths start at `src/core/`, where the core is. Those of the extension are written in full, from `src/common/`.
 
@@ -70,6 +70,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which links of Tool hooks does the hover on a value show?                                     | `toolHookLinksAt` in `toolHooks.ts`                       |
 | Which Marks do the Tool hooks of form `mark` put in a file? (by row or by Node, `{i}`)        | `toolHookMarks` in `toolHooks.ts`                         |
 | Which file does a tool's icon give, if its `data:` URI decodes to a PNG or an SVG?            | `externalToolIconFile` in `datasets/externalTools.ts`     |
+| Is this version a Release's, and not a Nightly's or a Dev build's?                            | `isReleaseVersion` in `releaseVersion.ts`                 |
 
 ## Enums that draw from Nodes: `nodeSourcesOf`
 

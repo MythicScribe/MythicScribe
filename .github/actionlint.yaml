@@ -1,0 +1,6 @@
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      # GitHub takes it since May 2026, and actionlint 1.7.12 does not know it (rhysd/actionlint#654).
+      # Drop this once the version that ci.yml names does.
+      - 'unexpected key "queue" for "concurrency" section'

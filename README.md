@@ -37,6 +37,7 @@ It provides hover text with information about the pointed object and offers auto
   - [Config Visualization](#config-visualization)
 - [Documentation](#documentation)
 - [Known Issues](#known-issues)
+- [Nightlies](#nightlies)
 - [Dev Builds](#dev-builds)
 - [Credits and Acknowledgements](#credits-and-acknowledgements)
 
@@ -82,6 +83,15 @@ MythicScribe's wiki explains what the README does not:
 # Known Issues
 
 * When using the formatter, yaml comments put in awkward places may be misplaced.
+
+
+# Nightlies
+
+A Nightly is the extension as it was on `main` one night, with what the next release will bring. The VS Code Marketplace has it as a pre-release, so you get Nightlies only if you ask for them, on MythicScribe's page in the Extensions view:
+- To get them, pick `Install Pre-Release Version` in the menu of the `Install` button, or `Switch to Pre-Release Version` if MythicScribe is installed. VS Code then updates it to each new one.
+- To go back to the last release, pick `Switch to Release Version`.
+
+When Nightlies are published: [docs/releasing.md](docs/releasing.md#nightlies).
 
 
 # Dev Builds

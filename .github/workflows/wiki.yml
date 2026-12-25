@@ -1,6 +1,6 @@
 name: Publish MythicScribe's wiki
 
-# Makes MythicScribe's GitHub wiki exactly the files of wiki/. main.yml calls it after a release;
+# Makes MythicScribe's GitHub wiki exactly the files of wiki/. release.yml calls it after a release;
 # run by hand from the Actions tab, it publishes any branch or tag. Why and when: docs/releasing.md.
 on:
   workflow_call:

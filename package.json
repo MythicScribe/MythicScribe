@@ -1,7 +1,7 @@
 {
   "name": "mythicscribe",
   "displayName": "MythicScribe",
-  "version": "1.7.9-dev",
+  "version": "1.7.8",
   "icon": "assets/icon128x128.png",
   "description": "Official extension for the MythicCraft suite, providing configuration support for its plugins",
   "license": "SEE LICENSE IN LICENSE.txt",
@@ -844,6 +844,7 @@
     "check-configs": "tsx ./scripts/checkConfigs.ts",
     "check-generated": "tsx ./scripts/checkGenerated.ts",
     "check-vsix": "tsx ./scripts/checkVsix.ts",
+    "release": "tsx ./scripts/release.ts",
     "bench:scan": "node esbuild.js && tsx ./scripts/bench/scan.ts",
     "prepare": "husky"
   },
