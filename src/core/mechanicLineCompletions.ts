@@ -10,12 +10,18 @@ import {
     InsertTextFormat,
     type Range,
 } from 'vscode-languageserver-types';
-import { overWritten, retriggerCompletionsCommand, snippet } from '@core/completionCommands';
+import {
+    isOneWord,
+    overWritten,
+    retriggerCompletionsCommand,
+    snippet,
+} from '@core/completionCommands';
 import { type ObjectTypeId, type Sign, SIGN_CHARACTERS } from '@core/datasets/objectTypes';
 import type { FileTypeInfo } from '@core/fileType';
 import {
     linesOfKeys,
     metaskillOf,
+    metaskillPrefixOf,
     readMechanicLine,
     type MechanicLineHere,
 } from '@core/mechanicLine';
@@ -92,6 +98,38 @@ function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
 }
 
 /**
+ * The items of the names of objects, over what is written of the name from its start, prefix
+ * included: `effect:geyser` over `effect:gey`. While what is written is one word to an editor, they
+ * are the items as given, with no range: the Mechanics' are made and converted once.
+ *
+ * After `meta:`, a Lambda Mechanic goes over what follows it, without its own `skill:`: the `meta:`
+ * stays as it is typed, and an editor, which offers an item only where its label matches what it
+ * goes over, still offers `skill:Fire`.
+ */
+function overName(items: CompletionItem[], { text, offset }: Request, start: number) {
+    const written = text.substring(start, offset);
+    if (isOneWord(written)) {
+        return items;
+    }
+    const typed = metaskillPrefixOf(written);
+    const whole: CompletionItem[] = [];
+    const afterTyped: CompletionItem[] = [];
+    for (const item of items) {
+        const own = typed && metaskillPrefixOf(item.label);
+        if (own && own !== typed) {
+            const insertText = (item.insertText ?? item.label).slice(own.length);
+            afterTyped.push({ ...item, insertText });
+        } else {
+            whole.push(item);
+        }
+    }
+    return [
+        ...overWritten(whole, text, start, offset),
+        ...overWritten(afterTyped, text, start + (typed?.length ?? 0), offset),
+    ];
+}
+
+/**
  * The Object type of the lines that the cursor is on, if an entry of theirs is an object after the
  * dash, and not a whole sentence of them, as one of conditions is.
  */
@@ -101,7 +139,8 @@ function objectLines(here: MechanicLineHere | undefined): ObjectTypeId | undefin
 
 /**
  * After the dash of an entry, the objects of the list's type, or those that a list in a value
- * holds. Asked right after the dash, each puts a space before itself.
+ * holds, over what is written of the name. Asked right after the dash, each puts a space before
+ * itself.
  */
 const objectsOfLine: Part = {
     triggers: ['-', ' '],
@@ -118,12 +157,10 @@ const objectsOfLine: Part = {
         ) {
             return undefined;
         }
-        const items = objectsOf(
-            (here.on === 'object' && here.object?.type) || lines,
-            request.nodes
-        );
+        const object = here.on === 'object' ? here.object : undefined;
+        const items = objectsOf(object?.type ?? lines, request.nodes);
         if (space === '') {
-            return items;
+            return overName(items, request, object?.start ?? request.offset);
         }
         const range = rangesOf(request.text)(request.offset, request.offset);
         return items.map((item) => ({
@@ -301,7 +338,7 @@ function triggersHere(request: Request): CompletionItem[] | undefined {
 /**
  * After a sign, such as `@`, the objects of its type, and the rest of each longer sign that starts
  * with it, as `~` after `?`: where the type can follow the first object of the entry, or where its
- * sign counts in a value.
+ * sign counts in a value. Each object goes over what is written of the name.
  */
 const objectsOfSign: Part = {
     triggers: [...SIGN_CHARACTERS],
@@ -327,7 +364,7 @@ const objectsOfSign: Part = {
                 sortText: '0',
             }));
         const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type, request.nodes);
-        return objects && [...longer, ...objects];
+        return objects && [...longer, ...overName(objects, request, object.start)];
     },
 };
 

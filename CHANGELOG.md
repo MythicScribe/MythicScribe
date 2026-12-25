@@ -211,6 +211,7 @@ ExampleMetaskill:
 - The `setvariable` shortcut with no type letter, as in `c.foo=`, writing `type=integer`. It now writes `type=INTEGER`, as `c.i.foo=` does
 - A suggested value with a `.` or a `:` in it being written after what was typed of it: with `stat.he` typed in a reagent's `MaxValue`, picking `stat.HEALTH` wrote `stat.stat.HEALTH`. It now takes the place of what was typed
 - The values of a list or an attribute, such as the sounds of `sound{s=ambient.ca`, not being suggested after a `.` in them or between quotes, nor those of a tuple, such as a mob's `Disguise`, once one was begun
+- The name of a mechanic, an aura component or a trigger with a prefix being written after what was typed of it: with `- effect:gey` typed, picking `effect:geyser` wrote `- effect:effect:geyser`, and with `- skill:Fire`, a metaskill with a `@mechanic` comment wrote `- skill:skill:FireStrike`. It now takes the place of what was typed, and after `- meta:` it leaves the `meta:`
 
 ## [1.7.8]
 

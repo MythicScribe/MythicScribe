@@ -33,11 +33,19 @@ export function snippet(
 }
 
 /**
- * The items of a value, each over what is written of it from `start` to the offset. With no range of
- * its own, an item goes over the word at the cursor, and in an editor a `.` or a `:` ends a word:
- * after `stat.he`, `stat.HEALTH` would write its prefix again. A prefix that no item has stays, as
- * `minecraft:` before a material. What is written of the value after the offset, up to `end`, stays
- * too, or goes where the editor replaces it (`editor.suggest.insertMode`).
+ * Whether what is written up to the cursor is one word to an editor, or nothing: an item with no
+ * range goes over all of it. A `.`, a `:` or a `!`, among others, ends a word.
+ */
+export function isOneWord(written: string): boolean {
+    return /^[\p{L}\p{N}_]*$/u.test(written);
+}
+
+/**
+ * The items of a value, or of the name of an object, each over what is written of it from `start` to
+ * the offset. With no range of its own, an item goes over the word at the cursor
+ * ({@link isOneWord}): after `stat.he`, `stat.HEALTH` would write its prefix again. A prefix that no
+ * item has stays, as `minecraft:` before a material. What is written after the offset, up to `end`,
+ * stays too, or goes where the editor replaces it (`editor.suggest.insertMode`).
  */
 export function overWritten(
     items: CompletionItem[],
