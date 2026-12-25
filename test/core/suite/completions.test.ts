@@ -383,7 +383,8 @@ suite('Completions', () => {
     suite('Names, over what is written of the name', () => {
         const runnerFile = URI.file('/srv/MythicMobs/Skills/runner.yml').toString();
 
-        suiteSetup(() => {
+        /** Puts in use objects with a prefix in their names. */
+        function usePrefixed(): void {
             useObjects({
                 mechanic: [
                     { ...object('geyser'), name: ['effect:geyser', 'e:geyser'] },
@@ -395,6 +396,10 @@ suite('Completions', () => {
                 targeter: [object('near:Owner')],
                 trigger: [object('on!Hold', [], ['pinnedtrigger'])],
             });
+        }
+
+        suiteSetup(() => {
+            usePrefixed();
             store.replaceDocument(
                 runnerFile,
                 datasetsInUse().fileTypes.getNodeFileType(runnerFile)!,
@@ -439,6 +444,16 @@ suite('Completions', () => {
             }
         });
 
+        test('a Lambda Mechanic leaves the `meta:` also where a mechanic has it in its name', () => {
+            useRegistries(object('meta:other'));
+            try {
+                assert.strictEqual(taken('meta:Zzr|', 'skill:Zzrunner'), '  - meta:Zzrunner');
+                assert.strictEqual(taken('meta:ot|', 'meta:other'), '  - meta:other');
+            } finally {
+                usePrefixed();
+            }
+        });
+
         test('a mechanic takes the place of its prefix', () => {
             assert.strictEqual(taken('effect:gey|', 'effect:geyser'), '  - effect:geyser');
             assert.strictEqual(taken('e:gey|', 'e:geyser'), '  - e:geyser');
@@ -472,12 +487,12 @@ suite('Completions', () => {
         test('with no prefix typed, the items have no range, and those of the Datasets are the same ones', () => {
             for (const row of ['|', 'dam|', 'Zzr|', 'damage @|', 'damage @ne|']) {
                 const items = itemsAt(row);
-                const again = itemsAt(row);
+                const secondItems = itemsAt(row);
                 assert.ok(items.length > 0, row);
                 for (const [index, item] of items.entries()) {
                     assert.strictEqual(item.textEdit, undefined, `${item.label} at ${row}`);
                     if (item.label !== 'skill:Zzrunner') {
-                        assert.strictEqual(again[index], item, `${item.label} at ${row}`);
+                        assert.strictEqual(secondItems[index], item, `${item.label} at ${row}`);
                     }
                 }
             }

@@ -10,12 +10,18 @@ import {
     InsertTextFormat,
     type Range,
 } from 'vscode-languageserver-types';
-import { overWritten, retriggerCompletionsCommand, snippet } from '@core/completionCommands';
+import {
+    isOneWord,
+    overWritten,
+    retriggerCompletionsCommand,
+    snippet,
+} from '@core/completionCommands';
 import { type ObjectTypeId, type Sign, SIGN_CHARACTERS } from '@core/datasets/objectTypes';
 import type { FileTypeInfo } from '@core/fileType';
 import {
     linesOfKeys,
     metaskillOf,
+    metaskillPrefixOf,
     readMechanicLine,
     type MechanicLineHere,
 } from '@core/mechanicLine';
@@ -91,39 +97,36 @@ function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
     return datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
 }
 
-/** Matches what is written of a name that holds a character that ends an editor's word. */
-const ENDS_A_WORD = /[^\p{L}\p{N}_]/u;
-
 /**
  * The items of the names of objects, over what is written of the name from its start, prefix
- * included: `effect:geyser` over `effect:gey`. A `meta:` stays as it is typed. While what is written
- * is one word to an editor, they are the items as given, with no range: the Mechanics' are made and
- * converted once.
+ * included: `effect:geyser` over `effect:gey`. While what is written is one word to an editor, they
+ * are the items as given, with no range: the Mechanics' are made and converted once.
+ *
+ * After `meta:`, a Lambda Mechanic goes over what follows it, without its own `skill:`: the `meta:`
+ * stays as it is typed, and an editor, which offers an item only where its label matches what it
+ * goes over, still offers `skill:Fire`.
  */
 function overName(items: CompletionItem[], { text, offset }: Request, start: number) {
     const written = text.substring(start, offset);
-    if (!ENDS_A_WORD.test(written)) {
+    if (isOneWord(written)) {
         return items;
     }
-    const named = items.map((item) => afterMetaskillPrefix(item, written));
-    return overWritten(named, text, start, offset);
-}
-
-/**
- * The item of a Lambda Mechanic, without its `skill:` where `written` starts with the other prefix
- * that calls a metaskill, `meta:`, in any case. Any other item is as given.
- */
-function afterMetaskillPrefix(item: CompletionItem, written: string): CompletionItem {
-    const metaskill = metaskillOf(item.label);
-    const writtenMetaskill = metaskillOf(written);
-    if (metaskill === undefined || writtenMetaskill === undefined) {
-        return item;
+    const typed = metaskillPrefixOf(written);
+    const whole: CompletionItem[] = [];
+    const afterTyped: CompletionItem[] = [];
+    for (const item of items) {
+        const own = typed && metaskillPrefixOf(item.label);
+        if (own && own !== typed) {
+            const insertText = (item.insertText ?? item.label).slice(own.length);
+            afterTyped.push({ ...item, insertText });
+        } else {
+            whole.push(item);
+        }
     }
-    const prefix = item.label.slice(0, item.label.length - metaskill.length);
-    if (written.toLowerCase().startsWith(prefix.toLowerCase())) {
-        return item;
-    }
-    return { ...item, insertText: (item.insertText ?? item.label).slice(prefix.length) };
+    return [
+        ...overWritten(whole, text, start, offset),
+        ...overWritten(afterTyped, text, start + (typed?.length ?? 0), offset),
+    ];
 }
 
 /**
