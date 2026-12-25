@@ -6,9 +6,8 @@
 // prints that version, or nothing when there is none to release, and says why on stderr. It fails
 // when it cannot read the tags of `origin`.
 import { spawnSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
 
+import packageJson from '../package.json';
 import { isReleaseVersion } from '../src/core/releaseVersion';
 import { messageOf } from './messageOf';
 
@@ -29,8 +28,7 @@ export function pendingRelease(version: string, remote: string): string | undefi
 }
 
 if (require.main === module) {
-    const packageJson = path.resolve(__dirname, '..', 'package.json');
-    const { version } = JSON.parse(fs.readFileSync(packageJson, 'utf8'));
+    const { version } = packageJson;
     try {
         const pending = pendingRelease(version, 'origin');
         console.error(

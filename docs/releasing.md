@@ -34,7 +34,9 @@ The `package` job stops when:
 
 When there is nothing to fix in the code, use "Re-run failed jobs" on the run's page: it goes on from the job that failed, with the same `.vsix`. Never use "Re-run all jobs", which packages another one. A re-run uses the workflow and the scripts of its own commit, and GitHub allows it for 30 days.
 
-When the fix needs a commit, open a pull request with it. Its merge starts the release again, as the version still has no tag. It cannot fix a version that the Marketplace already has: once `publish` has passed, finish that run, or release the next version. Until then every push to `main` tries that release again, and fails in `publish` with `... already exists.`
+When the fix needs a commit, open a pull request with it. Its merge starts the release again, as the version still has no tag. It cannot fix a version that the Marketplace already has: finish the run that published it, or release the next version.
+
+Finish or fix a failed release before you merge anything else. Until the version has its tag, every push to `main` starts the release again from its own commit, also one that waited behind the failed run. When the Marketplace has the version, such a run fails in `publish` with `... already exists.` When it does not, that commit becomes the release, with whatever was merged since, which the notes may not name.
 
 By the job that failed:
 

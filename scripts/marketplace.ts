@@ -129,7 +129,7 @@ const MANAGE_URL = 'https://marketplace.visualstudio.com/manage';
 /** Why the wait ended without the version, and what to do. */
 function whatToDo(seen: VersionState | undefined, unread: string): string {
     if (seen === 'not validated') {
-        return `The Marketplace has it, but has not validated it: ${MANAGE_URL} says why. If it is only slow, "Re-run failed jobs" waits again. If the version was refused, publish another one.`;
+        return `The Marketplace has it, but has not validated it: ${MANAGE_URL} says why. If it is only slow, "Re-run failed jobs" waits again. If the version was refused, publish another one: a Nightly gets a new number with the next commit on main, a Release from \`pnpm run release\`.`;
     }
     if (seen === 'missing') {
         return `The Marketplace never listed it. If ${MANAGE_URL} does not show it either, the upload was lost: run the publish job again, with the button beside that job, not "Re-run failed jobs", which only waits again.`;

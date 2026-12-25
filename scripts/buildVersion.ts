@@ -7,9 +7,7 @@
 //     tsx ./scripts/buildVersion.ts pull-request <commit number> <commit SHA> <pull request number>
 //
 // prints the version, and changes no file.
-import * as fs from 'fs';
-import * as path from 'path';
-
+import packageJson from '../package.json';
 import { isReleaseVersion } from '../src/core/releaseVersion';
 import { messageOf } from './messageOf';
 
@@ -80,8 +78,7 @@ if (require.main === module) {
     const [kind, commitNumber, ...rest] = process.argv.slice(2);
     const build = buildOf(kind, rest);
     if (build) {
-        const packageJson = path.resolve(__dirname, '..', 'package.json');
-        const { version } = JSON.parse(fs.readFileSync(packageJson, 'utf8'));
+        const { version } = packageJson;
         try {
             console.log(buildVersion(version, Number(commitNumber), build));
         } catch (error) {

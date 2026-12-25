@@ -1,6 +1,6 @@
 # Where each question is answered
 
-Each question about a config file has one home module. Ask it there, and add a new rule for the question there, rather than writing the rule again where you need it. Every module reads plain text, so tests need no VS Code document. The words are in [GLOSSARY.md](../GLOSSARY.md).
+Each question about a config file, or about the extension's own version, has one home module. Ask it there, and add a new rule for the question there, rather than writing the rule again where you need it. Every module reads plain text, so tests need no VS Code document. The words are in [GLOSSARY.md](../GLOSSARY.md).
 
 Paths start at `src/core/`, where the core is. Those of the extension are written in full, from `src/common/`.
 
