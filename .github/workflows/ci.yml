@@ -19,8 +19,8 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     env:
-      # A pull request and a push to main make a dev build: its version carries the commit
-      # number, and its .vsix is uploaded. The daily run and a release run (the workflow_call from
+      # A pull request and a push to main make a dev build: its version has the commit number and
+      # SHA, and its .vsix is uploaded. The daily run and a release run (the workflow_call from
       # main.yml, a push of a tag) only check that the extension packages. docs/releasing.md says
       # how dev builds are published.
       DEV_BUILD: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
@@ -89,14 +89,18 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Stamp the commit number into the version
+      - name: Make the version of the dev build
         id: version
         if: env.DEV_BUILD == 'true'
         env:
+          KIND: ${{ github.event_name == 'pull_request' && 'pull-request' || 'dev' }}
+          # The checkout of a pull request is a merge commit that no branch has: its version names
+          # the pull request's last commit instead.
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           number="$(git rev-list --count HEAD)"
-          version="$(pnpm exec tsx ./scripts/devVersion.ts "$number" ${PULL_REQUEST:+"$PULL_REQUEST"})"
+          version="$(pnpm exec tsx ./scripts/buildVersion.ts "$KIND" "$number" "$SHA" ${PULL_REQUEST:+"$PULL_REQUEST"})"
           echo "Version $version"
           echo "commit-number=$number" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"

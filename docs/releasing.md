@@ -4,10 +4,10 @@ Pushing a `v<version>` tag runs `.github/workflows/main.yml`, which packages the
 
 Steps, in order:
 
-1. In `package.json`, set `version` to the release version (for example `1.7.9-dev` becomes `1.7.9`).
+1. In `package.json`, set `version` to that of the release (for example `1.7.8` becomes `1.8.0`), with a patch below 1000.
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [<version>]`, exactly that, with no date. Above it, open a new empty `## [Unreleased]`.
-3. Commit, for example `release: 1.7.9`.
-4. Tag that commit `v<version>`, for example `git tag v1.7.9`.
+3. Commit, for example `release: 1.8.0`.
+4. Tag that commit `v<version>`, for example `git tag v1.8.0`.
 5. Push the commit, then the tag: `git push`, then `git push origin v<version>`.
 
 ## Signing in to the Marketplace
@@ -41,8 +41,21 @@ After the `release` job publishes, the `wiki` job of `main.yml` calls `.github/w
 
 `wiki.yml` can be run by hand on any branch or tag, for a fix that cannot wait for a release. Run on `main`, it publishes whatever `main` says, unreleased features included, so pick when. If the push is refused, the organization does not let `GITHUB_TOKEN` write: change that setting of the organization.
 
+## The version of each build
+
+`version` in `package.json` is that of the last Release. `scripts/buildVersion.ts` makes the others from it and the commit number, `git rev-list --count HEAD`. With `1.8.0` in `package.json`, at commit number 1050:
+
+| Build                       | Version                                                                               | Example                        |
+| --------------------------- | ------------------------------------------------------------------------------------- | ------------------------------ |
+| Release                     | any `major.minor.patch` with a patch below 1000                                       | `1.8.1`, `1.9.0`               |
+| Nightly                     | the major and minor of the last Release, with the commit number as the patch          | `1.8.1050`                     |
+| Dev build of `main`         | the next minor, `-dev.<commit number>`, `+sha.<short SHA>`                            | `1.9.0-dev.1050+sha.88d6a6f`   |
+| Dev build of a pull request | the next minor, `-pr.<number>.<commit number>`, `+sha.<short SHA of its last commit>` | `1.9.0-pr.57.1050+sha.88d6a6f` |
+
+They follow [SemVer](https://semver.org), and sort in this order: 1.8.0, 1.8.1, the Nightly, the Dev builds of `main`, those of pull requests, 1.9.0. The SHA does not count in the order. The Marketplace takes no version with a prerelease part, so that of a Nightly has none, and only its patch, 1000 or more, tells it from a Release (`isReleaseVersion` in `src/core/releaseVersion.ts`). No workflow publishes Nightlies yet.
+
 ## Dev builds
 
-`.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `main`, its `checks` job packages the extension with the commit number, `git rev-list --count HEAD`, in the version of the .vsix, and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. `scripts/devVersion.ts` makes the version: `<version>.<commit number>` when `version` in `package.json` has a prerelease part (`1.7.9-dev` gives `1.7.9-dev.701`), `<version>-dev.<commit number>` when it has none (`1.7.9` gives `1.7.9-dev.701`). A pull request build adds `.pr<number>` (`1.7.9-dev.701.pr57`), because its merge commit can have the commit number of a later build of `main`. The daily run and the release run package as a check only: they stamp and upload nothing.
+`.github/workflows/ci.yml` publishes the dev builds. On a pull request and on a push to `main`, its `checks` job packages the extension with the version of a Dev build ([above](#the-version-of-each-build)), and uploads it as an artifact named `mythicscribe-<version>`. `package.json` keeps its version, and nothing is committed or tagged: `vsce package` takes the version with `--no-update-package-json`. The version of a pull request's build has the number of the pull request, because the merge commit that CI checks out can have the commit number of a later build of `main`; its SHA is that of the pull request's last commit. The daily run and the release run package as a check only: they stamp and upload nothing.
 
 On a push to `main` whose checks pass, the `dev-release` job moves the `dev` tag to the commit through the GitHub REST API, and replaces `mythicscribe-dev.vsix` on the "Dev Build" prerelease, whose notes give the version and the commit number. It publishes nothing when `dev` already points at a newer commit, as builds of quick pushes can finish in either order, and it stops when it cannot read an existing `dev` tag. One `dev-release` job runs at a time, and a pending one gives way to the next push's, so after quick pushes `dev` can stay one commit behind until the next push. A pull request publishes nothing: its .vsix is only the artifact of its run.

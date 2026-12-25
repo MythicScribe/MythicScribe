@@ -15,7 +15,7 @@ suite('Whether a version is a Release', () => {
             '1.8.1050',
             '1.9.0-dev.1050+sha.88d6a6f',
             '1.9.0-pr.57.1050+sha.88d6a6f',
-            '1.7.9-dev',
+            '1.8.0-dev',
             '1.8.0+sha.88d6a6f',
         ]) {
             assert.strictEqual(isReleaseVersion(version), false, version);
