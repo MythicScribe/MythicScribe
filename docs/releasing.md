@@ -19,7 +19,7 @@ The `release` job signs in with [Trusted Publishing](https://code.visualstudio.c
 - Workflow: `main.yml`
 - Environment: `vscode-marketplace`
 
-Renaming any of the four breaks the sign-in until the policy has the new name.
+When you rename any of the four, check the policy before the next release.
 
 The Marketplace step comes after the GitHub release, so when the sign-in fails, the version is on GitHub and not on the Marketplace. The error says what to fix:
 
