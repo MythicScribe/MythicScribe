@@ -91,6 +91,41 @@ function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
     return datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
 }
 
+/** Matches what is written of a name that holds a character that ends an editor's word. */
+const ENDS_A_WORD = /[^\p{L}\p{N}_]/u;
+
+/**
+ * The items of the names of objects, over what is written of the name from its start, prefix
+ * included: `effect:geyser` over `effect:gey`. A `meta:` stays as it is typed. While what is written
+ * is one word to an editor, they are the items as given, with no range: the Mechanics' are made and
+ * converted once.
+ */
+function overName(items: CompletionItem[], { text, offset }: Request, start: number) {
+    const written = text.substring(start, offset);
+    if (!ENDS_A_WORD.test(written)) {
+        return items;
+    }
+    const named = items.map((item) => afterMetaskillPrefix(item, written));
+    return overWritten(named, text, start, offset);
+}
+
+/**
+ * The item of a Lambda Mechanic, without its `skill:` where `written` starts with the other prefix
+ * that calls a metaskill, `meta:`, in any case. Any other item is as given.
+ */
+function afterMetaskillPrefix(item: CompletionItem, written: string): CompletionItem {
+    const metaskill = metaskillOf(item.label);
+    const writtenMetaskill = metaskillOf(written);
+    if (metaskill === undefined || writtenMetaskill === undefined) {
+        return item;
+    }
+    const prefix = item.label.slice(0, item.label.length - metaskill.length);
+    if (written.toLowerCase().startsWith(prefix.toLowerCase())) {
+        return item;
+    }
+    return { ...item, insertText: (item.insertText ?? item.label).slice(prefix.length) };
+}
+
 /**
  * The Object type of the lines that the cursor is on, if an entry of theirs is an object after the
  * dash, and not a whole sentence of them, as one of conditions is.
@@ -101,7 +136,8 @@ function objectLines(here: MechanicLineHere | undefined): ObjectTypeId | undefin
 
 /**
  * After the dash of an entry, the objects of the list's type, or those that a list in a value
- * holds. Asked right after the dash, each puts a space before itself.
+ * holds, over what is written of the name. Asked right after the dash, each puts a space before
+ * itself.
  */
 const objectsOfLine: Part = {
     triggers: ['-', ' '],
@@ -118,12 +154,10 @@ const objectsOfLine: Part = {
         ) {
             return undefined;
         }
-        const items = objectsOf(
-            (here.on === 'object' && here.object?.type) || lines,
-            request.nodes
-        );
+        const object = here.on === 'object' ? here.object : undefined;
+        const items = objectsOf(object?.type ?? lines, request.nodes);
         if (space === '') {
-            return items;
+            return overName(items, request, object?.start ?? request.offset);
         }
         const range = rangesOf(request.text)(request.offset, request.offset);
         return items.map((item) => ({
@@ -301,7 +335,7 @@ function triggersHere(request: Request): CompletionItem[] | undefined {
 /**
  * After a sign, such as `@`, the objects of its type, and the rest of each longer sign that starts
  * with it, as `~` after `?`: where the type can follow the first object of the entry, or where its
- * sign counts in a value.
+ * sign counts in a value. Each object goes over what is written of the name.
  */
 const objectsOfSign: Part = {
     triggers: [...SIGN_CHARACTERS],
@@ -327,7 +361,7 @@ const objectsOfSign: Part = {
                 sortText: '0',
             }));
         const objects = type === 'trigger' ? triggersHere(request) : objectsOf(type, request.nodes);
-        return objects && [...longer, ...objects];
+        return objects && [...longer, ...overName(objects, request, object.start)];
     },
 };
 
