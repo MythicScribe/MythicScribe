@@ -92,19 +92,21 @@ suite('Custom Schemas, File types and Composed Enums', () => {
             assert.deepStrictEqual(errors, []);
         });
 
-        /** The built-in options of mobs that have Aliases, with them. */
-        function optionsWithAliases(): [string, string[]][] {
-            return Object.entries(mobSchema()).flatMap(
-                ([key, { aliases }]): [string, string[]][] =>
-                    aliases?.length ? [[key, aliases]] : []
+        /** Loads this Custom Schema of mobs over the shipped one with this option, as built in. */
+        function loadOver(builtIn: SchemaDataset, custom: SchemaDataset) {
+            useDatasets(
+                { schemas: ofMobs({ ...mobSchema(), ...builtIn }) },
+                { shipped: 'all', custom: [{ schemas: ofMobs(custom) }] }
             );
         }
 
         test('an option of the same key replaces the whole built-in one', () => {
-            const [, [replaced, aliases]] = optionsWithAliases();
-            load({
-                schemas: ofMobs({ [replaced]: { type: 'string', description: 'zzz custom' } }),
-            });
+            const replaced = 'ZzzOption';
+            const aliases = ['ZzzAlias', 'ZzzOther'];
+            loadOver(
+                { [replaced]: { type: 'integer', description, aliases } },
+                { [replaced]: { type: 'string', description: 'zzz custom' } }
+            );
 
             const mob = datasetsInUse().schemas.get(shippedFileTypes().mob.schema!);
             assert.strictEqual(mob[replaced].description, 'zzz custom');
@@ -117,18 +119,18 @@ suite('Custom Schemas, File types and Composed Enums', () => {
         });
 
         test('a Custom option whose key is an Alias of a built-in option is offered as its own option, and the built-in one loses that Alias', () => {
-            const [[option, [alias, ...otherAliases]]] = optionsWithAliases();
-            load({
-                schemas: ofMobs({ [alias]: { type: 'string', description: 'zzz its own' } }),
-            });
+            const option = 'ZzzOption';
+            const [alias, kept] = ['ZzzAlias', 'ZzzOther'];
+            loadOver(
+                { [option]: { type: 'integer', description, aliases: [alias, kept] } },
+                { [alias]: { type: 'string', description: 'zzz its own' } }
+            );
 
             const mob = datasetsInUse().schemas.get(shippedFileTypes().mob.schema!);
             assert.strictEqual(mob[alias].description, 'zzz its own');
             assert.strictEqual(mob[alias].aliasOf, undefined);
             assert.ok(!(mob[option].aliases ?? []).includes(alias), String(mob[option].aliases));
-            for (const kept of otherAliases) {
-                assert.strictEqual(mob[kept].aliasOf, option, kept);
-            }
+            assert.strictEqual(mob[kept].aliasOf, option);
             const offered = labelsAt(mobFile(), 'a:\n  |');
             assert.ok(offered.includes(alias), offered.join());
             assert.ok(offered.includes(option), offered.join());
