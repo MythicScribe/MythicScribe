@@ -4,13 +4,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { isReleaseVersion } from '../src/core/releaseVersion';
 import { releaseUnreleased } from './changelog';
 import { messageOf } from './messageOf';
-
-/** Whether this is the version of a Release: `major.minor.patch`, with a patch below 1000. */
-function isReleaseVersion(version: string): boolean {
-    return /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d{0,2})$/.test(version);
-}
 
 /** Whether a Release's version is above another's. */
 function isAbove(version: string, other: string): boolean {
