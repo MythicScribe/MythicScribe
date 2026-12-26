@@ -35,3 +35,8 @@ knip.jsonc
 sonar-project.properties
 CONTRIBUTING.md
 datasets-v4.json.part
+.claude/**
+.coderabbit.yaml
+.nvmrc
+CODING_STANDARDS.md
+assets/icon.png
