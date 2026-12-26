@@ -27,6 +27,7 @@ The `package` job stops when:
 - the download of the Published datasets, `datasets-v4.json`, fails, or is not whole, valid JSON of the shape this version reads, with a build number;
 - they do not fit the Dataset shape, `json-schemas/datasets-v4.shape.json` ([CONTRIBUTING.md](../CONTRIBUTING.md#check-before-you-push) says what to run);
 - they change a tracked file when packaging runs `pnpm run scripts` (`package.json`), in more than the Minecraft versions that `MythicScribe.minecraftVersion` lists: run `pnpm run scripts`, and commit in a pull request;
+- the `.vsix` has a file that `VSIX_FILES` in `scripts/checkVsix.ts` does not list, or lacks one that it does: name a file that the extension does not need in `.vscodeignore`, and list one that it does. The CI run of a pull request checks the same;
 - the `.vsix` does not list exactly the Minecraft versions of its `datasets-v4.json`. The commit can list fewer, which is expected;
 - a Nightly lacks the Marketplace's pre-release mark, or a Release has it.
 

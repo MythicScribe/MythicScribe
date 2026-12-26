@@ -124,7 +124,7 @@ jobs:
           fi
 
       # The checkout has one .vsix: its name depends on the kind of run.
-      - name: Check the .vsix lists the Minecraft versions of its Published datasets
+      - name: Check the .vsix has only the files it needs, and the Minecraft versions of its Published datasets
         run: pnpm run check-vsix ./*.vsix
 
       # Zipped, behind a GitHub login, for as long as the repository keeps artifacts (90 days).

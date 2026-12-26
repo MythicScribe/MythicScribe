@@ -171,7 +171,7 @@ jobs:
           fi
           echo "The newest Published datasets change no tracked file, but for the Minecraft versions that the package.json of the .vsix can list and the commit does not"
 
-      - name: Check the .vsix lists the Minecraft versions of its Published datasets
+      - name: Check the .vsix has only the files it needs, and the Minecraft versions of its Published datasets
         run: pnpm run check-vsix "$VSIX"
 
       - name: Check the .vsix has the Published datasets, and not the data folder
