@@ -6,14 +6,15 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import * as sinon from 'sinon';
 
-import { loadDatasetsAndScan } from '../../../src/common/datasets/datasets';
 import { loadNodeEvents, scanAllDocuments } from '../../../src/common/mythicnodes/utils/NodeEvents';
 import { scribeCodeLensProvider } from '../../../src/common/providers/codeLensProvider';
 import { ConfigProvider, extensionSettings } from '../../../src/common/providers/configProvider';
 import { nodeStore } from '../../../src/common/providers/nodeStoreProvider';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { setSettings } from '../../../src/core/settings';
 import { useShippedDatasets } from '../editorProviders';
 import { waitFor } from '..';
+import { asWorkspaceFolder } from '../asWorkspaceFolder';
 import { removeTestFolder } from '../removeTestFolder';
 
 // The rules of the changes on disk are tested in test/core/suite/workspacesync.test.ts. This
@@ -24,7 +25,7 @@ suite('Files changed on disk by another program', () => {
     let folder: string;
     let mobs: string;
     let context: vscode.ExtensionContext;
-    let watch: sinon.SinonSpy;
+    const foldersChanged = new vscode.EventEmitter<vscode.WorkspaceFoldersChangeEvent>();
 
     suiteSetup(() => {
         useShippedDatasets();
@@ -53,9 +54,10 @@ suite('Files changed on disk by another program', () => {
             typeof pattern === 'string'
                 ? new vscode.RelativePattern(vscode.Uri.file(folder), pattern)
                 : pattern;
-        watch = sinon
+        sinon
             .stub(vscode.workspace, 'createFileSystemWatcher')
             .callsFake((pattern) => createFileSystemWatcher(inFolder(pattern)));
+        sinon.stub(vscode.workspace, 'onDidChangeWorkspaceFolders').callsFake(foldersChanged.event);
         sinon
             .stub(vscode.workspace, 'findFiles')
             .callsFake((include, exclude) => findFiles(inFolder(include), exclude));
@@ -88,17 +90,22 @@ suite('Files changed on disk by another program', () => {
         assert.deepStrictEqual(held, names);
     }
 
-    test('with parseOnStartup off, nothing is watched', async () => {
-        const global = vscode.ConfigurationTarget.Global;
-        const settings = () => vscode.workspace.getConfiguration('MythicScribe');
-        await settings().update('fileParsingPolicy', { parseOnStartup: false }, global);
-        try {
-            await loadDatasetsAndScan(context);
-        } finally {
-            await settings().update('fileParsingPolicy', undefined, global);
-        }
+    test('a folder added to the workspace has its files read', async () => {
+        fs.writeFileSync(path.join(mobs, 'there.yml'), mob('ThereMob'));
+        await scanAllDocuments();
+        // As if the scan had come before the folder: the watcher tells nothing of its files.
+        nodeStore.forgetAll();
+        const outside = 'file:///elsewhere/MythicMobs/Mobs/outside.yml';
+        const mobType = datasetsInUse().fileTypes.getNodeFileType(outside)!;
+        nodeStore.replaceDocument(outside, mobType, mob('OutsideMob'));
+        const added = { uri: vscode.Uri.file(folder), name: 'added', index: 1 };
 
-        assert.ok(watch.notCalled);
+        foldersChanged.fire({ added: [], removed: [added] });
+        await assertMobs('OutsideMob');
+        foldersChanged.fire({ added: [added], removed: [] });
+
+        await assertMobs('OutsideMob', 'ThereMob');
+        nodeStore.forgetDocument(outside);
     });
 
     test('files written, changed and deleted outside VS Code reach the store', async () => {
@@ -205,12 +212,7 @@ suite('Files changed on disk by another program', () => {
     test('a file that excludeGlobPattern leaves out is read once saved, and forgotten once it closes', async () => {
         const global = vscode.ConfigurationTarget.Global;
         const settings = () => vscode.workspace.getConfiguration('MythicScribe');
-        const inFolder = { uri: vscode.Uri.file(folder), name: 'mobs', index: 0 };
-        sinon
-            .stub(vscode.workspace, 'getWorkspaceFolder')
-            .callsFake((uri) =>
-                uri.toString().startsWith(`${inFolder.uri.toString()}/`) ? inFolder : undefined
-            );
+        asWorkspaceFolder(folder);
         const copy = vscode.Uri.file(path.join(mobs, 'old', 'copy.yml'));
         fs.mkdirSync(path.join(mobs, 'old'));
         fs.writeFileSync(copy.fsPath, mob('CopyMob'));

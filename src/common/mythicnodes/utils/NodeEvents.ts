@@ -3,8 +3,7 @@
  * (`src/core/mythicnodes/workspaceSync.ts`): it wires VS Code's events to the sync, reads the
  * workspace for it, logs the steps of its scan, and draws the marks again when they changed, or when
  * the setting that turns them on does. Each new set of Datasets has the sync read the store again,
- * and the files of a kind of Node it adds. The disk is watched from the scan on, and never with no
- * scan, as with `parseOnStartup` off.
+ * and the files of a kind of Node it adds. The disk is watched from the scan on.
  */
 import * as vscode from 'vscode';
 import { onDidPutInUse } from '@core/datasets/datasetLoader';
@@ -106,6 +105,7 @@ const workspacePort: WorkspacePort = {
             .filter((document) => !document.isClosed)
             .map((document) => ({ uri: fromVsUri(document.uri), text: () => document.getText() })),
     timings: logStep,
+    marksChanged: () => drawMarks(),
 };
 
 const sync = new WorkspaceSync(workspacePort, nodeStore, heldFindings);
@@ -140,7 +140,7 @@ export function loadNodeEvents(context: vscode.ExtensionContext) {
             'Error while reading the documents for a new set of Datasets'
         )
     );
-    // With no scan too, the sync waits before it looks for a document closed.
+    // Before the scan too, the sync waits before it looks for a document closed.
     disposables.push({ dispose: stopReadingAgain }, sync);
     vscode.workspace.onDidSaveTextDocument(
         (document) => {
@@ -257,6 +257,19 @@ function watchDisk(): void {
     watcher.onDidChange(hear('changed'), undefined, disposables);
     watcher.onDidDelete(hear('deleted'), undefined, disposables);
     disposables.push(watcher);
+    // The watcher tells nothing of the files that a folder has when it joins the workspace.
+    vscode.workspace.onDidChangeWorkspaceFolders(
+        ({ added }) => {
+            if (added.length > 0) {
+                logRejection(
+                    sync.filesCreated(added.map(({ uri }) => fromVsUri(uri))).then(drawIfChanged),
+                    'Error while reading a folder added to the workspace'
+                );
+            }
+        },
+        undefined,
+        disposables
+    );
 }
 
 /**

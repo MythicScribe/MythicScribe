@@ -118,6 +118,7 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 
 The `NodeStore` class of `mythicnodes/nodeStore.ts` is in the core: it sends the Findings of each document to the `FindingsReport` it is given, only those of the Checks that are on and that no line comment silences, each with its level (`shownFindings` in `checks.ts`, with the rows that `readNodes` reads from the line comments; `packageData.ts` lists the names and levels, from which `pnpm run scripts` writes the setting), and `publishAll` sends those of every document again.
+It gives `missing-node` and `name-case` only where every file was read (`checkNamesOnlyIn`): `WorkspaceSync` tells it to, once a scan ends, for the files of the workspace folders, and not while a file could not be read, which `UnreadFiles` (`mythicnodes/unreadFiles.ts`) has it try again.
 It keys its documents by `keyOf`, which folds the case of a `file:` path when it is made with `pathsIgnoreCase`, as the extension's is on Windows and macOS, and keeps the URI it was given, under which the Findings go.
 The one store of the extension, `nodeStore`, is in `src/common/providers/nodeStoreProvider.ts`.
 Its Findings go to the Problems panel at the severity of their level, with their Check as code, through `reportFindingsTo` in `src/common/providers/diagnosticProvider.ts`, all of them again when `MythicScribe.checks` changes, and after an edit only once no file of Nodes was edited for 300 ms, at a save, or once a new set of Datasets has every document read again (`HeldFindings` in `mythicnodes/heldFindings.ts`, which `WorkspaceSync` tells of both); the quick fix of each, in `src/common/providers/lineCommentQuickFix.ts`, writes the line comment that `silenceCheck` in `textPlaces.ts` gives.
@@ -135,7 +136,7 @@ A Node keeps the definition of its Lambda Mechanic as the comment gives it, and 
 ### What the store reads again: `readAllAgain`, `changeDocument`
 
 The store reads a document with a view of itself, its Lambda Mechanics with those of the document's new text in place of the old ones (`withLambdasOf`), and changes none of its own fields while it reads.
-The store keeps the text of each document, and reads everything again, with no disk read, each time a set of Datasets is put in use, whatever `parseOnStartup` says: an open document from the editor's text, else from the text it keeps (`readAllAgain`, which `datasetsPutInUse` in `mythicnodes/workspaceSync.ts` calls with the open documents, on the loader's `onDidPutInUse`, wired in `src/common/mythicnodes/utils/NodeEvents.ts`).
+The store keeps the text of each document, and reads everything again, with no disk read, each time a set of Datasets is put in use: an open document from the editor's text, else from the text it keeps (`readAllAgain`, which `datasetsPutInUse` in `mythicnodes/workspaceSync.ts` calls with the open documents, on the loader's `onDidPutInUse`, wired in `src/common/mythicnodes/utils/NodeEvents.ts`).
 An edit or a forget of a document reads again, from the text and the file type the store keeps, the other documents whose text calls a Lambda Mechanic of the document (as `metaskillCalls` in `mechanicLine.ts` spells a call) whose definition, as `lambdaMechanic` finds it, came, went or changed with it, or that extends one that did, at any depth (`changeDocument`): it reads them all, with the store as it is after the change, before it puts any of them in place, so that a read that throws leaves each as it was, and the log says so.
 When two files define a Node or a Lambda Mechanic of one name, the first stays first through an edit of it: the new Nodes and Lambda Mechanics of a document take the places of the old ones.
 
@@ -235,7 +236,7 @@ What is at a path when its batch is read counts, not what the watcher said of it
 The disk is asked only of the paths that matter (`pathsThatMatter`), so that a log that a server keeps writing costs nothing: those of files of Nodes, those of documents held or open, and a path created where the store holds documents or under a MythicMobs folder.
 Any other path created while the store is empty can be a folder with the first files of Nodes, such as a server folder moved in, which the watcher tells as one path: those wait for a longer pause (`LONG_WAIT`), then one search tells what is under them (`readFirstFolders`), so that a build or an install of packages in a workspace with no file of Nodes costs no look at each path.
 A file that the store holds is read again with no search; for the files of Nodes it does not hold, and for folders, one search of the workspace says which the patterns take.
-With no scan, as with `parseOnStartup` off, nothing is watched.
+Before the scan, nothing is watched.
 
 ### Open documents
 

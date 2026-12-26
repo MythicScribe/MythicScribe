@@ -7,7 +7,10 @@ import {
     migrateConfiguration,
     changeCustomDatasetsSource,
     migrateDiagnosticsPolicy,
+    runMigrations,
 } from '../../../src/common/migration/migration';
+import { getLogger } from '../../../src/common/providers/loggerProvider';
+import { Check } from '../../../src/core/packageData';
 import { waitFor } from '..';
 
 suite('Config Migration', () => {
@@ -264,6 +267,7 @@ suite('Config Migration', () => {
                     global,
                 ],
                 ['diagnosticsPolicy', undefined, global],
+                ['diagnosticsPolicy.enabled', undefined, global],
                 [
                     'checks',
                     {
@@ -275,10 +279,11 @@ suite('Config Migration', () => {
                     workspace,
                 ],
                 ['diagnosticsPolicy', undefined, workspace],
+                ['diagnosticsPolicy.enabled', undefined, workspace],
             ]);
         });
 
-        test('disabled in a scope turns the three Checks "off" there, so that it does not take them from the user settings, and removes the old setting', async () => {
+        test('disabled in a scope turns every Check "off" there, but one that has a level there, and removes the old setting', async () => {
             givenSettings({
                 diagnosticsPolicy: {
                     globalValue: { enabled: true },
@@ -301,16 +306,22 @@ suite('Config Migration', () => {
                     global,
                 ],
                 ['diagnosticsPolicy', undefined, global],
+                ['diagnosticsPolicy.enabled', undefined, global],
                 [
                     'checks',
                     {
                         'duplicate-template': 'off',
                         'duplicate-entry': 'off',
+                        'duplicate-key': 'off',
                         'missing-node': 'error',
+                        'name-case': 'off',
+                        'unknown-name': 'off',
+                        'disabled-plugin-name': 'off',
                     },
                     workspace,
                 ],
                 ['diagnosticsPolicy', undefined, workspace],
+                ['diagnosticsPolicy.enabled', undefined, workspace],
             ]);
         });
 
@@ -320,6 +331,36 @@ suite('Config Migration', () => {
             await migrateDiagnosticsPolicy(workspace);
 
             assert.strictEqual(updateStub.called, false);
+        });
+
+        test('a scope that cannot be written is logged, keeps no other from its migration, and is tried again at the next start', async () => {
+            const off = { enabled: false };
+            givenSettings({ diagnosticsPolicy: { globalValue: off, workspaceValue: off } });
+            const logged = sinon.stub(getLogger(), 'error');
+            const refused = new Error('settings.json has unsaved changes');
+            updateStub.onFirstCall().rejects(refused);
+            const written = () => updateStub.args.map(([key, , scope]) => [key, scope]);
+
+            await runMigrations();
+
+            sinon.assert.calledOnceWithMatch(logged, refused);
+            assert.deepStrictEqual(written(), [
+                ['checks', global],
+                ['checks', workspace],
+                ['diagnosticsPolicy', workspace],
+                ['diagnosticsPolicy.enabled', workspace],
+            ]);
+
+            updateStub.reset();
+            givenSettings({ diagnosticsPolicy: { globalValue: off } });
+            await runMigrations();
+
+            sinon.assert.calledOnce(logged);
+            assert.deepStrictEqual(written(), [
+                ['checks', global],
+                ['diagnosticsPolicy', global],
+                ['diagnosticsPolicy.enabled', global],
+            ]);
         });
     });
 });
@@ -351,8 +392,8 @@ suite('The migration of diagnosticsPolicy in a real settings file', () => {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
-    test('removes the key from the user settings.json, and turns the Checks it turned on to "warning"', async function () {
-        this.timeout(20000);
+    /** Writes the old setting into the user's settings.json, runs the migration, and waits for it to go. */
+    async function migrated(old: Record<string, unknown>): Promise<void> {
         await vscode.commands.executeCommand('workbench.action.openSettingsJson');
         // Found by its path, not as the active editor: that can still be another test's document.
         const document = await waitFor(
@@ -366,11 +407,7 @@ suite('The migration of diagnosticsPolicy in a real settings file', () => {
         edit.replace(
             document.uri,
             new vscode.Range(0, 0, document.lineCount, 0),
-            JSON.stringify(
-                { ...parsed, 'MythicScribe.diagnosticsPolicy': { enabled: true } },
-                null,
-                4
-            )
+            JSON.stringify({ ...parsed, ...old }, null, 4)
         );
         await vscode.workspace.applyEdit(edit);
         await document.save();
@@ -383,10 +420,24 @@ suite('The migration of diagnosticsPolicy in a real settings file', () => {
             !document.getText().includes('diagnosticsPolicy'),
             'the key is still in settings.json'
         );
+    }
+
+    test('removes the key from the user settings.json, and turns the Checks it turned on to "warning"', async function () {
+        this.timeout(20000);
+        await migrated({ 'MythicScribe.diagnosticsPolicy': { enabled: true } });
         assert.deepStrictEqual(settings().inspect('checks')?.globalValue, {
             'duplicate-template': 'warning',
             'duplicate-entry': 'warning',
             'missing-node': 'warning',
         });
+    });
+
+    test('removes the key written with a dot too, so that the next start does not turn the Checks off again', async function () {
+        this.timeout(20000);
+        await migrated({ 'MythicScribe.diagnosticsPolicy.enabled': false });
+        assert.deepStrictEqual(
+            settings().inspect('checks')?.globalValue,
+            Object.fromEntries(Check.map((check) => [check, 'off']))
+        );
     });
 });

@@ -31,7 +31,7 @@ export function checkOf({ source, code }: vscode.Diagnostic): Check | undefined 
 
 /**
  * Shows the Findings of a store as the entries of the collection. Each `set` and `delete` is a
- * message to the editor, and with every Check off by default most lists are empty: an empty list
+ * message to the editor, and most lists are empty, as most files have no Finding: an empty list
  * takes away the entry of a document that has one, and sends nothing for one that has none.
  */
 export function reportFindingsTo(diagnostics: vscode.DiagnosticCollection): FindingsReport {

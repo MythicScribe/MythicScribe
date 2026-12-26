@@ -10,6 +10,7 @@
 import type { Range } from 'vscode-languageserver-types';
 import { URI } from 'vscode-uri';
 import { type Finding, ShownFinding, shownFindings, type SilencedRows } from '@core/checks';
+import type { Check } from '@core/packageData';
 import { extendsTarget } from '@core/datasets/ScribeMechanic';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { isLink, isNamed, kindsInWords } from '@core/links';
@@ -269,6 +270,12 @@ export function atOrUnder(key: string, folders: ReadonlySet<string>): boolean {
     return withFolders(key).some((at) => folders.has(at));
 }
 
+/**
+ * The Checks that hold only if every file was read: one not read may define the name, or define it
+ * just as it is written.
+ */
+const checksOfAllNodes: readonly Check[] = ['missing-node', 'name-case'];
+
 export class NodeStore implements NodesInUse {
     /** The documents, by {@link keyOf} their URI. */
     private documents = new Map<string, StoredDocument>();
@@ -281,6 +288,8 @@ export class NodeStore implements NodesInUse {
     private named = new Map<string, MythicNode[]>();
     /** The definitions of the Lambda Mechanics of each name. */
     private lambdas: LambdasByName = new Map();
+    /** Whether every file that can define a name of a document was read ({@link checkNamesOnlyIn}). */
+    private seesAllNodesOf: (uri: string) => boolean = () => true;
 
     constructor(
         private readonly options: {
@@ -530,14 +539,29 @@ export class NodeStore implements NodesInUse {
 
     /**
      * The Findings of a document, of the Checks that are on now: those of its reading and of its
-     * Links, but those that its line comments silence.
+     * Links, but those that its line comments silence, and those that a file not read may prove wrong
+     * ({@link checkNamesOnlyIn}).
      */
     findingsOf(uri: string): ShownFinding[] {
         const document = this.documents.get(this.keyOf(uri));
         if (!document) {
             return [];
         }
-        return shownFindings([...document.findings, ...document.linkFindings], document.silenced);
+        const seesAll = this.seesAllNodesOf(document.uri);
+        return shownFindings(
+            [...document.findings, ...document.linkFindings].filter(
+                ({ check }) => seesAll || !checksOfAllNodes.includes(check)
+            ),
+            document.silenced
+        );
+    }
+
+    /**
+     * Gives the Findings of {@link checksOfAllNodes} only to the documents that `seesAllNodesOf`
+     * takes. It is asked each time that Findings are, and with none given every document has them.
+     */
+    checkNamesOnlyIn(seesAllNodesOf: (uri: string) => boolean): void {
+        this.seesAllNodesOf = seesAllNodesOf;
     }
 
     /** Sends the Findings of every document again: what a change of the levels of the Checks asks. */

@@ -66,14 +66,13 @@ export function loadDatasetsWhenPluginsChange(context: vscode.ExtensionContext):
     });
 }
 
-/** Whether a load has run the scan, or passed it by as `parseOnStartup` is off. */
+/** Whether a load has run the scan. */
 let scanned = false;
 
 /**
- * {@link loadDatasets}, then, the first time only and with `parseOnStartup`, scans the
- * documents, at start-up, and watches the disk from then on. A later set of Datasets does not
- * scan, as the store reads again what it holds, and the sync reads the files of a kind of Node that
- * the set adds.
+ * {@link loadDatasets}, then, the first time only, scans the documents, at start-up, and watches
+ * the disk from then on. A later set of Datasets does not scan, as the store reads again what it
+ * holds, and the sync reads the files of a kind of Node that the set adds.
  */
 export async function loadDatasetsAndScan(context: vscode.ExtensionContext) {
     await loadDatasets(context);
@@ -84,9 +83,7 @@ export async function loadDatasetsAndScan(context: vscode.ExtensionContext) {
     try {
         // A later load may have replaced this one: the scan waits for a set of Datasets in use.
         await whenDatasetsLoaded();
-        if (ConfigProvider.registry.fileParsingPolicy.get('parseOnStartup')) {
-            await scanAllDocuments();
-        }
+        await scanAllDocuments();
     } finally {
         filesRead();
     }

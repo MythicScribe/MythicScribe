@@ -38,7 +38,7 @@ function logLines(folder: string): string[] {
 
 /**
  * Stops the run at once when the folder's own settings, which win over the profile's, keep the
- * scan from running or from logging its end, rather than waiting for a line that cannot come.
+ * scan from logging its end, rather than waiting for a line that cannot come.
  */
 function checkSettings(): void {
     const settings = vscode.workspace.getConfiguration('MythicScribe');
@@ -46,12 +46,6 @@ function checkSettings(): void {
     if (logLevel !== 'debug' && logLevel !== 'trace') {
         throw new Error(
             `MythicScribe.logLevel is ${logLevel} in the folder's settings: the bench needs debug`
-        );
-    }
-    const policy = settings.get<{ parseOnStartup?: boolean }>('fileParsingPolicy');
-    if (policy?.parseOnStartup === false) {
-        throw new Error(
-            "MythicScribe.fileParsingPolicy.parseOnStartup is false in the folder's settings: the bench needs the scan"
         );
     }
 }

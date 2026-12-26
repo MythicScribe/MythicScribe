@@ -97,7 +97,6 @@ const genericConfigCache = {
 const fileRegexConfigCache: Record<string, string | undefined> = { MythicMobs: undefined };
 
 const fileParsingPolicyConfigCache = {
-    parseOnStartup: undefined as boolean | undefined,
     parseOnSave: undefined as boolean | undefined,
     parseOnModification: undefined as boolean | undefined,
     parsingGlobPattern: undefined as string | undefined,

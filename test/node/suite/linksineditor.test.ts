@@ -1,9 +1,11 @@
 import * as assert from 'assert';
 import * as path from 'path';
 
+import * as sinon from 'sinon';
 import * as vscode from 'vscode';
 
 import { waitFor, waitForMythicScript } from '..';
+import { asWorkspaceFolder } from '../asWorkspaceFolder';
 
 // The extension itself runs here, on the data it ships with: Go to Definition and the warnings
 // find Links with one module, as the hover does (test/core/suite/hover.test.ts).
@@ -199,11 +201,29 @@ suite('Links in the editor', () => {
             'missing-node': 'warning',
         };
 
+        let inWorkspace: sinon.SinonStub[];
+
         setup(async () => {
+            const { findFiles } = vscode.workspace;
+            inWorkspace = [
+                asWorkspaceFolder(root),
+                // A file created there is read only if a search of the workspace finds it.
+                sinon
+                    .stub(vscode.workspace, 'findFiles')
+                    .callsFake((include, exclude) =>
+                        findFiles(
+                            typeof include === 'string'
+                                ? new vscode.RelativePattern(vscode.Uri.file(root), include)
+                                : include,
+                            exclude
+                        )
+                    ),
+            ];
             await settings().update('fileParsingPolicy', { parseOnModification: true }, global);
             await settings().update('checks', atWarning, global);
         });
         teardown(async () => {
+            inWorkspace.forEach((stub) => stub.restore());
             await settings().update('fileParsingPolicy', undefined, global);
             await settings().update('checks', undefined, global);
         });

@@ -563,11 +563,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "parseOnStartup": {
-              "title": "Parse on Startup",
-              "type": "boolean",
-              "description": "Whether to parse all files on startup, and to parse again from then on the files that other programs create, change or delete, such as a git pull. Reloading the datasets does not parse the files again: the files already parsed are read again with the new datasets."
-            },
             "parseOnSave": {
               "title": "Parse on Save",
               "type": "boolean",
@@ -596,7 +591,6 @@
             }
           },
           "default": {
-            "parseOnStartup": true,
             "parseOnSave": true,
             "parseOnModification": true,
             "parsingGlobPattern": "**/*.{yaml,yml}",
@@ -618,7 +612,7 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "warning",
               "markdownDescription": "A template given twice in one config."
             },
             "duplicate-entry": {
@@ -629,7 +623,7 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "warning",
               "markdownDescription": "The same name twice in a list that must be unique, such as a stat's `TriggerStats`."
             },
             "duplicate-key": {
@@ -640,7 +634,7 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "warning",
               "markdownDescription": "A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file."
             },
             "missing-node": {
@@ -651,7 +645,7 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "warning",
               "markdownDescription": "A name of a mob, item, metaskill, template or the like that no file defines."
             },
             "name-case": {
@@ -662,7 +656,7 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "information",
               "markdownDescription": "A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent. `information` is suggested: the name works."
             },
             "unknown-name": {
@@ -673,7 +667,7 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "warning",
               "markdownDescription": "A name on a mechanic line that no dataset knows. `warning` is suggested: MythicMobs rejects an unknown mechanic."
             },
             "disabled-plugin-name": {
@@ -684,18 +678,18 @@
                 "warning",
                 "error"
               ],
-              "default": "off",
+              "default": "information",
               "markdownDescription": "A name on a mechanic line that only a plugin disabled in `MythicScribe.enabledPlugins` knows. `information` is suggested: you chose to disable the plugin."
             }
           },
           "default": {
-            "duplicate-template": "off",
-            "duplicate-entry": "off",
-            "duplicate-key": "off",
-            "missing-node": "off",
-            "name-case": "off",
-            "unknown-name": "off",
-            "disabled-plugin-name": "off"
+            "duplicate-template": "warning",
+            "duplicate-entry": "warning",
+            "duplicate-key": "warning",
+            "missing-node": "warning",
+            "name-case": "information",
+            "unknown-name": "warning",
+            "disabled-plugin-name": "information"
           }
         },
         "MythicScribe.colorProviderOptions": {
