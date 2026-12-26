@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import type { Check, CheckLevel } from '../../core/packageData';
+import { Check, type CheckLevel } from '../../core/packageData';
 import { getLogger } from '../providers/loggerProvider';
 
 export async function migrateConfiguration(
@@ -69,22 +69,23 @@ const checksOfDiagnosticsPolicy: Check[] = [
     'missing-node',
 ];
 
-/** The level of the Checks that `diagnosticsPolicy.enabled` turned on, or off. */
-function levelOfPolicy(enabled: unknown): CheckLevel | undefined {
+/** The levels that stand for a value of `diagnosticsPolicy.enabled`: off is off for every Check. */
+function levelsOfPolicy(enabled: unknown): Partial<Record<Check, CheckLevel>> | undefined {
     if (enabled === true) {
-        return 'warning';
+        return Object.fromEntries(checksOfDiagnosticsPolicy.map((check) => [check, 'warning']));
     }
     if (enabled === false) {
-        return 'off';
+        return Object.fromEntries(Check.map((check) => [check, 'off']));
     }
     return undefined;
 }
 
 /**
  * Replaces `diagnosticsPolicy` in a scope that sets it: `enabled: true` sets the Checks it turned
- * on to `"warning"`, and `enabled: false` to `"off"`, so that the workspace does not take the
- * level that the user settings give them. A level that `checks` already gives them there stays.
- * Then `diagnosticsPolicy` goes. Since 1.7.0 it was `{ enabled: false }` by default.
+ * on to `"warning"`, and `enabled: false` sets every Check to `"off"`, those made since too: who
+ * wrote it wants no diagnostics, and each Check is on by default. A level that `checks` already
+ * gives there stays. Then `diagnosticsPolicy` goes. Since 1.7.0 it was `{ enabled: false }` by
+ * default, which sets nothing.
  */
 export async function migrateDiagnosticsPolicy(scope: vscode.ConfigurationTarget) {
     const config = vscode.workspace.getConfiguration('MythicScribe');
@@ -93,17 +94,18 @@ export async function migrateDiagnosticsPolicy(scope: vscode.ConfigurationTarget
     if (policy === undefined) {
         return;
     }
-    const level = levelOfPolicy(policy?.enabled);
-    if (level) {
+    const levels = levelsOfPolicy(policy?.enabled);
+    if (levels) {
         const checks = config.inspect<Partial<Record<Check, CheckLevel>>>('checks')?.[valueIn];
-        const atLevel = checksOfDiagnosticsPolicy.map((check) => [check, level]);
-        await config.update('checks', { ...Object.fromEntries(atLevel), ...checks }, scope);
+        await config.update('checks', { ...levels, ...checks }, scope);
     }
     await config.update('diagnosticsPolicy', undefined, scope);
+    // Written with a dot, it is a key of its own: left there, it would be migrated at every start.
+    await config.update('diagnosticsPolicy.enabled', undefined, scope);
     getLogger().info('Migrated diagnosticsPolicy to checks');
 }
 
-export async function doVersionSpecificMigrations(scope: vscode.ConfigurationTarget) {
+async function doVersionSpecificMigrations(scope: vscode.ConfigurationTarget) {
     getLogger().debug('Running version specific migrations for', scope.toString());
     await migrateDiagnosticsPolicy(scope);
     // await Promise.all([
@@ -112,4 +114,20 @@ export async function doVersionSpecificMigrations(scope: vscode.ConfigurationTar
     //     migrateConfiguration('regexForItemFile', 'fileRegex', 'Item', scope),
     //     migrateConfiguration('regexForMetaskillFile', 'fileRegex', 'Metaskill', scope),
     // ]);
+}
+
+/**
+ * Migrates the user's settings, then the workspace's, at every start: with no old setting left, it
+ * changes nothing. A scope whose settings cannot be written, as while its settings.json has unsaved
+ * changes, is logged, and the next start tries it again.
+ */
+export async function runMigrations(): Promise<void> {
+    const { Global, Workspace } = vscode.ConfigurationTarget;
+    for (const scope of [Global, Workspace]) {
+        try {
+            await doVersionSpecificMigrations(scope);
+        } catch (error) {
+            getLogger().error(error, 'Error while migrating the settings');
+        }
+    }
 }

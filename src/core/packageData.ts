@@ -55,6 +55,17 @@ export const checkDescriptions: Record<Check, string> = {
 export const CheckLevel = ['off', 'information', 'warning', 'error'] as const;
 export type CheckLevel = (typeof CheckLevel)[number];
 
+/** The level of each Check when the user sets none: every Check is on. */
+export const defaultCheckLevels: Record<Check, CheckLevel> = {
+    'duplicate-template': 'warning',
+    'duplicate-entry': 'warning',
+    'duplicate-key': 'warning',
+    'missing-node': 'warning',
+    'name-case': 'information',
+    'unknown-name': 'warning',
+    'disabled-plugin-name': 'information',
+};
+
 /** A kind of mark that `MythicScribe.decorationOptions` turns on, by its name there. */
 export type DecorationKind = 'delayTracking' | 'createMetaskillDocumentation';
 

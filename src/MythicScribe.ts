@@ -11,7 +11,7 @@ import { loadNodeEvents } from '@common/mythicnodes/utils/NodeEvents';
 import { registerProviders } from '@common/providers/registerProviders';
 
 import { getFormatter } from './common/formatter/formatter';
-import { doVersionSpecificMigrations } from './common/migration/migration';
+import { runMigrations } from './common/migration/migration';
 import { getLogger, openLogs, showInfoMessageWithOptions } from './common/providers/loggerProvider';
 import { logRejection, setLogger } from './core/log';
 import { isReleaseVersion } from './core/releaseVersion';
@@ -54,13 +54,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Mythic
     // Run pre-activation callbacks
     globalCallbacks.activation.runCallbacks('pre-activation', context);
 
-    // Check if the extension has been updated
-    if (checkExtensionVersion(context)) {
-        // Run migrations if so
-        getLogger().debug('Running migrations');
-        await doVersionSpecificMigrations(vscode.ConfigurationTarget.Global);
-    }
-    await doVersionSpecificMigrations(vscode.ConfigurationTarget.Workspace);
+    checkExtensionVersion(context);
+    await runMigrations();
 
     logRejection(loadDatasetsAndDownloadNewer(context), 'Error while loading datasets');
     logRejection(
@@ -125,10 +120,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Mythic
 export function deactivate() {}
 
 /**
- * Whether the version changed since the last start, for `activate` to run the migrations. Saves the
- * version, and shows the update message when it is a Release's: Nightlies change almost every day.
+ * Saves the version when it changed since the last start, and shows the update message when it is a
+ * Release's: Nightlies change almost every day.
  */
-export function checkExtensionVersion(context: vscode.ExtensionContext): boolean {
+export function checkExtensionVersion(context: vscode.ExtensionContext): void {
     const version = context.extension.packageJSON.version;
     const savedVersion = context.globalState.get<string>('extensionVersion');
     getLogger().debug(`Current version: ${version}, Saved version: ${savedVersion}`);
@@ -137,9 +132,7 @@ export function checkExtensionVersion(context: vscode.ExtensionContext): boolean
             showUpdateMessage(version);
         }
         context.globalState.update('extensionVersion', version);
-        return true;
     }
-    return false;
 }
 
 function showUpdateMessage(version: string) {

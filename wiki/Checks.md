@@ -1,11 +1,11 @@
-MythicScribe can look for problems in your config files and show them in the Problems panel. Each kind of problem is a Check, and the `MythicScribe.checks` configuration gives each one a level: `off`, `information`, `warning` or `error`. Every Check is `off` by default.
+MythicScribe can look for problems in your config files and show them in the Problems panel. Each kind of problem is a Check, and the `MythicScribe.checks` configuration gives each one a level: `off`, `information`, `warning` or `error`. Every Check is on by default, at these levels:
 
 ```json
 "MythicScribe.checks": {
   "duplicate-template": "warning",
   "duplicate-entry": "warning",
   "duplicate-key": "warning",
-  "missing-node": "error",
+  "missing-node": "warning",
   "name-case": "information",
   "unknown-name": "warning",
   "disabled-plugin-name": "information"
@@ -22,7 +22,9 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition (also after a `?`), AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]` |
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 
-Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
+Set a Check to `off` to hide its problems; a Check that you do not name keeps its default level. Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
+
+`missing-node` and `name-case` need every file to know which names are defined, so they start once MythicScribe has read the files of the workspace, and only check files in the folders that you opened in VS Code. A file opened alone, without its folder, has neither: open the folder of the server or of the pack. A name defined in a file that `parsingGlobPattern` or `excludeGlobPattern` in `MythicScribe.fileParsingPolicy` leaves out counts as missing.
 
 `name-case` suggests the spelling of the file that defines the name: "Reagent `RAGE` is written `rage` where it is defined". `information` is a good level for it, since the name works: the plugin finds these kinds by their name whatever its capital letters, so such a name links to its Node and is never a `missing-node`. With one spelling everywhere, a search for the name finds every use. A name that some file defines just as written has no entry. The name of a mob, item, metaskill, droptable or stat must match exactly, so there another spelling is a `missing-node`.
 

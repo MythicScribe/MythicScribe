@@ -23,16 +23,16 @@ suite('The update message', () => {
                 update: (key: string, value: string) => Promise.resolve(void kept.set(key, value)),
             },
         } as unknown as vscode.ExtensionContext;
-        const changed = checkExtensionVersion(context);
-        return { changed, saved: kept.get('extensionVersion') };
+        checkExtensionVersion(context);
+        return kept.get('extensionVersion');
     };
 
     for (const [from, to, build] of [
         ['1.8.0', '1.8.1050', 'a Nightly'],
         ['1.8.1050', '1.9.0-dev.1050+sha.88d6a6f', 'a Dev build'],
     ]) {
-        test(`does not show for ${build}, whose version is saved and counts as a change`, () => {
-            assert.deepStrictEqual(start(from, to), { changed: true, saved: to });
+        test(`does not show for ${build}, whose version is saved`, () => {
+            assert.strictEqual(start(from, to), to);
             sinon.assert.notCalled(shown);
         });
     }
@@ -42,13 +42,13 @@ suite('The update message', () => {
         ['1.8.1050', '1.9.0', 'a Nightly'],
     ]) {
         test(`shows for a Release that comes after ${build}`, () => {
-            assert.deepStrictEqual(start(from, to), { changed: true, saved: to });
+            assert.strictEqual(start(from, to), to);
             sinon.assert.calledOnceWithMatch(shown, `Updated MythicScribe to version ${to}`);
         });
     }
 
     test('does not show when the version is the one saved', () => {
-        assert.deepStrictEqual(start('1.8.0', '1.8.0'), { changed: false, saved: '1.8.0' });
+        assert.strictEqual(start('1.8.0', '1.8.0'), '1.8.0');
         sinon.assert.notCalled(shown);
     });
 });

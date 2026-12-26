@@ -127,6 +127,8 @@ function parallelReads(): number {
 export class WorkspaceSync {
     /** The kinds of Node whose files the scan read, and the sets of Datasets after it: none before. */
     private kindsRead: Set<NodeKind> | undefined;
+    /** Whether a scan read the files of the workspace to its end. */
+    private workspaceRead = false;
     /** Ends with the last work that reads files into the store. */
     private turn: Promise<unknown> = Promise.resolve();
     /** The open documents whose file is gone from the disk, by their key. */
@@ -168,6 +170,7 @@ export class WorkspaceSync {
             (changes) => this.inTurn(() => this.readFirstFolders(changes)),
             wait ?? LONG_WAIT
         );
+        store.checkNamesOnlyIn((uri) => this.everyFileRead() && port.isInWorkspace(uri));
     }
 
     /** Reads no change on disk, and looks for no document closed, from now on. */
@@ -191,6 +194,7 @@ export class WorkspaceSync {
      * changes on disk are read too, those heard during the scan included.
      */
     scan(): Promise<boolean> {
+        this.workspaceRead = false;
         return this.inTurn(() => this.readWorkspace());
     }
 
@@ -218,7 +222,14 @@ export class WorkspaceSync {
         const { documents, read } = await this.readFiles(nodeFiles, failures, limitAmount);
         this.port.timings?.('read', time.step(), read);
 
-        this.store.replaceAll(documents);
+        // Before the store sends the Findings, which now tell the missing Nodes.
+        this.workspaceRead = true;
+        try {
+            this.store.replaceAll(documents);
+        } catch (error) {
+            this.workspaceRead = false;
+            throw error;
+        }
         this.port.timings?.('store', time.step(), documents.length);
         this.port.timings?.('total', time.delta(), this.store.nodeCount());
         return true;
@@ -350,6 +361,8 @@ export class WorkspaceSync {
                 }
             }
             await this.inTurn(() => this.readIntoStore(nodeFilesOf(files, added)));
+            // The missing Nodes waited for the files of the new kinds.
+            this.store.publishAll();
         }
         return true;
     }
@@ -454,6 +467,20 @@ export class WorkspaceSync {
     /** Whether the changes on disk are read: once a scan ran, and while files are parsed at all. */
     private followsDisk(): boolean {
         return this.kindsRead !== undefined && parallelParsingLimit() >= 1;
+    }
+
+    /**
+     * Whether the store has every file of Nodes that the patterns take, as they are on the disk: a
+     * scan ended, the disk is followed since, and no kind in use waits for its files to be read.
+     */
+    private everyFileRead(): boolean {
+        return (
+            this.workspaceRead &&
+            this.followsDisk() &&
+            datasetsInUse()
+                .fileTypes.nodeKinds()
+                .every((kind) => this.kindsRead?.has(kind))
+        );
     }
 
     /**

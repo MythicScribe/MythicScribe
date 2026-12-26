@@ -3,9 +3,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import type * as sinon from 'sinon';
 import * as vscode from 'vscode';
 
 import { waitFor, waitForMythicScript } from '..';
+import { asWorkspaceFolder } from '../asWorkspaceFolder';
 import { customDatasetFile } from '../../core/testDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
@@ -35,11 +37,13 @@ suite('A Custom File type in the editor', () => {
     const settings = () => vscode.workspace.getConfiguration('MythicScribe');
     let folder: string;
     let file: vscode.Uri;
+    let inWorkspace: sinon.SinonStub;
 
     suiteSetup(async function () {
         this.timeout(60000);
         await vscode.extensions.getExtension('Lxlp.mythicscribe')!.activate();
         folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mythicscribe-'));
+        inWorkspace = asWorkspaceFolder(folder);
         const dataset = path.join(folder, 'widgets.json');
         fs.writeFileSync(dataset, JSON.stringify(widgets));
         const widgetFolder = path.join(folder, 'MythicMobs', 'ZzzWidgets');
@@ -64,6 +68,7 @@ suite('A Custom File type in the editor', () => {
         await settings().update('checks', undefined, global);
         await settings().update('fileParsingPolicy', undefined, global);
         await vscode.commands.executeCommand('MythicScribe.loadDatasets');
+        inWorkspace.restore();
         await removeTestFolder(folder);
     });
 

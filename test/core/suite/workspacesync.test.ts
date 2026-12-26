@@ -8,6 +8,7 @@ import { URI } from 'vscode-uri';
 import { onDidPutInUse, readAndUseDatasets } from '../../../src/core/datasets/datasetLoader';
 import type { DiskEvent } from '../../../src/core/mythicnodes/diskBatches';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { readNodes } from '../../../src/core/mythicnodes/readNodes';
 import { WorkspaceSync } from '../../../src/core/mythicnodes/workspaceSync';
 import { type CustomDataset, setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
@@ -506,7 +507,7 @@ suite('The sync of the store with the workspace', () => {
             assert.strictEqual(workspace.diskUse.searches, searches);
         });
 
-        test('with no scan, as parseOnStartup off leaves it, a change reads nothing', async () => {
+        test('before a scan, a change reads nothing', async () => {
             workspace.save(mobFile('a.yml'), mob('AMob'));
 
             assert.strictEqual(await changed('created', mobFile('a.yml')), 0);
@@ -1387,7 +1388,7 @@ suite('The sync of the store with the workspace', () => {
             assert.deepStrictEqual(mobNames(), ['AMob']);
         });
 
-        test('with no scan, as with parseOnStartup off, one that is edited is forgotten once it closes', async () => {
+        test('before a scan, one that is edited is forgotten once it closes', async () => {
             workspace.save(copy, mob('CopyMob'));
             edit(copy, mob('TypedMob'));
             assert.deepStrictEqual(mobNames(), ['TypedMob']);
@@ -1397,7 +1398,7 @@ suite('The sync of the store with the workspace', () => {
             assert.deepStrictEqual(mobNames(), []);
         });
 
-        test('with no scan, files that the patterns take stay once closed, with one search and no file read', async () => {
+        test('before a scan, files that the patterns take stay once closed, with one search and no file read', async () => {
             const uris = ['a.yml', 'b.yml'].map(mobFile);
             for (const uri of uris) {
                 workspace.save(uri, mob('SavedMob'));
@@ -1527,6 +1528,108 @@ suite('The sync of the store with the workspace', () => {
                 false
             );
             assert.deepStrictEqual(asked, []);
+        });
+    });
+
+    // A name that no file read so far defines is missing only if every file was read.
+    suite('The `missing-node` Findings', () => {
+        const rider = 'Rider:\n  # @mob: Zed\n  Type: ZOMBIE\n  Type: HUSK\n';
+        const duplicate = 'duplicate-key';
+        const missing = 'missing-node';
+
+        setup(() => setSettings(defaultSettings({ checkLevel: () => 'warning' })));
+
+        /** The Checks of the Findings of a document once it is edited. */
+        function checksOnceEdited(uri: string): string[] {
+            sync.documentChanged(uri, () => rider, [anEdit]);
+            return store.findingsOf(uri).map(({ check }) => check);
+        }
+
+        test('wait for the end of the scan, and the other Findings do not', async () => {
+            workspace.save(mobFile('rider.yml'), rider);
+            workspace.save(mobFile('zed.yml'), mob('Zed'));
+            workspace.save(mobFile('lost.yml'), 'Lost:\n  # @mob: Nobody\n  Type: ZOMBIE\n');
+            let during: string[] = [];
+            workspace.whileReading(mobFile('zed.yml'), () => {
+                during = checksOnceEdited(mobFile('rider.yml'));
+            });
+
+            await sync.scan();
+
+            assert.deepStrictEqual(during, [duplicate]);
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+            assert.deepStrictEqual(
+                store.findingsOf(mobFile('lost.yml')).map(({ check }) => check),
+                [missing]
+            );
+        });
+
+        test('are sent once the scan ends', async () => {
+            const sent: string[][] = [];
+            store = new NodeStore({
+                findings: {
+                    report: (_uri, findings) => sent.push(findings.map(({ check }) => check)),
+                    forget: () => undefined,
+                    forgetAll: () => undefined,
+                },
+            });
+            sync = new WorkspaceSync(workspace, store);
+            workspace.save(mobFile('rider.yml'), rider);
+
+            checksOnceEdited(mobFile('rider.yml'));
+            await sync.scan();
+
+            assert.deepStrictEqual(sent, [[duplicate], [duplicate, missing]]);
+        });
+
+        test('do not come after a scan that failed, or that the settings turn off', async () => {
+            workspace.failNextSearch();
+            await assert.rejects(sync.scan());
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+
+            setSettings(
+                defaultSettings({ checkLevel: () => 'warning', parallelParsingLimit: () => 0 })
+            );
+            await sync.scan();
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+        });
+
+        test('do not come once the disk is not followed any more', async () => {
+            await sync.scan();
+            setSettings(
+                defaultSettings({ checkLevel: () => 'warning', parallelParsingLimit: () => 0 })
+            );
+
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+        });
+
+        test('do not come after a scan whose files the store could not read', async () => {
+            let fails = true;
+            store = new NodeStore({
+                read: (...file) => {
+                    if (fails) {
+                        throw new Error('Cannot read the Nodes');
+                    }
+                    return readNodes(...file);
+                },
+            });
+            sync = new WorkspaceSync(workspace, store);
+            workspace.save(mobFile('zed.yml'), mob('Zed'));
+            await assert.rejects(sync.scan());
+
+            fails = false;
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+        });
+
+        test('are only of the files of the workspace', async () => {
+            await sync.scan();
+
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate, missing]);
+            const outside = 'file:///elsewhere/MythicMobs/Mobs/rider.yml';
+            assert.deepStrictEqual(checksOnceEdited(outside), [duplicate]);
+
+            workspace.removeWorkspaceFolder();
+            assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
         });
     });
 
@@ -1665,6 +1768,32 @@ suite('The sync of the store with the workspace', () => {
                 [`Gear ${widgets}`]
             );
             assert.deepStrictEqual(mobNames(), ['AMob']);
+        });
+
+        test('a set that adds a File type with nodes gives `missing-node` Findings only once the files of that type are read', async function () {
+            this.timeout(60000);
+            const widgets = 'file:///w/MythicMobs/ZzzWidgets/w.yml';
+            workspace.save(widgets, 'Gear:\n  Size: 1\n');
+            const links = 'AMob:\n  # @zzzwidget: Gear\n  # @zzzwidget: Lost\n  Type: ZOMBIE\n';
+            workspace.save(mobFile('m.yml'), links);
+            const sent: string[][] = [];
+            store = new NodeStore({
+                findings: {
+                    report: (_uri, findings) => sent.push(findings.map(({ message }) => message)),
+                    forget: () => undefined,
+                    forgetAll: () => undefined,
+                },
+            });
+            sync = new WorkspaceSync(workspace, store);
+            await sync.scan();
+
+            await load(widgetDataset());
+
+            // Never one of `Gear`, whose file was still to be read when the set came into use.
+            assert.deepStrictEqual(
+                [...new Set(sent.flat())],
+                ['Unresolved zzzwidget at AMob -> Lost']
+            );
         });
 
         test('a set that adds a File type with nodes, whose search fails, has the next set read the closed files of that type', async function () {

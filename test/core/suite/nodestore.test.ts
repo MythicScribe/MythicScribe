@@ -6,7 +6,7 @@ import type { Datasets } from '../../../src/core/datasets/types/generated';
 import type { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import type { ShownFinding } from '../../../src/core/checks';
 import { FindingsReport, NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import type { CheckLevel } from '../../../src/core/packageData';
+import { Check, type CheckLevel } from '../../../src/core/packageData';
 import { setSettings } from '../../../src/core/settings';
 import { defaultSettings } from '../defaultSettings';
 import { mobType, nodeFileType } from '../nodeFileType';
@@ -129,6 +129,21 @@ suite('The document store', () => {
             assert.deepStrictEqual(
                 store.findingsOf(a).map(({ check }) => check),
                 ['duplicate-template']
+            );
+        });
+
+        test('show when the user set no level: every Check is on by default', () => {
+            const { checkLevel } = defaultSettings();
+            assert.deepStrictEqual(
+                Check.filter((check) => checkLevel(check) === 'off'),
+                []
+            );
+
+            setSettings(defaultSettings());
+            store.replaceDocument(a, mobType, 'Rider:\n  Mount: Zed\n');
+            assert.deepStrictEqual(
+                reported.get(a)?.map(({ check, level }) => `${check} ${level}`),
+                ['missing-node warning']
             );
         });
 
@@ -674,6 +689,17 @@ suite('The document store', () => {
 
             store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
             assert.deepStrictEqual(findings(a), [written('RAGE', 'rage')]);
+        });
+
+        test('where a file not read may define the name as written, neither Check has a Finding', () => {
+            store.checkNamesOnlyIn((uri) => uri !== a);
+            store.replaceDocument(b, reagent, 'rage:\n  Display: x\n');
+            store.replaceDocument(a, caster, `${spends('RAGE')}  - spend{resource=Nope}\n`);
+            assert.deepStrictEqual(findings(a), []);
+
+            store.checkNamesOnlyIn(() => true);
+            store.publishAll();
+            assert.deepStrictEqual(findings(a), [written('RAGE', 'rage'), unresolved('Nope')]);
         });
 
         test('`name-case` is on the name alone, and the name as defined has none', () => {

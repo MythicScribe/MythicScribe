@@ -9,6 +9,7 @@ import {
     CustomDatasetElementType,
     CustomDatasetSource,
     DatasetSource,
+    defaultCheckLevels,
     LogLevel,
 } from '../../src/core/packageData';
 import { getFileRegex } from '../../src/core/fileTypes';
@@ -25,7 +26,7 @@ const settingValues = (minecraftVersions: string[]): SettingValues => ({
     logLevel: { values: LogLevel, default: 'debug' },
 });
 
-/** The `MythicScribe.checks` setting: one level per Check, each `off` by default. */
+/** The `MythicScribe.checks` setting: one level per Check. */
 function writeChecks(setting: { properties: object; default: object }): void {
     setting.properties = Object.fromEntries(
         Check.map((check) => [
@@ -33,12 +34,12 @@ function writeChecks(setting: { properties: object; default: object }): void {
             {
                 type: 'string',
                 enum: CheckLevel,
-                default: 'off',
+                default: defaultCheckLevels[check],
                 markdownDescription: checkDescriptions[check],
             },
         ])
     );
-    setting.default = Object.fromEntries(Check.map((check) => [check, 'off']));
+    setting.default = Object.fromEntries(Check.map((check) => [check, defaultCheckLevels[check]]));
 }
 
 export function writePackageData() {
