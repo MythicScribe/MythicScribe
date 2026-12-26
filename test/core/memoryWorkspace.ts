@@ -41,6 +41,8 @@ export class MemoryWorkspace implements WorkspacePort {
     private readonly duringReads = new Map<string, () => void | Promise<void>>();
     /** What runs while a file is read, once its bytes are taken. */
     private readonly afterReads = new Map<string, () => Promise<void>>();
+    /** How many times the sync said that the marks changed with no event. */
+    marksChanges = 0;
     /** Each step that the sync reported, with its count. */
     readonly steps: [ScanStep, number][] = [];
     /**
@@ -90,9 +92,13 @@ export class MemoryWorkspace implements WorkspacePort {
         }
     }
 
-    /** Makes the reads of a file fail. */
-    makeUnreadable(uri: string): void {
-        this.unreadable.add(uri);
+    /** Makes the reads of a file fail, or not any more. */
+    makeUnreadable(uri: string, unreadable = true): void {
+        if (unreadable) {
+            this.unreadable.add(uri);
+        } else {
+            this.unreadable.delete(uri);
+        }
     }
 
     /** Makes it fail to ask what is at a path, or not any more. */
@@ -195,6 +201,10 @@ export class MemoryWorkspace implements WorkspacePort {
 
     openDocuments(): OpenDocument[] {
         return [...this.documents].map(([uri, text]) => ({ uri, text: () => text }));
+    }
+
+    marksChanged(): void {
+        this.marksChanges++;
     }
 
     timings(step: ScanStep, _ms: number, count: number): void {

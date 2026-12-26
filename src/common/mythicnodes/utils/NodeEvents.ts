@@ -105,6 +105,7 @@ const workspacePort: WorkspacePort = {
             .filter((document) => !document.isClosed)
             .map((document) => ({ uri: fromVsUri(document.uri), text: () => document.getText() })),
     timings: logStep,
+    marksChanged: () => drawMarks(),
 };
 
 const sync = new WorkspaceSync(workspacePort, nodeStore, heldFindings);

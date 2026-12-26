@@ -185,6 +185,7 @@ ExampleMetaskill:
 - Go to Definition on `recast Name` in a condition jumping as if it were `cast Name`
 - An `Unresolved reagent` warning on a reagent that MythicRPG knows, such as `modifyresource{resource=HEALTH}`
 - With two files that define the same name, renaming it in one making the name unknown, though the other file still defines it
+- A file that could not be read at startup, such as one that a server locks, being left out until it changed or VS Code restarted: it is tried again
 - The files of a folder added to an open workspace not being read until a restart, unless they changed
 - Saving a file with `skill{s=Bar}` failing, and sound buttons missing, until all files were scanned
 - The node graph staying empty until a Refresh when it was opened before any YAML file. It now says that the files are being read, and shows their nodes once they are

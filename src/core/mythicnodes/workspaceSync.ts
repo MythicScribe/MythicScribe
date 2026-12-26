@@ -20,6 +20,7 @@ import {
     LONG_WAIT,
 } from './diskBatches';
 import type { HeldFindings } from './heldFindings';
+import { UnreadFiles } from './unreadFiles';
 import {
     atOrUnder,
     type NodeFile,
@@ -65,6 +66,8 @@ export interface WorkspacePort {
      * Nodes, the files read, the files stored, and, for the total, the Nodes of the store.
      */
     timings?(step: ScanStep, ms: number, count: number): void;
+    /** The marks changed with no event to say it to: a file that could not be read was, later. */
+    marksChanged?(): void;
 }
 
 /** The decoders of a file, by its BOM. Each drops the BOM, as the editor does. */
@@ -153,6 +156,8 @@ export class WorkspaceSync {
     private readonly batches: DiskBatches;
     /** The paths created while the store is empty that may be folders with the first files of Nodes. */
     private readonly firstFolders: DiskBatches;
+    /** The files of Nodes that could not be read, by their key: {@link readUnread} tries them again. */
+    private readonly unread: UnreadFiles;
 
     constructor(
         private readonly port: WorkspacePort,
@@ -160,7 +165,9 @@ export class WorkspaceSync {
         /** The Findings of the store, if they wait for a pause in the edits. */
         private readonly findings?: Pick<HeldFindings, 'hold' | 'release'>,
         /** How long the changes of a batch wait. */
-        wait?: BatchWait
+        wait?: BatchWait,
+        /** How long a file that could not be read waits for the next try. */
+        unreadWait?: BatchWait
     ) {
         this.batches = new DiskBatches(
             (changes) => this.inTurn(() => this.readBatch(changes)),
@@ -170,11 +177,13 @@ export class WorkspaceSync {
             (changes) => this.inTurn(() => this.readFirstFolders(changes)),
             wait ?? LONG_WAIT
         );
+        this.unread = new UnreadFiles(() => this.inTurn(() => this.readUnread()), unreadWait);
         store.checkNamesOnlyIn((uri) => this.everyFileRead() && port.isInWorkspace(uri));
     }
 
-    /** Reads no change on disk, and looks for no document closed, from now on. */
+    /** Reads no change on disk, and looks for no document closed or file unread, from now on. */
     dispose(): void {
+        this.unread.dispose();
         this.batches.dispose();
         this.firstFolders.dispose();
     }
@@ -471,12 +480,14 @@ export class WorkspaceSync {
 
     /**
      * Whether the store has every file of Nodes that the patterns take, as they are on the disk: a
-     * scan ended, the disk is followed since, and no kind in use waits for its files to be read.
+     * scan ended, the disk is followed since, no kind in use waits for its files to be read, and
+     * each file could be read.
      */
     private everyFileRead(): boolean {
         return (
             this.workspaceRead &&
             this.followsDisk() &&
+            this.unread.isEmpty() &&
             datasetsInUse()
                 .fileTypes.nodeKinds()
                 .every((kind) => this.kindsRead?.has(kind))
@@ -757,12 +768,44 @@ export class WorkspaceSync {
         );
         logFailures([...failures, ...rejectionsOf(results)]);
         const openDocuments = this.openDocumentsNow();
+        const texts = nodeFiles.map((uri, index) =>
+            this.textOf(uri, results[index], openDocuments)
+        );
+        nodeFiles.forEach((uri, index) => {
+            if (texts[index] || !nodeFileTypeNow(uri)) {
+                this.unread.delete(this.store.keyOf(uri));
+            } else {
+                this.unread.add(this.store.keyOf(uri), uri);
+            }
+        });
         return {
-            documents: nodeFiles.flatMap(
-                (uri, index) => this.textOf(uri, results[index], openDocuments) ?? []
-            ),
+            documents: texts.flatMap((file) => file ?? []),
             read: results.filter((result) => result.status === 'fulfilled').length,
         };
+    }
+
+    /**
+     * Tries again the files that could not be read. One that is gone, or whose file type is out of
+     * use, needs no other try. Once none is left, the store sends the Findings that waited for them.
+     */
+    private async readUnread(): Promise<void> {
+        if (this.followsDisk()) {
+            const uris = this.unread.uris();
+            const types = await Promise.allSettled(uris.map((uri) => this.port.typeAt(uri)));
+            uris.forEach((uri, index) => {
+                const type = types[index];
+                const isGone = type.status === 'fulfilled' && type.value !== 'file';
+                if (isGone || !nodeFileTypeNow(uri)) {
+                    this.unread.delete(this.store.keyOf(uri));
+                }
+            });
+            if (await this.readIntoStore(nodeFilesOf(this.unread.uris()))) {
+                this.port.marksChanged?.();
+            }
+        }
+        if (this.unread.isEmpty()) {
+            this.store.publishAll();
+        }
     }
 
     private async readBytes(uri: string): Promise<string> {

@@ -48,7 +48,10 @@ suite('The sync of the store with the workspace', () => {
         useDatasets({}, { shipped: ['fileTypes'] });
     });
 
-    teardown(() => setSettings(defaultSettings()));
+    teardown(() => {
+        sync.dispose();
+        setSettings(defaultSettings());
+    });
 
     /** A sync of a new workspace and store, where paths ignore case or not. */
     function start(pathsIgnoreCase = false): void {
@@ -1592,6 +1595,74 @@ suite('The sync of the store with the workspace', () => {
             );
             await sync.scan();
             assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+        });
+
+        suite('while a file cannot be read', () => {
+            const locked = mobFile('locked.yml');
+            const lost = mobFile('lost.yml');
+            let sent: Map<string, string[]>;
+
+            /** Scans a workspace with a file locked, one that links to its Mob and to no other. */
+            setup(async () => {
+                sent = new Map();
+                store = new NodeStore({
+                    findings: {
+                        report: (uri, findings) =>
+                            sent.set(
+                                uri,
+                                findings.map(({ message }) => message)
+                            ),
+                        forget: () => undefined,
+                        forgetAll: () => undefined,
+                    },
+                });
+                const wait = { pause: 0, longest: 0 };
+                sync = new WorkspaceSync(workspace, store, undefined, wait, wait);
+                workspace.save(locked, mob('Zed'));
+                workspace.save(lost, 'Lost:\n  # @mob: Zed\n  # @mob: Nobody\n  Type: HUSK\n');
+                workspace.makeUnreadable(locked);
+                await sync.scan();
+            });
+
+            /** Waits for the Findings of `lost.yml` to be sent, which the locked file held back. */
+            async function sentOnceTriedAgain(): Promise<string[] | undefined> {
+                for (let tries = 0; tries < 200 && !sent.get(lost)?.length; tries++) {
+                    await new Promise((resolve) => setTimeout(resolve, 5));
+                }
+                return sent.get(lost);
+            }
+
+            test('are held back, as it may define the name', () => {
+                assert.deepStrictEqual(sent.get(lost), []);
+                assert.deepStrictEqual(checksOnceEdited(mobFile('rider.yml')), [duplicate]);
+            });
+
+            test('come once it is read, with no change on disk, and its marks are drawn', async () => {
+                workspace.makeUnreadable(locked, false);
+
+                assert.deepStrictEqual(await sentOnceTriedAgain(), [
+                    'Unresolved mob at Lost -> Nobody',
+                ]);
+                assert.deepStrictEqual(mobNames(), ['Lost', 'Zed']);
+                assert.strictEqual(workspace.marksChanges, 1);
+            });
+
+            test('come once it is deleted', async () => {
+                workspace.delete(locked);
+
+                assert.deepStrictEqual(await sentOnceTriedAgain(), [
+                    'Unresolved mob at Lost -> Zed',
+                    'Unresolved mob at Lost -> Nobody',
+                ]);
+            });
+
+            test('come once the editor has its text', async () => {
+                workspace.open(locked, mob('Zed'));
+
+                assert.deepStrictEqual(await sentOnceTriedAgain(), [
+                    'Unresolved mob at Lost -> Nobody',
+                ]);
+            });
         });
 
         test('do not come once the disk is not followed any more', async () => {
