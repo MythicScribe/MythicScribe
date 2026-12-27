@@ -10,7 +10,8 @@ MythicScribe can look for problems in your config files and show them in the Pro
   "unknown-name": "warning",
   "disabled-plugin-name": "information",
   "duplicate-attribute": "warning",
-  "dropped-text": "warning"
+  "dropped-text": "warning",
+  "style": "information"
 }
 ```
 
@@ -25,6 +26,7 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 | `duplicate-attribute` | An attribute written twice in the same braces on a mechanic line, by one name or by two of its aliases, such as `m` in `message{m=a;m=b}` |
 | `dropped-text` | A part of a mechanic line or a line of conditions that MythicMobs drops with no error, also in lists such as an inline skill's `[ - ... ]`: what comes after a parenthesis with no partner, a part with no space before it, braces after a blank, a name that a `-` cuts, and what follows a `&&` or `\|\|` in no parentheses |
+| `style` | A spelling that MythicMobs accepts but that is bad practice: a `-` with no space after it in an inline skill's `[ - ... ]` or another such list, and a space before the braces of a condition |
 
 Set a Check to `off` to hide its problems; a Check that you do not name keeps its default level. Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
 
@@ -60,6 +62,15 @@ It shows on four more spellings:
 The names after a `&&` or `||` in no parentheses are no conditions to MythicMobs, so they are never an `unknown-name`.
 
 In an inline skill, `<#>` before the `-` of an entry comments it out, as in `skill{s=[ - message{m=a} <#> - oldthing{a=1} ]}`: MythicMobs drops the entry up to the next `-` or `<#>` outside braces and quotes, so no Check reads it. It works with spaces or a row break between the two, not with a blank row between the entry and the next one, nor in a list of conditions such as `conditions=[ ... ]`: in both, MythicMobs uses the entry, and the Checks read it.
+
+`style` shows on two spellings that work, and says what to write. `information` is a good level for it, since MythicMobs loses nothing.
+
+| Written | Write |
+| --- | --- |
+| `skill{s=[ -message{m=a} -damage{a=1} ]}` | `skill{s=[ - message{m=a} - damage{a=1} ]}` |
+| `- distance {d=5} true` in a list of conditions, or `?(distance {d=5} && day)` | `- distance{d=5} true`, `?(distance{d=5} && day)` |
+
+The `-` starts an entry here only before a name that the datasets know, a metaskill that is a mechanic of its own, `skill:Name` or `meta:Name`: `-5` or `-oldthing` is read as a word. Before the braces of a mechanic, a targeter or a condition after a `?`, a space is not just bad style: MythicMobs drops the braces, so that is a `dropped-text`.
 
 A comment on its own row silences Checks on the line below it: on the next row that is not a comment, and on every row of a mechanic line that spans several. Name the Checks after it, separated by commas or blanks; with no name, it silences every Check.
 

@@ -25,6 +25,7 @@ import {
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
+import { type BadStyle, blanksBeforeBraces, dashWithNoBlank } from '@core/badStyle';
 import {
     countsParentheses,
     droppedFor,
@@ -491,6 +492,8 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * lists of a value too, in the order of the text.
      */
     readonly droppedTexts: readonly DroppedText[];
+    /** What its Mechanic lines and lines of conditions write in bad style, in the order of the text. */
+    readonly badStyles: readonly BadStyle[];
 }
 
 /**
@@ -515,6 +518,7 @@ export function fileTextOf<T extends LinesFileType>(
         listsOfLines: [] as ListOfLines[],
         valueWords: [] as ValueWord[],
         droppedTexts: [] as DroppedText[],
+        badStyles: [] as BadStyle[],
     };
     const linesOf = linesOfKeys(fileType);
     const commentedOut: TextPlace[] = [];
@@ -527,6 +531,7 @@ export function fileTextOf<T extends LinesFileType>(
         object: (object) => file.objects.push(object),
         braces: (object) => file.attributes.push(object),
         dropped: (dropped) => file.droppedTexts.push(dropped),
+        badStyle: (badStyle) => file.badStyles.push(badStyle),
     };
     const read = (from: number, to: number, lines?: ObjectTypeId) => {
         const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines : ofValues);
@@ -682,6 +687,8 @@ interface Listeners {
     part?: (part: LinePart) => void;
     /** What makes MythicMobs drop a part of an entry, once the entry under the key ends. */
     dropped?: (dropped: DroppedText) => void;
+    /** Each spelling of an entry that MythicMobs reads, but that is bad practice. */
+    badStyle?: (badStyle: BadStyle) => void;
     /** Each entry of an inline skill that a `<#>` comments out, from there: of it, only parts are told. */
     commentedOut?: (place: TextPlace) => void;
 }
@@ -952,8 +959,20 @@ class Reader {
             this.startEntry(frame);
             return;
         }
+        if (char === '-' && this.isBeforeKnownName(frame)) {
+            this.startEntry(frame);
+            this.ofObjects.badStyle?.(dashWithNoBlank(this.at));
+            return;
+        }
         if (startsComment(this.text, this.at)) {
             this.at = rowEnd(this.text, this.at) - 1;
+            return;
+        }
+        const spaced = char === '{' ? this.conditionBefore(frame) : undefined;
+        if (spaced) {
+            this.ofObjects.badStyle?.(blanksBeforeBraces(spaced.end, this.at));
+            this.stack.push({ kind: 'args', object: spaced, written: [] });
+            this.tellPart(char, 'attributes');
             return;
         }
         frame.words?.addWord(this.at, this.startsWord());
@@ -973,6 +992,40 @@ class Reader {
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
         }
+    }
+
+    /**
+     * Whether the dash that is read starts an entry of an inline list with no blank after it, as in
+     * `[ -message{m=a} ]`. To MythicMobs any dash there does: here only one that starts a word, before
+     * a name that the Datasets or a Lambda Mechanic know, or a metaskill. Else it is part of the word,
+     * as in `-5`.
+     */
+    private isBeforeKnownName({ nested, type }: ListFrame): boolean {
+        const { text, at } = this;
+        // After an entry that a `<#>` comments out, a dash can be in the middle of a word.
+        if (!nested || type === undefined || !(isSpace(text[at - 1]) || STOPS.has(text[at - 1]))) {
+            return false;
+        }
+        const name = text.substring(at + 1, endOfWord(text, at + 1));
+        return (
+            this.mechanicOf(name, type).mechanic !== undefined ||
+            (type === 'mechanic' && metaskillOf(name) !== undefined) ||
+            (datasetsInUse().registries.of(type)?.disabledPluginsOf(name) ?? []).length > 0
+        );
+    }
+
+    /**
+     * The condition whose attributes are in the braces that are read, with blanks alone before them,
+     * as in `distance {d=5}`: in a list of conditions or in a group, not after a sign. The blanks are
+     * spaces to MythicMobs: a tab, or the break of a blank row, is a part of the name.
+     */
+    private conditionBefore({ objects }: ListFrame): LineObject | undefined {
+        const last = objects.at(-1);
+        return last?.type === 'condition' &&
+            !last.sign &&
+            endOfSpaces(this.text, last.end) === this.at
+            ? last
+            : undefined;
     }
 
     /** Whether the character that is read is after a blank that MythicMobs splits a line at. */

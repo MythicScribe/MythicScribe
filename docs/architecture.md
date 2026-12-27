@@ -45,6 +45,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What is in this file: its Nodes, Links, findings and marks?                                   | `mythicnodes/readNodes.ts`                                |
 | What does a Finding of a name that no Dataset knows say, and which name does it suggest?      | `unknownNames.ts`                                         |
 | What does MythicMobs drop of a line with no error, and what does its Finding say?             | `droppedText.ts`, for `droppedTexts` of `fileTextOf`      |
+| Which spellings are bad practice though MythicMobs takes them, and what is right instead?     | `badStyle.ts`, for `badStyles` of `fileTextOf`            |
 | What is known of every document, and when is it replaced or forgotten?                        | `mythicnodes/nodeStore.ts`                                |
 | When are the Links of other documents checked again? (a name, its spelling, a `where` Option) | `namesChangedBy` in `mythicnodes/nodeStore.ts`            |
 | Which other documents does an edit or forget read again? (a Lambda Mechanic that changed)     | `changeDocument` in `mythicnodes/nodeStore.ts`            |
@@ -133,6 +134,16 @@ Its partner is one in the same braces, in any order, or for a `(` outside braces
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 `WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and the rest of a line of conditions from the first `&&` or `||` in no parentheses (`dropRest`).
 Of that rest, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), but `findConditionActionLinks` in `links.ts`, which reads the text, still gives the metaskill of a `cast` in it; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
+
+## What MythicMobs takes but is bad practice: `badStyle.ts`
+
+`badStyle.ts` makes each `BadStyle`: the stretch of the text, what the Finding of the Check `style` says, and what is `right` in its place, with which the file says the same to MythicMobs.
+The Reader in `mechanicLine.ts` finds those of the lines, and reads them as MythicMobs does, so that `badStyles` of `fileTextOf` has just those that are read; `readNodes` makes the Findings.
+
+- A `-` with no blank after it starts an entry of an inline list that holds objects (`isBeforeKnownName`). To MythicMobs any `-` there does: here only one at the start of a word, before a name that the Datasets know for the Object type of the list, one of a disabled plugin included, or a Lambda Mechanic, `skill:Name` or `meta:Name`. Any other is part of its word, as in `-5`.
+- Braces after a blank hold the attributes of the condition before them (`conditionBefore`), in a list of conditions and in a group. After a tab or a blank row they do not, as to MythicMobs those are in the name; nor on a Mechanic line, where they are a `dropped-text`.
+
+`partsOfLine` reads both in the same way, so the formatter gives such an entry its own row; it writes the spelling as it is.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 

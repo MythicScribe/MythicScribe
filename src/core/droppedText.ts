@@ -125,7 +125,8 @@ export class WordsOfLine {
 
     /**
      * Reads braces that are of no object, as a blank is before them. MythicMobs drops those after a
-     * mechanic or after a word with a sign: a list of conditions gives them to their condition.
+     * mechanic or after a word with a sign. Those after a condition in a list of them are its own,
+     * and are not read here.
      */
     addLooseBraces(start: number, end: number): void {
         const last = this.words.filter((word) => word < start).at(-1);

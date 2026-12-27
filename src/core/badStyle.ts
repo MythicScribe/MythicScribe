@@ -1,0 +1,23 @@
+/**
+ * The spellings that MythicMobs accepts but that are bad practice: what the Finding of each says,
+ * and what is right in its place. What reads a file finds where they are: `mechanicLine.ts` those of
+ * its lines.
+ */
+import type { TextPlace } from './textPlaces';
+
+/** A stretch of a text that is bad practice, for the Check `style` to report. */
+export interface BadStyle extends TextPlace {
+    message: string;
+    /** What to write in its place: the file then says the same to MythicMobs. */
+    right: string;
+}
+
+/** A dash with no blank after it, which starts an entry of an inline list all the same. */
+export function dashWithNoBlank(at: number): BadStyle {
+    return { start: at, end: at + 1, message: 'Write a space after the `-`', right: '- ' };
+}
+
+/** Blanks before the braces of a condition, which holds the attributes in them all the same. */
+export function blanksBeforeBraces(start: number, end: number): BadStyle {
+    return { start, end, message: 'Write no space before the `{`', right: '' };
+}

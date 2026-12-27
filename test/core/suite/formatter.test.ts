@@ -758,6 +758,23 @@ suite('The formatter', () => {
             );
         });
 
+        test('an entry with no blank after its dash gets its own row', () => {
+            const formatted = [
+                'Combo:',
+                '  Skills:',
+                '  - skill{',
+                '      s=[',
+                '        -skill:Boom @self',
+                '        -skill:Rise',
+                '      ]}',
+            ];
+            isFormatted(formatted);
+            assert.deepStrictEqual(
+                format(['Combo:', '  Skills:', '  - skill{s=[ -skill:Boom @self -skill:Rise ]}']),
+                formatted
+            );
+        });
+
         test('a dash that starts no entry breaks nothing', () => {
             isFormatted([
                 'Combo:',

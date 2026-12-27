@@ -319,6 +319,7 @@ suite('Config Migration', () => {
                         'disabled-plugin-name': 'off',
                         'duplicate-attribute': 'off',
                         'dropped-text': 'off',
+                        style: 'off',
                     },
                     workspace,
                 ],

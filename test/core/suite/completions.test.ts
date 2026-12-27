@@ -1183,6 +1183,7 @@ suite('Completions', () => {
             check('duplicate-template'),
             check('missing-node'),
             check('name-case'),
+            check('style'),
             check('unknown-name'),
         ];
 
