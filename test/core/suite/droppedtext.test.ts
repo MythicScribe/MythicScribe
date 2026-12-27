@@ -22,11 +22,16 @@ suite('dropped-text', () => {
         setSettings(defaultSettings());
     });
 
-    /**
-     * The `dropped-text` Findings of a text, each as the text of its row up to the end of its
-     * range, which is one character, and its message.
-     */
-    function findingsOf(text: string, uri = skillsFile): { upTo: string; message: string }[] {
+    interface Found {
+        /** The text of its range. */
+        on: string;
+        /** The text of its last row up to the end of its range. */
+        upTo: string;
+        message: string;
+    }
+
+    /** The `dropped-text` Findings of a text. */
+    function findingsOf(text: string, uri = skillsFile): Found[] {
         const store = new NodeStore();
         const fileType = datasetsInUse().fileTypes.getNodeFileType(uri);
         assert.ok(fileType, `${uri} is no file of Nodes`);
@@ -36,8 +41,11 @@ suite('dropped-text', () => {
             .findingsOf(uri)
             .filter(({ check }) => check === 'dropped-text')
             .map(({ range: { start, end }, message }) => {
-                assert.deepStrictEqual(end, { ...start, character: start.character + 1 });
-                return { upTo: rows[start.line].substring(0, end.character).trim(), message };
+                const on = rows.slice(start.line, end.line + 1);
+                on.push(on.pop()!.substring(0, end.character));
+                on[0] = on[0].substring(start.character);
+                const upTo = rows[end.line].substring(0, end.character).trim();
+                return { on: on.join('\n'), upTo, message };
             });
     }
 
@@ -53,7 +61,10 @@ suite('dropped-text', () => {
 
     /** Each Finding of a text, as its row up to the parenthesis, then what is lost. */
     function dropped(text: string, uri = skillsFile): string[][] {
-        return findingsOf(text, uri).map(({ upTo, message }) => [upTo, ...lostIn(message)]);
+        return findingsOf(text, uri).map(({ on, upTo, message }) => {
+            assert.match(on, /^[()]$/);
+            return [upTo, ...lostIn(message)];
+        });
     }
 
     const mechanics = (...lines: string[]) =>
@@ -66,6 +77,7 @@ suite('dropped-text', () => {
 
         assert.deepStrictEqual(findingsOf(text), [
             {
+                on: '(',
                 upTo: '- message{m="sad :(',
                 message:
                     'This `(` has no partner, so MythicMobs drops what comes after it: `@self`, ' +
@@ -88,12 +100,17 @@ suite('dropped-text', () => {
         );
     });
 
+    test('on a Mechanic line, a targeter after a stray `&&` is lost too', () => {
+        assert.deepStrictEqual(mechanics('- message{m=:(} && @self'), [
+            ['- message{m=:(', '@self'],
+        ]);
+    });
+
     test('with no word after it that says something to the line, it is none', () => {
         const lines = [
             '- message{m=a :)}',
             '- message{m=a :)} ',
             '- message{m=a :)} some <skill.var.x> words',
-            '- message{m=a :)}@self',
         ];
         for (const line of lines) {
             assert.deepStrictEqual(mechanics(line), [], line);
@@ -228,5 +245,277 @@ suite('dropped-text', () => {
         const fixed = text.substring(0, fix.offset) + fix.text + text.substring(fix.offset);
         assert.match(fixed, /^ {2}# mythicscribe-disable-next-line dropped-text$/m);
         assert.deepStrictEqual(dropped(fixed), []);
+    });
+
+    /** The lines under a key of a Node, as the text of a file. */
+    const textOf = (key: string, ...lines: string[]) =>
+        ['a:', `  ${key}:`, ...lines.map((line) => `  ${line}`)].join('\n');
+    /** What each Finding of a line is on. */
+    const on = (key: 'Skills' | 'Conditions', ...lines: string[]) =>
+        findingsOf(textOf(key, ...lines)).map((found) => found.on);
+
+    suite('a `-` in an entry of an inline list', () => {
+        test('that cuts a name or an argument is one, with what MythicMobs reads', () => {
+            const text = textOf('Skills', '- skill{s=[ - skill:My-Skill ]}');
+            assert.deepStrictEqual(findingsOf(text), [
+                {
+                    on: '-',
+                    upTo: '- skill{s=[ - skill:My-',
+                    message:
+                        'MythicMobs starts an entry of an inline list at each `-` outside braces, ' +
+                        'so it cuts `skill:My-Skill` into `skill:My` and `Skill`. Write it with ' +
+                        'no `-`, also as the name of a metaskill, or write the entry in a ' +
+                        'metaskill and call that one here.',
+                },
+            ]);
+            const trigger = findingsOf(
+                textOf('Skills', '- skill{s=[ - damage{a=1} ~onTimer:-20 ]}')
+            );
+            assert.deepStrictEqual(
+                trigger.map(({ upTo }) => upTo),
+                ['- skill{s=[ - damage{a=1} ~onTimer:-']
+            );
+            assert.match(trigger[0].message, /cuts `~onTimer:-20` into `~onTimer:` and `20`/);
+        });
+
+        test('is one for each word, however many it has', () => {
+            const [found, ...others] = findingsOf(
+                textOf('Skills', '- skill{s=[ - skill:My-Long-Skill{a=1} @self ]}')
+            );
+            assert.deepStrictEqual(others, []);
+            assert.strictEqual(found.upTo, '- skill{s=[ - skill:My-');
+            assert.match(found.message, /into `skill:My`, `Long` and `Skill`\. /);
+        });
+
+        test('in a list of conditions, does not send to a metaskill', () => {
+            const found = findingsOf(
+                textOf('Skills', '- heal{a=1} @PIR{conditions=[ - day cast My-Skill ]}')
+            );
+            assert.deepStrictEqual(
+                found.map(({ upTo }) => upTo),
+                ['- heal{a=1} @PIR{conditions=[ - day cast My-']
+            );
+            assert.match(found[0].message, /into `My` and `Skill`\. Write it with no `-`\.$/);
+        });
+
+        test('in braces, in quotes, or before an entry is none', () => {
+            const lines = [
+                '- skill{s=[ - message{m=a-b} ]}',
+                '- skill{s=[ - message{m="a-b"} - heal{a=-1} @self ]}',
+                "- skill{s=[ - skill:'My-Skill' ]}",
+                '- skill{s=[ - heal{a=1} -damage{a=1} ]}',
+                '- skill{s=[ - heal{a=1} <#>- damage{a=1} <#>-damage{a=1} ]}',
+                '- setblock{m=[ - oak-planks ]}',
+            ];
+            for (const line of lines) {
+                assert.deepStrictEqual(on('Skills', line), [], line);
+            }
+        });
+
+        test('on a line of its own is none', () => {
+            assert.deepStrictEqual(
+                on('Skills', '- skill:My-Skill', '- damage{a=1} @self ~onTimer:-20 =30%-50%'),
+                []
+            );
+            assert.deepStrictEqual(on('Conditions', '- day cast My-Skill'), []);
+        });
+    });
+
+    suite('a part with no space before it', () => {
+        test('is one: a targeter, a trigger, a condition, a chance or a health', () => {
+            assert.deepStrictEqual(findingsOf(textOf('Skills', '- damage{a=1}@self')), [
+                {
+                    on: '@self',
+                    upTo: '- damage{a=1}@self',
+                    message:
+                        '`@self` has no space before it, so MythicMobs drops it. Write a space there.',
+                },
+            ]);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}@Ring{r=5} ~onSpawn'), ['@Ring']);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1} @Ring{r=5}~onSpawn'), ['~onSpawn']);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}0.5', '- damage{a=1}>50%'), [
+                '0.5',
+                '>50%',
+            ]);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}?(day  && night) @self'), [
+                '?(day  && night)',
+            ]);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1} ?(day && night)@self'), ['@self']);
+            assert.deepStrictEqual(on('Skills', '- skill{s=[ - heal{a=1}@self ]}@target'), [
+                '@self',
+                '@target',
+            ]);
+        });
+
+        test('is one after a tab, which is no space', () => {
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}\t@self'), ['@self']);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1} \t@self'), ['@self']);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1} @self\t~onSpawn'), ['~onSpawn']);
+            assert.match(
+                findingsOf(textOf('Skills', '- damage{a=1}\t@self'))[0].message,
+                /^`@self` has a tab and no space before it, .* Write a space in place of the tab\.$/
+            );
+            assert.deepStrictEqual(
+                on('Skills', '- damage{a=1}\t @self', '-\tdamage{a=1}', '- heal{a=1}\t'),
+                []
+            );
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}', '\t\t@self'), []);
+        });
+
+        test('is one after a condition: its value or its action', () => {
+            assert.deepStrictEqual(
+                on('Conditions', '- day{x=1}false', '- (day && night)false', '- day\tfalse'),
+                ['false', 'false', 'false']
+            );
+            assert.deepStrictEqual(
+                on('Conditions', '- (day{x=1}&&(night{x=1})) true', '-\tday true', '- day{x=1},'),
+                []
+            );
+        });
+
+        test('that says nothing to the line is none', () => {
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}some', '- damage{a=1}'), []);
+        });
+    });
+
+    suite('braces after a blank on a Mechanic line', () => {
+        test('are one, of the mechanic, a targeter or a condition after a `?`', () => {
+            assert.deepStrictEqual(findingsOf(textOf('Skills', '- damage {a=1} @self')), [
+                {
+                    on: '{a=1}',
+                    upTo: '- damage {a=1}',
+                    message:
+                        'There is a blank before these braces, so MythicMobs drops them and ' +
+                        '`damage` has no attributes. Write no blank before the `{`.',
+                },
+            ]);
+            assert.deepStrictEqual(
+                on(
+                    'Skills',
+                    '- damage{a=1} ?day {x=1}',
+                    '- damage{a=1} @Ring {r=5; p={a}} ~onSpawn',
+                    '- skill:Foo   {b=1}',
+                    '- damage\t{c=1}',
+                    '- skill{s=[ - heal {d=1} @self ]}'
+                ),
+                ['{x=1}', '{r=5; p={a}}', '{b=1}', '{c=1}', '{d=1}']
+            );
+        });
+
+        test('are one over several rows', () => {
+            assert.deepStrictEqual(on('Skills', '- damage {', '    a=1', '  } @self'), [
+                '{\n      a=1\n    }',
+            ]);
+        });
+
+        test('in a list of conditions or in a group are none', () => {
+            assert.deepStrictEqual(on('Conditions', '- distance {d=5} true'), []);
+            assert.deepStrictEqual(
+                on(
+                    'Skills',
+                    '- damage{a=1} ?(distance {d=5} && day {x=1}) @self',
+                    '- heal{a=1} @PIR{conditions=[ - distance {d=5} true ]}'
+                ),
+                []
+            );
+        });
+
+        test('that are of no object are none', () => {
+            assert.deepStrictEqual(
+                on('Skills', '- {a=1}', '- damage{a=1} 0.5 {x=1}', '- damage {a=1'),
+                []
+            );
+        });
+    });
+
+    suite('conditions joined with no parentheses', () => {
+        const namesOf = (text: string) => {
+            const store = new NodeStore();
+            store.replaceDocument(
+                skillsFile,
+                datasetsInUse().fileTypes.getNodeFileType(skillsFile)!,
+                text
+            );
+            return store
+                .findingsOf(skillsFile)
+                .filter(({ check }) => check === 'unknown-name')
+                .map(({ message }) => /`([^`]+)`/.exec(message)![1]);
+        };
+
+        test('are one, from the operator to the end of the line', () => {
+            assert.deepStrictEqual(findingsOf(textOf('Conditions', '- day && night')), [
+                {
+                    on: '&& night',
+                    upTo: '- day && night',
+                    message:
+                        'MythicMobs joins conditions only in parentheses, so it drops all from ' +
+                        'this `&&` on. Write parentheses around it all, as in `(day && night)`.',
+                },
+            ]);
+            assert.deepStrictEqual(
+                on(
+                    'Conditions',
+                    '- day || night{x=1} true || raining  # a comment',
+                    '- day true && night',
+                    '- (day && night) && raining',
+                    '- day{x=1}&& night',
+                    '- day &&',
+                    '    night true',
+                    '- day true'
+                ),
+                [
+                    '|| night{x=1} true || raining',
+                    '&& night',
+                    '&& raining',
+                    '&& night',
+                    '&&\n      night true',
+                ]
+            );
+        });
+
+        test('are one in an inline list too, up to the end of the entry', () => {
+            assert.deepStrictEqual(
+                on(
+                    'Skills',
+                    '- heal{a=1} @PIR{conditions=[ - day && night - raining || day ]} @self'
+                ),
+                ['&& night', '|| day']
+            );
+        });
+
+        test('are none in parentheses, and after a sign', () => {
+            assert.deepStrictEqual(
+                on('Conditions', '- (day && night) true', '- ( day && (night || raining) )'),
+                []
+            );
+            assert.deepStrictEqual(on('Skills', '- damage{a=1} ?(day && night)'), []);
+        });
+
+        test('what is dropped is no condition: no `unknown-name`, in its braces neither', () => {
+            const line = '- zzzone && zzztwo{conditions=[ - zzzthree ]} || (zzzfour)';
+            assert.deepStrictEqual(namesOf(textOf('Conditions', line, '- zzzfive')), [
+                'zzzone',
+                'zzzfive',
+            ]);
+            assert.deepStrictEqual(namesOf(textOf('Conditions', '- (zzzone && zzztwo)')), [
+                'zzzone',
+                'zzztwo',
+            ]);
+        });
+
+        test('nothing else of what is dropped is one', () => {
+            assert.deepStrictEqual(
+                on('Conditions', '- day && night{x=:(} true', '- day{x=:(} && night true'),
+                ['&& night{x=:(} true', '&& night true']
+            );
+        });
+    });
+
+    test('the Findings of a line come in the order of the text', () => {
+        assert.deepStrictEqual(on('Skills', '- message {m=:(} @Ring{r=1}~onSpawn @self'), [
+            '{m=:(}',
+            '(',
+            '~onSpawn',
+        ]);
     });
 });

@@ -462,7 +462,8 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
     /**
      * Every name that its Mechanic lines give an Object type, in the order of the text: the first
      * word of each entry, each word after a sign, such as `@targeter`, and the same in the lists of
-     * a value.
+     * a value. The conditions after a `&&` or `||` in no parentheses, which MythicMobs drops, are
+     * none.
      */
     readonly objects: readonly LineObject[];
     /**
@@ -648,6 +649,8 @@ interface SkipFrame {
     closer: string;
     /** Where the word that is being skipped starts: after what opens it, a blank or a `,`. */
     wordStart: number;
+    /** Where the braces start, if they are in no word of a list, as in `damage {a=1}`. */
+    looseBraces?: number;
 }
 
 type Frame = ListFrame | ArgsFrame | ValueFrame | SkipFrame;
@@ -674,6 +677,8 @@ class Reader {
     private entryIndent = Infinity;
     /** The parentheses of the entry under the key that is read, for `Listeners.dropped`. */
     private parentheses: Parenthesis[] = [];
+    /** What else MythicMobs drops of the entry, for the same. */
+    private dropped: DroppedText[] = [];
 
     constructor(
         private readonly text: string,
@@ -747,6 +752,9 @@ class Reader {
                 if (char === frame.closer) {
                     this.stack.pop();
                     this.tellPart(char, 'text');
+                    if (frame.looseBraces !== undefined && this.top.kind === 'list') {
+                        this.top.words?.addLooseBraces(frame.looseBraces, this.at + 1);
+                    }
                     return;
                 }
                 if (isSpace(char) || char === ',') {
@@ -777,10 +785,10 @@ class Reader {
     }
 
     /** Opens a skipped part, if the character opens one. */
-    private skipOpened(char: string): boolean {
+    private skipOpened(char: string, looseBraces?: number): boolean {
         const closer = { '{': '}', '[': ']', '"': '"' }[char];
         if (closer) {
-            this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1 });
+            this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1, looseBraces });
             this.tellPart(char, 'text');
         }
         return closer !== undefined;
@@ -805,7 +813,7 @@ class Reader {
 
     /** Goes on with the word that is being read in a list. */
     private readListWord(frame: ListFrame, word: Word, char: string, end: number) {
-        if (char === '{') {
+        if (char === '{' && !frame.words?.isCut) {
             const object = this.objectOf(word, frame);
             this.endWord();
             this.stack.push({ kind: 'args', object, written: [] });
@@ -833,9 +841,7 @@ class Reader {
             this.at = rowEnd(this.text, this.at) - 1;
             return;
         }
-        if (frame.words && this.startsWord()) {
-            frame.words.addWord(this.at);
-        }
+        frame.words?.addWord(this.at, this.startsWord());
         if (char === '(' || char === '|' || char === '&') {
             frame.expectName = true;
             if (char === '(' && frame.group) {
@@ -844,9 +850,11 @@ class Reader {
         } else if (char === ')' && frame.group) {
             this.closeInGroup(frame, frame.group);
         } else if (char === ']' && frame.nested) {
-            frame.words?.end();
+            frame.words?.end(this.at);
             this.stack.pop();
             this.tellPart(char, 'list');
+        } else if (char === '{') {
+            this.skipOpened(char, this.at);
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
         }
@@ -878,7 +886,7 @@ class Reader {
     private startEntry(frame: ListFrame) {
         if (frame.nested) {
             this.tellPart('-', 'list');
-            frame.words?.end();
+            frame.words?.end(this.at);
         } else {
             this.endEntry();
             this.entryIndent = this.at - rowStart(this.text, this.at);
@@ -888,7 +896,9 @@ class Reader {
         frame.expectName = true;
         if (this.listeners.dropped && countsParentheses(frame.type)) {
             const signs = datasetsInUse().objectTypes.signsInEntry(frame.type);
-            frame.words = new WordsOfLine(this.text, frame.type, signs);
+            frame.words = new WordsOfLine(this.text, frame.type, signs, (dropped) =>
+                this.dropped.push(dropped)
+            );
         }
     }
 
@@ -896,11 +906,14 @@ class Reader {
     private endEntry() {
         for (const frame of [...this.stack].reverse()) {
             if (frame.kind === 'list') {
-                frame.words?.end();
+                frame.words?.end(this.at);
                 frame.words = undefined;
             }
         }
-        droppedFor(this.parentheses).forEach((dropped) => this.listeners.dropped?.(dropped));
+        [...this.dropped, ...droppedFor(this.parentheses)]
+            .sort((a, b) => a.start - b.start)
+            .forEach((dropped) => this.listeners.dropped?.(dropped));
+        this.dropped = [];
         this.parentheses = [];
     }
 
@@ -1110,6 +1123,9 @@ class Reader {
     private endWord() {
         const frame = this.top;
         if (frame.kind === 'list' && frame.word) {
+            if (frame.nested) {
+                frame.words?.addWordOfList(frame.word);
+            }
             const object = this.objectOf(frame.word, frame);
             if (object) {
                 frame.objects.push(object);
@@ -1127,9 +1143,12 @@ class Reader {
      * in its entries, in a value one of those that count there. In a list, a word without one names
      * an object of the list's type where a name is expected, or before braces. The number that
      * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority. The
-     * sign of a group names none.
+     * sign of a group names none, nor does a word that MythicMobs drops after a `&&` or a `||`.
      */
     private objectOf(word: Word, list?: ListFrame): LineObject | undefined {
+        if (list?.words?.isCut) {
+            return undefined;
+        }
         if (list?.group) {
             const { sign } = list.group;
             return this.startsEntry(word, list)

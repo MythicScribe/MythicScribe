@@ -130,6 +130,8 @@ The Reader in `mechanicLine.ts` hands `WordsOfLine` where each word of an entry 
 A parenthesis in an entry of an inline list counts in that entry and in each line around it, and is one Finding with the words that all of them lose.
 Its partner is one in the same braces, in any order, or for a `(` outside braces, the `)` there that closes it: MythicMobs only counts them, so one of other braces makes it split the line again, but too late.
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
+`WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and the rest of a line of conditions from the first `&&` or `||` in no parentheses (`dropRest`).
+Of that rest, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), but `findConditionActionLinks` in `links.ts`, which reads the text, still gives the metaskill of a `cast` in it; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 
