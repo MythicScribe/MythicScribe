@@ -985,8 +985,9 @@ interface ValueFrame {
  */
 interface SkipFrame {
     kind: 'skip';
-    /** What closes it: a character, or the place of a quote (`textsByQuote`). */
-    closer: string | number;
+    /** The character that closes it, or, of a text whose quotes are known, where that is. */
+    closer?: string;
+    closesAt?: number;
     /** Where the word that is being skipped starts: after what opens it, a blank or a `,`. */
     wordStart: number;
     /** Where the braces start, if they are in no word of a list, as in `damage {a=1}`. */
@@ -1207,7 +1208,7 @@ class Reader {
         }
         switch (frame.kind) {
             case 'skip':
-                if (char === frame.closer || this.at === frame.closer) {
+                if (char === frame.closer || this.at === frame.closesAt) {
                     this.stack.pop();
                     this.tellPart(char, 'text');
                     this.endSkippedInList(frame);
@@ -1260,7 +1261,7 @@ class Reader {
         const quoted = char === '"' || char === "'" ? this.texts.get(this.at) : undefined;
         if (quoted) {
             const { end, inner } = quoted;
-            this.stack.push({ kind: 'skip', closer: end - 1, wordStart: inner.start });
+            this.stack.push({ kind: 'skip', closesAt: end - 1, wordStart: inner.start });
             return true;
         }
         const closer = CLOSERS.get(char);
