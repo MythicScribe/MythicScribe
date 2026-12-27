@@ -17,6 +17,11 @@ function hoverText<Subject extends unknown[]>(
     return (...subject) => outgoingMarkdown(text(...subject), 'hover');
 }
 
+/** The Markdown as a link to `url`, or as it is when there is none, as a Custom dataset may say. */
+function linked(markdown: string, url: string | undefined): string {
+    return url ? `[${markdown}](${url})` : markdown;
+}
+
 /** The hover of a Node: its description, if it has one, over a rule, then its kind. */
 export const nodeHoverText = hoverText(
     (node: NodeInUse) =>
@@ -34,8 +39,8 @@ function oneMechanicText(mechanic: MythicMechanic): string {
     const mechanicNames = mechanic.name.join(', ');
 
     let text = `
-### [${datasetsInUse().objectTypes.headingOf(mechanic.registry.objectType)}](${mechanic.link})
-[\`${mechanicNames}\`](${mechanic.link})
+### ${linked(datasetsInUse().objectTypes.headingOf(mechanic.registry.objectType), mechanic.link)}
+${linked(`\`${mechanicNames}\``, mechanic.link)}
 
 
 ### Description
@@ -61,9 +66,9 @@ ${mechanic.description}
     if (mechanic.author) {
         text += `\n\n##### Author: ${mechanic.author}\n\n`;
     }
-    text += `---`;
-
-    text += `\n\n[Get More Information By Visiting Its Wiki Page](${mechanic.link})`;
+    if (mechanic.link) {
+        text += `---\n\n${linked('Get More Information By Visiting Its Wiki Page', mechanic.link)}`;
+    }
     return text;
 }
 
@@ -83,8 +88,8 @@ export const attributeHoverText = hoverText((attribute: MythicAttribute) => {
     const attributeNames = attribute.name.join(', ');
 
     return `
-## [Attribute](${attribute.link})
-### [\`${attributeNames}\`](${attribute.link})
+## ${linked('Attribute', attribute.link)}
+### ${linked(`\`${attributeNames}\``, attribute.link)}
 
 #### Type \`${attribute.displayType ?? 'Unknown'}\`
 #### Default \`${attribute.default_value}\`
@@ -100,7 +105,7 @@ export const optionHoverText = hoverText((title: string, schemaElement: SchemaEl
     const defaultLine =
         schemaElement.default !== undefined ? `\n#### Default ${schemaElement.default}\n` : '';
     return `
-## [${title}](${schemaElement.link})
+## ${linked(title, schemaElement.link)}
 ${aliasLine(schemaElement)}${defaultLine}
 ${schemaElement.description ? schemaElement.description : 'No description provided.'}
 

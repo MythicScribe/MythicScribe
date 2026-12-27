@@ -307,7 +307,7 @@ suite('What is at an offset, and its hover', () => {
     suite('on a key', () => {
         test('the hover of an Alias is that of its option, with its name', () => {
             const text = hoverText('Zed:\n  Armo|ur:\n    Helmet: x');
-            assert.match(text, /## \[Armour\]/);
+            assert.match(text, /^## Armour$/m);
             assert.match(text, /Alias of `Armor`/);
             assert.match(text, /What the mob wears/);
         });
