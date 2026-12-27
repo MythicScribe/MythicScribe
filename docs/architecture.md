@@ -190,7 +190,7 @@ MythicMobs finds a key by the name it asks for: the key spelled so, else the fir
 - The top-level options of a Node that `readNodes` keeps, the variables of a mob and the `where` of a Composed Enum: it finds them in the `keys` of the `FileText`.
 
 A name that the user chooses is another name in another case: a Node, a key below `<name>`, a name that an Enum lists, and the variables of a mob, which are Options with `ofUser`.
-The Datasets do not say which files a plugin reads by the exact key alone, so every file is read in this way.
+The Datasets do not say which files a plugin reads by the exact key alone, so every file is read in this way, and the `style` on a key says what to write and not whether the plugin reads it.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 

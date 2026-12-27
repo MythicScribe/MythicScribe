@@ -712,7 +712,7 @@
                 "error"
               ],
               "default": "information",
-              "markdownDescription": "A spelling that MythicMobs accepts but that is bad practice, such as a `-` with no space after it. `information` is suggested: the line works."
+              "markdownDescription": "A spelling that is bad practice, such as a `-` with no space after it. `information` is suggested: MythicMobs reads nearly all of them."
             }
           },
           "default": {
