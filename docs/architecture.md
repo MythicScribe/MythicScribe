@@ -72,6 +72,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which file does a tool's icon give, if its `data:` URI decodes to a PNG or an SVG?            | `externalToolIconFile` in `datasets/externalTools.ts`     |
 | Can the server load this file, and does another text of it say the same?                      | `readYaml` and `differenceOf` in `whatFileSays.ts`        |
 | What does the formatter make of this file?                                                    | `formattedText` in `formatter.ts`                         |
+| How is a collection in `[ ]` or `{ }` laid out, comments included?                            | `FlowRows` in `flowRows.ts`                               |
 | Where does a Mechanic line break into rows, and how deep is each?                             | `rowsOfValue` in `mechanicLineLayout.ts`                  |
 | Where are the brackets, `=`, `;` and entries of a Mechanic line, but those in a text?         | `partsOfLine` in `mechanicLine.ts`                        |
 | Which stretches of a Mechanic line are texts in quotes, for its layout?                       | `quotedTexts` in `mechanicLine.ts`                        |
@@ -294,7 +295,7 @@ The `detail` of a completion, and any documentation given as a plain string, are
 
 Providers register once, in `src/common/providers/registerProviders.ts`, and answer only for MythicMobs files.
 
-## The formatter: `formatter.ts`, `mechanicLineLayout.ts`, `whatFileSays.ts`
+## The formatter: `formatter.ts`, `flowRows.ts`, `mechanicLineLayout.ts`, `whatFileSays.ts`
 
 `formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment: that module takes the ` #` of `"Wave #1"` for one, as it reads a row and not the YAML around it, and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
 

@@ -7,6 +7,7 @@
 import type { CST } from 'yaml';
 import type { FileTypeInfo } from '@core/fileType';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
+import { blanks, FlowRows, Spacing } from '@core/flowRows';
 import { linesOfKeys, type LinesOfKey } from '@core/mechanicLine';
 import { rowsOfValue } from '@core/mechanicLineLayout';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
@@ -84,10 +85,8 @@ class Layout {
     private hasText = false;
     /** Whether a blank row does not go after the last text: a key with no value, or a `|+`. */
     private keepsEnd = false;
-    /** The row breaks since the last text or comment. */
-    private breaks = 1;
-    /** The blanks since the last text, comment or row break. */
-    private gap = 0;
+    /** As after a row break: the file starts a row. */
+    private readonly spacing = new Spacing(1);
 
     constructor(
         private readonly reading: YamlReading,
@@ -157,8 +156,7 @@ class Layout {
 
     private textAdded(): void {
         this.glue = undefined;
-        this.breaks = 0;
-        this.gap = 0;
+        this.spacing.reset();
     }
 
     /**
@@ -166,9 +164,9 @@ class Layout {
      * stay, unless it is of the comments that start the file.
      */
     private addBlankRow(): void {
-        if (this.breaks > 1 && this.rows.length > 0) {
+        if (this.spacing.breaks > 1 && this.rows.length > 0) {
             const isBelowComment = this.hasText && this.rows.at(-1)!.kind === 'comment';
-            const count = isBelowComment ? this.breaks - 1 : 1;
+            const count = isBelowComment ? this.spacing.breaks - 1 : 1;
             for (let i = 0; i < count; i++) {
                 this.rows.push(BLANK_ROW);
             }
@@ -181,13 +179,10 @@ class Layout {
      */
     private addTrivia(tokens: CST.SourceToken[] = [], column = 0): boolean {
         let hasProperties = false;
-        for (const { type, source, offset } of tokens) {
-            if (type === 'newline') {
-                this.breaks++;
-                this.gap = 0;
-            } else if (type === 'space') {
-                this.gap = source.length;
-            } else if (type === 'comment') {
+        for (const token of tokens) {
+            const { type, source, offset } = token;
+            this.spacing.count(token);
+            if (type === 'comment') {
                 this.addComment(source.trimEnd(), offset);
             } else if (type === 'anchor' || type === 'tag') {
                 this.addText(source, column, offset);
@@ -201,8 +196,8 @@ class Layout {
     }
 
     private addComment(text: string, offset: number): void {
-        if (this.breaks === 0) {
-            this.rows[this.rows.length - 1].text += blanks(this.gap) + text;
+        if (this.spacing.breaks === 0) {
+            this.rows[this.rows.length - 1].text += this.spacing.blanks + text;
         } else {
             this.addBlankRow();
             const written = this.columnOf(offset);
@@ -369,7 +364,7 @@ class Layout {
         for (const text of rows) {
             row.text += `\n${text.length > written ? blanks(column) + text.substring(written) : ''}`;
         }
-        this.breaks = 1;
+        this.spacing.breaks = 1;
         this.keepsEnd = header.source.includes('+');
     }
 
@@ -446,10 +441,6 @@ const SIGN_TYPES = { '-': 'seq-item-ind', '?': 'explicit-key-ind', ':': 'map-val
 
 const BLANK_ROW: Row = { kind: 'blank', text: '', written: 0, column: 0 };
 
-function blanks(count: number): string {
-    return ' '.repeat(count);
-}
-
 /**
  * A row whose text in quotes goes on over other rows, which stay as written unless one of them is
  * not deeper than the key: YAML would then end the value there. All of them move together.
@@ -505,78 +496,4 @@ function columnOfComment(written: number, before?: Row, next?: Row): number {
         }
     }
     return column;
-}
-
-/** The rows of a collection in brackets, as they are read. */
-class FlowRows {
-    /** Each item and comment on a row of its own, an item with the comment after it. */
-    private readonly rows: { text: string; comment: string; isItem: boolean }[] = [];
-    private readonly opening: { text: string; comment: string };
-    private breaks = 0;
-    private gap = 0;
-    /** Whether an item, a comment or a blank row asks for a row each. */
-    private isSpread = false;
-
-    constructor(bracket: string) {
-        this.opening = { text: bracket, comment: '' };
-    }
-
-    addItem(text: string): void {
-        this.addBlankRow();
-        this.rows.push({ text, comment: '', isItem: true });
-        this.isSpread ||= rowsOf(text).length > 1;
-        this.breaks = 0;
-    }
-
-    /** As the one of `Layout`. */
-    addTrivia(tokens: CST.SourceToken[]): string {
-        const properties: string[] = [];
-        for (const { type, source } of tokens) {
-            if (type === 'newline') {
-                this.breaks++;
-                this.gap = 0;
-            } else if (type === 'space') {
-                this.gap = source.length;
-            } else if (type === 'comment') {
-                this.addComment(source.trimEnd());
-            } else if (type === 'anchor' || type === 'tag') {
-                properties.push(source);
-            }
-        }
-        return properties.join(' ');
-    }
-
-    private addComment(text: string): void {
-        const row = this.rows.at(-1) ?? this.opening;
-        if (this.breaks === 0 && row.comment === '') {
-            row.comment = blanks(this.gap) + text;
-        } else {
-            this.addBlankRow();
-            this.rows.push({ text, comment: '', isItem: false });
-        }
-        this.isSpread = true;
-        this.breaks = 0;
-    }
-
-    private addBlankRow(): void {
-        if (this.breaks > 1) {
-            this.rows.push({ text: '', comment: '', isItem: false });
-            this.isSpread = true;
-        }
-    }
-
-    text(closing: string, key: number, column: number): string {
-        const last = this.rows.map(({ isItem }) => isItem).lastIndexOf(true);
-        const written = this.rows.map(({ text, comment, isItem }, index) => {
-            return text + (isItem && index < last ? ',' : '') + comment;
-        });
-        const opening = this.opening.text + this.opening.comment;
-        if (!this.isSpread) {
-            return written.length === 0
-                ? opening + closing
-                : `${opening} ${written.join(' ')} ${closing}`;
-        }
-        const rows = written.map((text) => (text === '' ? '' : blanks(column) + text));
-        return [opening, ...rows, blanks(key) + closing].join('\n');
-    }
 }
