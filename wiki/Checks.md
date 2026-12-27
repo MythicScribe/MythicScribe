@@ -59,7 +59,7 @@ It shows on four more spellings:
 | `skill{s=[ - skill:My-Skill ]}`, `skill{s=[ - damage{a=1} ~onTimer:-20 ]}` | It starts an entry of an inline list at each `-` outside braces, so it reads `skill:My` and `Skill` | A name with no `-`, or the entry in a metaskill that you call there. On a line of its own the `-` is fine |
 | `- day && night` in a list of conditions | It joins conditions only in parentheses, so `day` is the only one | `- (day && night)` |
 
-The names after a `&&` or `||` in no parentheses are no conditions to MythicMobs, so they are never an `unknown-name`.
+The names after a `&&` or `||` in no parentheses are no conditions to MythicMobs, so they are never an `unknown-name`, nor is the metaskill after a `cast` there a `missing-node`.
 
 In an inline skill, `<#>` before the `-` of an entry comments it out, as in `skill{s=[ - message{m=a} <#> - oldthing{a=1} ]}`: MythicMobs drops the entry up to the next `-` or `<#>` outside braces and quotes, so no Check reads it. It works with spaces or a row break between the two, not with a blank row between the entry and the next one, nor in a list of conditions such as `conditions=[ ... ]`: in both, MythicMobs uses the entry, and the Checks read it.
 

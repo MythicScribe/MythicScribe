@@ -15,6 +15,7 @@ import {
     opensCommentRow,
     rowStart,
     rowsOf,
+    type TextPlace,
     type Word,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
@@ -431,8 +432,12 @@ function findSkillLinks(objects: readonly LineObject[]): Link[] {
     });
 }
 
-/** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
-function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Link[] {
+/**
+ * `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word, and
+ * not in what MythicMobs drops, as after the `&&` of `day && night cast Name`.
+ */
+function findConditionActionLinks(file: FileText): Link[] {
+    const { blanked: text, listsOfLines, droppedTexts } = file;
     const { conditionActions, enums } = datasetsInUse();
     const actions = conditionActions
         .names()
@@ -444,7 +449,9 @@ function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Li
     const regex = new RegExp(`(?<=\\s)(${escaped.join('|')})[ \\t]+([\\w-]+)`, 'gi');
     const conditions = listsOfLines.filter(({ lines }) => lines === 'condition');
     return [...text.matchAll(regex)].flatMap((match) => {
-        if (!conditions.some(({ start, end }) => start <= match.index && match.index < end)) {
+        const holdsAction = ({ start, end }: TextPlace) =>
+            start <= match.index && match.index < end;
+        if (!conditions.some(holdsAction) || droppedTexts.some(holdsAction)) {
             return [];
         }
         const start = match.index + match[0].length - match[2].length;

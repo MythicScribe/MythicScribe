@@ -661,6 +661,21 @@ suite('Links', () => {
             );
         });
 
+        test('what an action casts after a `&&` that MythicMobs drops is no Link', () => {
+            assert.deepStrictEqual(
+                links(
+                    skills,
+                    'a:',
+                    '  Conditions:',
+                    '  - incombat && night cast Fire',
+                    '  - incombat true || night CAST Fire',
+                    '  - (incombat && night cast Ice)',
+                    '  - incombat cast Fire'
+                ),
+                ['conditionAction metaskill Ice', 'conditionAction metaskill Fire']
+            );
+        });
+
         test('a list of thousands of conditions, each with an action, is read at once', () => {
             const row = '  - incombat true cast Fire';
             const text = ['a:', '  Conditions:', ...Array<string>(5000).fill(row)].join('\n');
