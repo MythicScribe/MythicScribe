@@ -424,6 +424,29 @@ function textsByQuote(text: string, written: string, start: number, end: number)
     return texts;
 }
 
+/**
+ * Where the `\\` of each `\\"` is, from `start` to `end`, in an entry that is a scalar in the `"` of
+ * YAML: YAML takes it away, so it is no part of the line. `written`: see {@link Reader}.
+ */
+function escapesIn(text: string, written: string, start: number, end: number): ReadonlySet<number> {
+    const escapes = new Set<number>();
+    if (!text.substring(start, end).includes('\\"')) {
+        return escapes;
+    }
+    for (const line of linesIn(text, start, end)) {
+        const value =
+            line.start + BEFORE_LINE.exec(written.substring(line.start, line.end))![0].length;
+        if (written[value] !== '"' || text[value] === '"') {
+            continue;
+        }
+        let at = text.indexOf('\\"', value);
+        for (; at !== -1 && at < line.end; at = text.indexOf('\\"', at + 1)) {
+            escapes.add(at);
+        }
+    }
+    return escapes;
+}
+
 /** The lines from `start` to `end`, where no key is: an entry with all its rows each, but the first. */
 function linesIn(text: string, start: number, end: number): TextPlace[] {
     const lines: TextPlace[] = [];
@@ -977,6 +1000,8 @@ class Reader {
     private commentedOut?: { end: number; list: ListFrame };
     /** The texts in quotes of its lines, found before they are read. */
     private readonly texts: TextsByQuote;
+    /** The characters of its lines that YAML takes away: see {@link escapesIn}. */
+    private readonly escapes: ReadonlySet<number>;
 
     constructor(
         private readonly text: string,
@@ -999,6 +1024,7 @@ class Reader {
         this.stack = [this.rootFrame()];
         this.at = start;
         this.texts = textsByQuote(text, written, start, end);
+        this.escapes = escapesIn(text, written, start, end);
         if (listeners.dropped && pairsQuotes(lines)) {
             this.droppedForQuotes = droppedForQuotes(written, text, start, end);
         }
@@ -1006,13 +1032,14 @@ class Reader {
 
     /** Where the word at the offset ends. */
     endOfWord(offset: number): number {
-        const { text, texts } = this;
+        const { text, texts, escapes } = this;
         let end = offset;
         while (
             end < text.length &&
             !isSpace(text[end]) &&
             !STOPS.has(text[end]) &&
-            !texts.has(end)
+            !texts.has(end) &&
+            !escapes.has(end)
         ) {
             end++;
         }
@@ -1042,7 +1069,7 @@ class Reader {
             const char = this.text[this.at];
             if (char === '\n') {
                 this.newRow(end);
-            } else {
+            } else if (!this.escapes.has(this.at)) {
                 this.read(char, end);
             }
         }
@@ -1275,7 +1302,8 @@ class Reader {
             this.tellPart(char, 'attributes');
             return;
         }
-        const blanks = blanksReadBefore(this.written, this.at);
+        const start = this.escapes.has(this.at - 1) ? this.at - 1 : this.at;
+        const blanks = blanksReadBefore(this.written, start);
         frame.words?.addWord(this.at, blanks);
         if (frame.after) {
             frame.after.words += blanks.split(' ').length - 1;

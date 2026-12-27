@@ -375,9 +375,9 @@ export class WordsOfLine {
         return this.signs.find(({ sign }) => word.startsWith(sign))?.sign;
     }
 
-    /** The word at the offset, up to a blank, a quote or a `]`. */
+    /** The word at the offset, up to a blank, a quote, also one written `\\"`, or a `]`. */
     private writtenAt(start: number): string {
-        return /^[^\s'"\]]*/.exec(this.text.substring(start))![0];
+        return /^(?:[^\s'"\]\\]|\\(?!"))*/.exec(this.text.substring(start))![0];
     }
 
     private saysToMechanic(word: string): boolean {

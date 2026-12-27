@@ -119,6 +119,30 @@ suite('An entry in quotes', () => {
         );
     });
 
+    test('a `\\"` outside a value is a quote as without its `"`', () => {
+        const entries = [
+            ['Skills', 'skill:"Foo-Bar" @self'],
+            ['Skills', 'message{m=a} @self"x"'],
+            ['Skills', 'message{m=a} @zzzone "b" ~onSpawn'],
+            ['Skills', 'message{m=a} @self{x="1"} ~onTimer:"20"'],
+            ['Skills', 'message{"m"=a;"b"} @self'],
+            ['Skills', 'message{m=a}@self"x"'],
+            ['Skills', 'skill{s=[ - "message{m=Hi} @self" ]}'],
+            ['Skills', 'skill{s=[ - heal"a" - "heal @zzzone" @self - y <#> - "a - b" - z ]}'],
+            ['Skills', 'skill{s=[ - heal{a=1} "@self - zzzone'],
+            ['Conditions', 'day "1" cast Gone'],
+            ['Conditions', '(day "a" cast Gone && "night") true'],
+        ];
+        for (const [key, entry] of entries) {
+            assert.deepStrictEqual(
+                readUnder(key, `- "${entry.replaceAll('"', '\\"')}"`),
+                readUnder(key, `- ${entry}`),
+                entry
+            );
+        }
+        assert.deepStrictEqual(read('- "skill:\\"Foo-Bar\\""').findings, []);
+    });
+
     test('is read with its quote where that does not close on its row, or more follows it', () => {
         for (const lines of [
             [`- 'message{m=Hi} @self`],
