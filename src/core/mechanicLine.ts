@@ -480,15 +480,6 @@ function openList(
 /** What a file type gives the reading of its text: its Schema, and its keys of Mechanic lines. */
 type LinesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
 
-/** A list of Mechanic lines: the rows under a key that holds them, up to the next key. */
-interface ListOfLines {
-    /** The Object type of its entries. */
-    lines: ObjectTypeId;
-    /** Where it starts, at the end of the key's row, and where it ends, at the next key's row. */
-    start: number;
-    end: number;
-}
-
 /**
  * A word of the value of an attribute, as `readMechanicLine` says it (`valueWordStart`), up to the
  * first blank, where a blank, a `,` or the end of the value ends it.
@@ -498,6 +489,12 @@ interface ValueWord extends Word {
     startsEntry: boolean;
     /** What the dataset says about its attribute, if it knows the object and the name. */
     attribute?: MythicAttribute;
+}
+
+/** The word after a condition action, as `Foo` in `day 5 cast Foo`. */
+interface ActionArgument extends Word {
+    /** The Enum that it is a value of, if the Datasets say one of the action. */
+    argumentEnum?: string;
 }
 
 /**
@@ -534,8 +531,11 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * not close is left out.
      */
     readonly attributes: readonly ObjectAttributes[];
-    /** Each list of Mechanic lines, in the order of the text. */
-    readonly listsOfLines: readonly ListOfLines[];
+    /**
+     * The argument of each condition action of its Mechanic lines, in the order of the text: `Foo`
+     * of `day cast Foo`. An inline skill is none: what it holds is in the rest.
+     */
+    readonly actionArguments: readonly ActionArgument[];
     /**
      * Each word of the value of an attribute that a blank, a `,` or the end of the value ends, in
      * the order of the text: on the Mechanic lines, and wherever else `readMechanicLine` reads a
@@ -575,7 +575,7 @@ export function fileTextOf<T extends LinesFileType>(
         keys: findKeys(blanked, fileType.schema ?? {}, { nodes }),
         objects: [] as LineObject[],
         attributes: [] as ObjectAttributes[],
-        listsOfLines: [] as ListOfLines[],
+        actionArguments: [] as ActionArgument[],
         valueWords: [] as ValueWord[],
         droppedTexts: [] as DroppedText[],
         badStyles: [] as PlacedBadStyle[],
@@ -599,6 +599,7 @@ export function fileTextOf<T extends LinesFileType>(
         ...ofValues,
         object: (object) => file.objects.push(object),
         braces: (object) => file.attributes.push(object),
+        actionArgument: (argument) => file.actionArguments.push(argument),
         dropped: (dropped) => file.droppedTexts.push(dropped),
         badStyle: (badStyle) => {
             const under = key ? [...keysAbove(key), startOf(key)] : [];
@@ -625,11 +626,7 @@ export function fileTextOf<T extends LinesFileType>(
         }
         read(row + key.end + 1, endOfRow);
         const lines = linesOf(key.name, () => spellings(key.line));
-        const end = rowOfKey(file.keys[index + 1]);
-        if (lines) {
-            file.listsOfLines.push({ lines, start: endOfRow, end });
-        }
-        read(endOfRow, end, lines, key);
+        read(endOfRow, rowOfKey(file.keys[index + 1]), lines, key);
     });
     file.blanked = blankPlaces(blanked, commentedOut);
     return file;
@@ -697,6 +694,13 @@ interface AfterCondition {
     words: number;
     /** The action, the first word or the second one, and the Enum that its argument is a value of. */
     action?: { word: number; argumentEnum?: string };
+}
+
+/** Whether an action is just before the word that is read, which is then its argument. */
+function isAfterAction(
+    after: AfterCondition | undefined
+): after is AfterCondition & Required<Pick<AfterCondition, 'action'>> {
+    return after?.action !== undefined && after.action.word === after.words - 1;
 }
 
 /** A list of entries: the lines under a key, a list in a value, or the skill that a condition casts. */
@@ -781,6 +785,8 @@ interface Listeners {
     braces?: (object: ObjectAttributes) => void;
     /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
     valueWord?: (word: ValueWord) => void;
+    /** The argument of each condition action that has one, but an inline skill. */
+    actionArgument?: (argument: ActionArgument) => void;
     /** Each part of the line. The dash of an entry commented out is at the `<#>` before it. */
     part?: (part: LinePart) => void;
     /** What makes MythicMobs drop a part of an entry, once the entry under the key ends. */
@@ -1143,23 +1149,30 @@ class Reader {
      * dashes of the skill.
      */
     private isCastBefore({ nested, after }: ListFrame): boolean {
-        return (
-            !nested &&
-            after?.action !== undefined &&
-            after.action.word === after.words - 1 &&
-            takesAnyMetaskill(after.action.argumentEnum)
-        );
+        return !nested && isAfterAction(after) && takesAnyMetaskill(after.action.argumentEnum);
     }
 
-    /** Reads a word after a condition that names none: the value of the condition, or its action. */
+    /**
+     * Reads a word after a condition that names none: the value of the condition, its action, or the
+     * argument of that. What is joined to an argument, as the braces of `cast Foo{a=1}`, is part of
+     * it to MythicMobs, but for what ends the condition in a group or a list.
+     */
     private readAfterCondition(after: AfterCondition, { text, start }: Word) {
-        const { conditionActions } = datasetsInUse();
         const next = this.text.charAt(start + text.length);
-        if (
+        const endsHere = next === '' || isSpace(next);
+        if (!blanksReadBefore(this.written, start).endsWith(' ')) {
+            return;
+        }
+        const { conditionActions } = datasetsInUse();
+        if (isAfterAction(after)) {
+            if (endsHere || ')]&|'.includes(next)) {
+                const { argumentEnum } = after.action;
+                this.ofObjects.actionArgument?.({ text, start, argumentEnum });
+            }
+        } else if (
             !after.action &&
             (after.words === 1 || after.words === 2) &&
-            blanksReadBefore(this.written, start).endsWith(' ') &&
-            (next === '' || isSpace(next)) &&
+            endsHere &&
             conditionActions.has(text)
         ) {
             const argumentEnum = conditionActions.argumentEnum(text);

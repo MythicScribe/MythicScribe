@@ -2,7 +2,7 @@
  * The formatter: from the text of a config file to the same file laid out, from its YAML tokens.
  * It puts each key and entry in the column of its section, leaves one blank row where there were
  * several, breaks each Mechanic line into its rows (`mechanicLineLayout.ts`), writes right what the
- * Check `style` reports, and keeps each comment and each text in quotes as written.
+ * Check `style` reports, and keeps each comment, plain key and text in quotes as written.
  */
 import type { CST } from 'yaml';
 import type { FileTypeInfo } from '@core/fileType';
@@ -85,6 +85,8 @@ interface ValuePlace {
     written: number;
     /** Whether a dash is before it: the first row of a section is then on the row of the dash. */
     isEntry?: boolean;
+    /** Whether it is itself a key, after a `?`. */
+    isKey?: boolean;
     /** What the entries of a list here are, if they are Mechanic lines. */
     lines?: ObjectTypeId;
 }
@@ -255,11 +257,7 @@ class Layout {
             case 'scalar':
             case 'single-quoted-scalar':
             case 'double-quoted-scalar':
-                this.addText(
-                    this.scalarText(token, place.key, place.lines),
-                    place.column,
-                    token.offset
-                );
+                this.addText(this.scalarText(token, place), place.column, token.offset);
                 this.addTrivia(token.end);
         }
         this.glue = undefined;
@@ -307,8 +305,14 @@ class Layout {
         this.addText(sign, column, offset);
         this.glue = ' ';
         const written = this.columnOf(offset);
-        const place = { key: column, column: column + 2, written, isEntry: true, lines };
-        this.addValue(tokens.slice(at + 1), value, place);
+        this.addValue(tokens.slice(at + 1), value, {
+            key: column,
+            column: column + 2,
+            written,
+            isEntry: true,
+            isKey: sign === '?',
+            lines,
+        });
     }
 
     private addPair({ start, key, sep, value }: Item, column: number): void {
@@ -337,25 +341,32 @@ class Layout {
     }
 
     private keyText(key: CST.Token, column: number): string {
-        const text = this.inlineText(key, column);
+        const text =
+            key.type === 'flow-collection'
+                ? this.flowText(key, column)
+                : this.scalarText(key as CST.FlowScalar, { key: column, isKey: true });
         // The name of an alias can end with a `:`.
         return key.type === 'alias' ? `${text} ` : text;
     }
 
-    /** The text of a scalar, or of a collection in brackets, whose key is in the column. */
+    /** The text of a part of a collection in brackets, whose key is in the column. */
     private inlineText(token: CST.Token, column: number): string {
         return token.type === 'flow-collection'
             ? this.flowText(token, column)
-            : this.scalarText(token as CST.FlowScalar, column);
+            : this.scalarText(token as CST.FlowScalar, { key: column });
     }
 
+    /** A text in quotes and a key stay as written: a change of layout would change the key. */
     private scalarText(
         { type, source }: CST.FlowScalar,
-        key: number,
-        lines?: ObjectTypeId
+        { key, isKey, lines }: Pick<ValuePlace, 'key' | 'isKey' | 'lines'>
     ): string {
+        const written = rowsOf(source).join('\n');
         if (type !== 'scalar') {
-            return rowsOf(source).join('\n');
+            return written;
+        }
+        if (isKey) {
+            return movedRightOf(key, written, this.step);
         }
         return rowsOfValue(source, this.nodes, lines)
             .map(({ text, depth }, index) =>
@@ -449,8 +460,8 @@ const SIGN_TYPES = { '-': 'seq-item-ind', '?': 'explicit-key-ind', ':': 'map-val
 const BLANK_ROW: Row = { kind: 'blank', text: '', written: 0, column: 0 };
 
 /**
- * A row whose text in quotes goes on over other rows, which stay as written unless one of them is
- * not deeper than the key: YAML would then end the value there. All of them move together.
+ * A text whose other rows stay as written, as in quotes or in a key, unless one of them is not
+ * deeper than the key: YAML would then end the text there. All of them move together.
  */
 function movedRightOf(key: number, text: string, step: number): string {
     const [first, ...others] = rowsOf(text);

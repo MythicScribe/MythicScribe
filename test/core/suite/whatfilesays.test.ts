@@ -71,6 +71,37 @@ const CHANGED_VALUES: Record<string, [string[], string[]]> = {
     ],
 };
 
+/**
+ * Rows with a value on its own row below a comment, each with the same said without comments.
+ * SnakeYAML 2.2 reads the two alike.
+ */
+const VALUES_BELOW_A_COMMENT: Record<string, [string[], string[]]> = {
+    'below a comment level with the key, a key next': [
+        ['A:', '#c', '  x', 'b: 1'],
+        ['A: x', 'b: 1'],
+    ],
+    'below a comment level with the key, a `? ` key next': [
+        ['A:', '#c', '  x', '? b', ': 1'],
+        ['A: x', 'b: 1'],
+    ],
+    'in a nested section': [
+        ['Zed:', '  A:', '  #c', '    x', '  ? b', '  : 1', 'C: 2'],
+        ['Zed:', '  A: x', '  b: 1', 'C: 2'],
+    ],
+    'below two comments': [
+        ['Zed:', '  A:', '  #c', '', '  #d', '    x', '  ? b', '  : 1'],
+        ['Zed:', '  A: x', '  b: 1'],
+    ],
+    'below a comment left of the key': [
+        ['Zed:', '  A:', '#c', '    x', '  ? b', '  : 1'],
+        ['Zed:', '  A: x', '  b: 1'],
+    ],
+    'of an entry of a list': [
+        ['A:', '  -', '#c', '    x', '  - b'],
+        ['A:', '  - x', '  - b'],
+    ],
+};
+
 /** The row, from 1, that keeps the server from loading the text, if one does. */
 function unloadable(...rows: string[]): number | undefined {
     const text = rows.join('\n');
@@ -320,6 +351,13 @@ suite('What a file says', () => {
             );
         });
 
+        for (const [place, [rows, said]] of Object.entries(VALUES_BELOW_A_COMMENT)) {
+            test(`a value on its own row, ${place}`, () => {
+                assert.strictEqual(unloadable(...rows), undefined);
+                assert.strictEqual(differs(said, rows), undefined);
+            });
+        }
+
         test('an empty file, and one of comments', () => {
             assert.strictEqual(unloadable(''), undefined);
             assert.strictEqual(unloadable('# nothing yet'), undefined);
@@ -332,6 +370,10 @@ suite('What a file says', () => {
                 unloadable('Zed:', '  Skills:', "  - 'delay 5'", '      - delay 6', '  Health: 20'),
                 4
             );
+        });
+
+        test('an entry left of the value above it, which is on its own row below a comment', () => {
+            assert.strictEqual(unloadable('A:', '#c', '  x', '- b'), 4);
         });
 
         test('a bracket or a quote that is never closed', () => {
