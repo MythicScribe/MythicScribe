@@ -54,6 +54,8 @@ export interface SearchOptions {
 export interface SchemaKey {
     name: string;
     line: number;
+    /** The line of the key that it is under. None for a top-level key. */
+    section?: number;
     /** Where the text of its line starts: the key, or the dash of a list entry before it. */
     indent: number;
     /** Where the name starts and ends on its line. */
@@ -416,10 +418,14 @@ function walk(
     return stack;
 }
 
-function toSchemaKey(line: number, read: YamlLine, frame: Frame): SchemaKey {
+/** The key of a line, from the frames that the line ends with. */
+function toSchemaKey(line: number, read: YamlLine, stack: Frame[]): SchemaKey {
+    const frame = stack[stack.length - 1];
+    const keysAbove = stack.slice(0, -1).filter(({ name }) => name !== undefined);
     return {
         name: read.key!.name,
         line,
+        section: keysAbove.at(-1)?.line,
         indent: read.indent,
         start: read.key!.start,
         end: read.key!.end,
@@ -447,7 +453,7 @@ export function findElement(
         const frame = stack[stack.length - 1];
         found = read.key
             ? {
-                  key: toSchemaKey(at, read, frame),
+                  key: toSchemaKey(at, read, stack),
                   element: frame.element,
                   offered: frame.offered,
                   valueStart: read.key.end + 1,
@@ -462,7 +468,7 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions): 
     const keys: SchemaKey[] = [];
     walk(rowsOf(text), rootFrame(schema, options, text), Infinity, (at, read, stack) => {
         if (read.key) {
-            keys.push(toSchemaKey(at, read, stack[stack.length - 1]));
+            keys.push(toSchemaKey(at, read, stack));
         }
     });
     return keys;
@@ -502,7 +508,7 @@ export function findOptionValues(
             const written = writtenFrom(rows[at], read.key.end + 1, starts[at]);
             const scalar = scalarOf(written);
             byLine.set(at, {
-                key: toSchemaKey(at, read, frame),
+                key: toSchemaKey(at, read, stack),
                 values: flowListOf(written) ?? (scalar ? [scalar] : []),
             });
             return;

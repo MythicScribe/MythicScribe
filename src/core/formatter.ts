@@ -1,17 +1,19 @@
 /**
  * The formatter: from the text of a config file to the same file laid out, from its YAML tokens.
  * It puts each key and entry in the column of its section, leaves one blank row where there were
- * several, breaks each Mechanic line into its rows (`mechanicLineLayout.ts`), and keeps each
- * comment and each text in quotes as written.
+ * several, breaks each Mechanic line into its rows (`mechanicLineLayout.ts`), writes right what the
+ * Check `style` reports, and keeps each comment and each text in quotes as written.
  */
 import type { CST } from 'yaml';
 import type { FileTypeInfo } from '@core/fileType';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { blanks, FlowRows, Spacing } from '@core/flowRows';
-import { linesOfKeys, type LinesOfKey } from '@core/mechanicLine';
+import type { PlacedBadStyle } from '@core/badStyle';
+import { silencedRows } from '@core/checks';
+import { fileTextOf, linesOfKeys, type LinesOfKey } from '@core/mechanicLine';
 import { rowsOfValue } from '@core/mechanicLineLayout';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
-import { rowsOf, rowStart, unquoted } from '@core/textPlaces';
+import { isParsingOff, rangesOf, rowsOf, rowStart, unquoted } from '@core/textPlaces';
 import { formattedSafely, type YamlReading } from '@core/whatFileSays';
 
 /** What the formatter is told of a file besides its text. */
@@ -20,7 +22,7 @@ export interface FormatOptions {
     uri: string;
     /** The columns of one indent. */
     indent: number;
-    fileType?: Pick<FileTypeInfo, 'lineKeys'> | null;
+    fileType?: Pick<FileTypeInfo, 'schema' | 'lineKeys'> | null;
     nodes: NodesInUse;
 }
 
@@ -29,10 +31,25 @@ export interface FormatOptions {
  * server cannot load the file or the formatted one would say something else.
  */
 export function formattedText(text: string, options: FormatOptions): string {
-    return (
-        formattedSafely(text, options.uri, (reading) => new Layout(reading, options).formatted()) ??
-        text
+    const formatted = formattedSafely(
+        text,
+        options.uri,
+        (reading) => new Layout(reading, options).formatted(),
+        (formatted) => reportedStyles(formatted, options)
     );
+    return formatted ?? text;
+}
+
+/** What the Check `style` reports in a file, on or off: nothing where a comment silences it. */
+function reportedStyles(text: string, { fileType, nodes }: FormatOptions): PlacedBadStyle[] {
+    if (!fileType || isParsingOff(text)) {
+        return [];
+    }
+    const { badStyles } = fileTextOf(text, fileType, nodes);
+    const silenced = silencedRows(text);
+    const range = rangesOf(text);
+    const rowOf = ({ start, end }: PlacedBadStyle) => range(start, end).start.line;
+    return badStyles.filter((badStyle) => !silenced.get(rowOf(badStyle))?.has('style'));
 }
 
 /** A section or a list of the file: its column as written, and as formatted. */

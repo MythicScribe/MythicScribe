@@ -6,6 +6,7 @@ import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import type { Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { formattedText } from '../../../src/core/formatter';
 import { getLogger, setLogger } from '../../../src/core/log';
+import { fileTextOf } from '../../../src/core/mechanicLine';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { setSettings } from '../../../src/core/settings';
 import { differenceOf, readYaml } from '../../../src/core/whatFileSays';
@@ -64,17 +65,15 @@ suite('The formatter', () => {
      */
     function format(rows: string[], { path = 'Mobs/zed.yml', indent = 2 } = {}): string[] {
         const uri = `file:///w/MythicMobs/${path}`;
+        const fileType = datasetsInUse().fileTypes.getFileType(uri);
         const once = (text: string) =>
-            formattedText(text, {
-                uri,
-                indent,
-                fileType: datasetsInUse().fileTypes.getFileType(uri),
-                nodes: noNodesInUse,
-            });
+            formattedText(text, { uri, indent, fileType, nodes: noNodesInUse });
         const text = rows.join('\n');
         const formatted = once(text);
         assert.strictEqual(once(formatted), formatted, 'formatting twice');
-        assert.strictEqual(differenceOf(readYaml(text), readYaml(formatted)), undefined);
+        const badStyles = fileType ? fileTextOf(text, fileType, noNodesInUse).badStyles : [];
+        const difference = differenceOf(readYaml(text), readYaml(formatted), badStyles);
+        assert.strictEqual(difference, undefined);
         assert.deepStrictEqual(commentsOf(formatted), commentsOf(text));
         assert.ok(formatted.endsWith('\n'), 'the last row ends');
         return formatted.split('\n').slice(0, -1);
@@ -819,8 +818,8 @@ suite('The formatter', () => {
                 '  Skills:',
                 '  - skill{',
                 '      s=[',
-                '        -skill:Boom @self',
-                '        -skill:Rise',
+                '        - skill:Boom @self',
+                '        - skill:Rise',
                 '      ]}',
             ];
             isFormatted(formatted);

@@ -71,6 +71,8 @@ In an inline skill, `<#>` before the `-` of an entry comments it out, as in `ski
 | `- distance {d=5} true` in a list of conditions, or `?(distance {d=5} && day)` | `- distance{d=5} true`, `?(distance{d=5} && day)` |
 | `skills:`, `OPTIONS:` | `Skills:`, `Options:` |
 
+The formatter writes these three right for you, whatever the level of `style`. To keep one as it is, silence `style` on its line, as below. It also leaves them in a text in quotes on a mechanic line, and in a file that uses YAML aliases (`*name`).
+
 The `-` starts an entry here only before a name that the datasets know, a metaskill that is a mechanic of its own, `skill:Name` or `meta:Name`: `-5` or `-oldthing` is read as a word. Before the braces of a mechanic, a targeter or a condition after a `?`, a space is not just bad style: MythicMobs drops the braces, so that is a `dropped-text`.
 
 MythicMobs reads the keys of options in any capital letters since April 2026. An older one reads nothing under `skills:`, and some files are still read by the exact key alone, such as those of enchantments and waystones, so write each key as documented. MythicScribe reads such a key as the option in every file. An alias is right in its own spelling. When a section has both `skills:` and `Skills:`, MythicMobs reads the one written as documented, so the other has a `duplicate-key` and MythicScribe reads nothing under it. The names that you choose, such as those of mobs, metaskills and variables, are never a `style`: `Real` and `real` are two metaskills.

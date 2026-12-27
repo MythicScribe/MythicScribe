@@ -12,6 +12,15 @@ export interface BadStyle extends TextPlace {
     right: string;
 }
 
+/** A bad style of a file, with where it is in the sections of the file. */
+export interface PlacedBadStyle extends BadStyle {
+    /**
+     * Where each key that it is under starts, from the top of the file, as its rows are read: a row
+     * of a text in quotes can look like a key, and only the YAML of the file tells that it is none.
+     */
+    under: readonly number[];
+}
+
 /** A dash with no blank after it, which starts an entry of an inline list all the same. */
 export function dashWithNoBlank(at: number): BadStyle {
     return { start: at, end: at + 1, message: 'Write a space after the `-`', right: '- ' };
@@ -22,8 +31,13 @@ export function blanksBeforeBraces(start: number, end: number): BadStyle {
     return { start, end, message: 'Write no space before the `{`', right: '' };
 }
 
-/** A key of an Option, or of an Alias, in another case than the Schema has it. */
-export function keyInAnotherCase(start: number, end: number, right: string): BadStyle {
-    const message = `Write \`${right}\`: MythicMobs read keys in any case only from April 2026 on.`;
-    return { start, end, message, right };
+/** A key of an Option, or of an Alias, in another case than the Schema has it: its name, in `quote`s. */
+export function keyInAnotherCase(
+    start: number,
+    end: number,
+    name: string,
+    quote: string
+): BadStyle {
+    const message = `Write \`${name}\`: MythicMobs read keys in any case only from April 2026 on.`;
+    return { start, end, message, right: quote + name + quote };
 }

@@ -18,6 +18,8 @@ function differs(before: string[], after: string[]): number | undefined {
 const CHANGED_VALUES: Record<string, [string[], string[]]> = {
     'a blank between two words that goes': [['- delay 5'], ['- delay5']],
     'a blank between two words that comes': [['- delay5'], ['- delay 5']],
+    'the blank before the braces of a mechanic that goes': [['- damage {a=1}'], ['- damage{a=1}']],
+    'a blank before the braces of a mechanic that comes': [['- damage{a=1}'], ['- damage {a=1}']],
     'the blanks of a text in quotes in a line that go': [
         ['- message{m="The boss is here"}'],
         ['- message{m="Thebossishere"}'],
@@ -359,6 +361,29 @@ suite('What a file says', () => {
                 ]);
             });
         }
+
+        test('has what is right in place of a bad style, and is checked again then', () => {
+            const text = 'Zed:\n  skills: 1\n  Health: 20';
+            const start = text.indexOf('skills');
+            const badStyle = { start, end: start + 6, right: 'Skills', message: '', under: [0] };
+            const right = (format: (written: string) => string) =>
+                formattedSafely(
+                    text,
+                    uri,
+                    ({ text }) => format(text),
+                    () => [badStyle]
+                );
+            assert.strictEqual(
+                right((written) => written),
+                'Zed:\n  Skills: 1\n  Health: 20'
+            );
+            assert.deepStrictEqual(warnings, []);
+            assert.strictEqual(
+                right((written) => written.replace('Skills: 1', 'Skills: 2')),
+                undefined
+            );
+            assert.match(String(warnings[0][0]), /row 2: it would say something else/);
+        });
 
         test('is not given when the server could not load it, and the log names the row of the file', () => {
             const written = [

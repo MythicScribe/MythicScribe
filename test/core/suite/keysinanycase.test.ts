@@ -252,7 +252,7 @@ suite('Keys in any case', () => {
             });
         const documented = formatted('Skills');
         assert.match(documented, /^ +- delay 1$/m);
-        assert.strictEqual(formatted('skills'), documented.replace('Skills', 'skills'));
+        assert.strictEqual(formatted('skills'), documented);
     });
 
     test('what is right in place of a key gives the same Links, and no `style`', () => {
@@ -267,7 +267,7 @@ suite('Keys in any case', () => {
             );
         assert.strictEqual(
             right,
-            'a:\n  Skills:\n  - skill:Gone\n  Options:\n    Friends:\n    - Gone\n'
+            'a:\n  "Skills":\n  - skill:Gone\n  Options:\n    Friends:\n    - Gone\n'
         );
         assert.deepStrictEqual(read(right).links, read(text).links);
         assert.deepStrictEqual(read(right).findings, [

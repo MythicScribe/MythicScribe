@@ -23,11 +23,11 @@ import { getSettings } from '@core/settings';
 import { isToolHookShown, type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
     indentPattern,
+    isParsingOff,
     keyRows,
     lineStarts,
     nodePlaces,
     rangesOf,
-    rowAt,
     uncommentRows,
     unquoted,
 } from '@core/textPlaces';
@@ -128,9 +128,6 @@ export interface FileReading {
     silenced: SilencedRows;
 }
 
-/** A first line that turns the reading of the file off. */
-const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
-
 /** What reads a Node: its body without comments, and where that body starts in the file. */
 interface NodeReader {
     node: MythicNode;
@@ -179,7 +176,7 @@ export function readNodes(
     uri: string,
     nodes: NodesInUse
 ): FileReading {
-    if (rowAt(text, 0) === DISABLE_PARSING) {
+    if (isParsingOff(text)) {
         return { nodes: [], findings: [], marks: [], silenced: new Map() };
     }
     const reading: FileReading = {
@@ -490,11 +487,7 @@ function lambdaMechanicFrom(
  * of a scan before it reads any Link. A file with no `@mechanic` costs one search of its text.
  */
 export function lambdaMechanicsIn(text: string, fileType: NodeFileType, uri: string): Mechanic[] {
-    if (
-        fileType.kind !== 'metaskill' ||
-        !text.includes('@mechanic') ||
-        rowAt(text, 0) === DISABLE_PARSING
-    ) {
+    if (fileType.kind !== 'metaskill' || !text.includes('@mechanic') || isParsingOff(text)) {
         return [];
     }
     return nodePlaces(text).flatMap(

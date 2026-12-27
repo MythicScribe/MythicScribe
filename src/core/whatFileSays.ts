@@ -18,14 +18,33 @@ import {
     Scalar,
 } from 'yaml';
 
+import type { PlacedBadStyle } from './badStyle';
 import { getLogger } from './log';
 import { quotedTexts } from './mechanicLine';
-import { lineStarts, rangesOf, rowsOf, rowStart } from './textPlaces';
+import { KeyNames } from './schemas/keyNames';
+import { lineStarts, rangesOf, rowsOf, rowStart, unquoted } from './textPlaces';
 
 /** One thing that a file says: a key, a value, or where a section or a list starts or ends. */
 interface Part {
     said: string;
     start: number;
+    /** Set for a key or a value that is a text: what it is besides what it says. */
+    text?: WrittenText;
+}
+
+/** Where a node of a file is. */
+interface NodePlace {
+    /** Where each key that it is under starts, from the top of the file. */
+    under: readonly number[];
+    /** Of a key: the names of the keys of its section, itself included, in their order. */
+    section?: readonly string[];
+}
+
+/** A key or a value that is a text, as written. */
+interface WrittenText extends NodePlace {
+    /** Where it ends, its quotes included. */
+    end: number;
+    type: Scalar.Type;
 }
 
 /** A place of a text that keeps the server from loading it, or that says something else. */
@@ -49,7 +68,7 @@ export function readYaml(text: string): YamlReading {
     const { tokens, documents, faults } = yamlOf(text);
     const found: Found = { text, parts: [], faults, anchors: new Set() };
     if (documents.length > 0) {
-        addParts(documents[0].contents, found);
+        addParts(documents[0].contents, found, { under: [] });
     }
     const { parts } = found;
     if (faults.length === 0) {
@@ -62,14 +81,30 @@ export function readYaml(text: string): YamlReading {
 /**
  * The first place of `before` that says something else in `after`: another key, value or list, or
  * the same ones in another order. When the server cannot load `after`, it is the first place that
- * it does not get to read. Nothing if the two say the same.
+ * it does not get to read. Nothing if the two say the same. Each of the `badStyles` of `before` can
+ * be right in `after`, in its place, as {@link repaired} has it.
  */
-export function differenceOf(before: YamlReading, after: YamlReading): Fault | undefined {
+export function differenceOf(
+    before: YamlReading,
+    after: YamlReading,
+    badStyles: readonly PlacedBadStyle[] = []
+): Fault | undefined {
+    return differenceFrom(before, repaired(before, badStyles), after);
+}
+
+/** What {@link differenceOf} says, from `before` and from the same file with its repairs. */
+function differenceFrom(
+    before: YamlReading,
+    right: YamlReading,
+    after: YamlReading
+): Fault | undefined {
     const { fault } = after;
     const read = fault ? after.parts.filter(({ start }) => start < fault.start) : after.parts;
     const count = Math.max(before.parts.length, read.length);
+    const isSaid = (index: number) =>
+        [before, right].some(({ parts }) => parts[index]?.said === read[index]?.said);
     let index = 0;
-    while (index < count && before.parts[index]?.said === read[index]?.said) {
+    while (index < count && isSaid(index)) {
         index++;
     }
     if (index === count && !fault) {
@@ -82,14 +117,91 @@ export function differenceOf(before: YamlReading, after: YamlReading): Fault | u
 }
 
 /**
+ * The file with what is right in place of its bad styles, but of those that are not where YAML has
+ * a key or a value for them. It is the file as it was when it has an alias, which says a part of it
+ * again where another section may give it another meaning, or when YAML would read other letters, as
+ * with `-#a`, where a blank after the dash starts a comment.
+ */
+function repaired(reading: YamlReading, badStyles: readonly PlacedBadStyle[]): YamlReading {
+    const { text, parts } = reading;
+    if (badStyles.length === 0 || parts.some(({ said }) => said.startsWith(ALIAS))) {
+        return reading;
+    }
+    let right = '';
+    let from = 0;
+    let index = 0;
+    for (const badStyle of badStyles) {
+        while (parts[index + 1]?.start <= badStyle.start) {
+            index++;
+        }
+        if (isInPlace(badStyle, parts[index], text)) {
+            right += text.substring(from, badStyle.start) + badStyle.right;
+            from = badStyle.end;
+        }
+    }
+    if (from === 0) {
+        return reading;
+    }
+    const read = readYaml(right + text.substring(from));
+    return lettersOf(read) === lettersOf(reading) ? read : reading;
+}
+
+/** What a file says without its blanks, in lower case: what no repair changes. */
+function lettersOf({ parts }: YamlReading): string {
+    const said = parts.map(({ said }) => said).join('\0');
+    return said.replace(/\s/g, '').toLowerCase();
+}
+
+/**
+ * Whether a bad style is in the part of the file, under the keys that its rows say: a whole key
+ * that is read for its name and changes in case alone, or blanks outside the texts in quotes of a
+ * value.
+ */
+function isInPlace(
+    { start, end, right, under }: PlacedBadStyle,
+    { start: partStart, text: part }: Part,
+    fileText: string
+): boolean {
+    if (!part || under.join() !== part.under.join()) {
+        return false;
+    }
+    const written = fileText.substring(start, end);
+    const { section, type } = part;
+    if (section) {
+        const isWhole = start === partStart && end === part.end;
+        return isWhole && isSameKey(unquoted(written), unquoted(right), section);
+    }
+    // A row break is a part of a text after a `|`, and can be one after a `>`.
+    const isBlock = type === Scalar.BLOCK_LITERAL || type === Scalar.BLOCK_FOLDED;
+    if (written.replace(/\s/g, '') !== right.trim() || (isBlock && written.includes('\n'))) {
+        return false;
+    }
+    // The quotes around the value are not of a text in it, and `''` in single ones is a quote.
+    const isSingle = type === Scalar.QUOTE_SINGLE;
+    const from = isSingle || type === Scalar.QUOTE_DOUBLE ? partStart + 1 : partStart;
+    const inside = fileText.substring(from, part.end);
+    const value = isSingle ? inside.replace(/''/g, "' ") : inside;
+    return !quotedTexts(value).some((text) => from + text.start < end && start < from + text.end);
+}
+
+/** Whether a key is read for the name, which it has in another case, as `KeyNames` says. */
+function isSameKey(key: string, name: string, section: readonly string[]): boolean {
+    const lower = key.toLowerCase();
+    const spellings = () => section.filter((other) => other.toLowerCase() === lower);
+    return new KeyNames([name]).find(key, spellings)?.read === key;
+}
+
+/**
  * What `format` makes of a config file, from its reading, unless the server cannot load the file, or
  * the result does not say the same: then nothing, and the log says why. It shows no message, as
- * many people format on save.
+ * many people format on save. What `badStylesOf` finds in the result is made right in it, and that
+ * is formatted again: only then is each key where the reader of the rows finds it.
  */
 export function formattedSafely(
     text: string,
     uri: string,
-    format: (reading: YamlReading) => string
+    format: (reading: YamlReading) => string,
+    badStylesOf: (formatted: string) => readonly PlacedBadStyle[] = () => []
 ): string | undefined {
     const before = readYaml(text);
     if (before.fault) {
@@ -97,17 +209,25 @@ export function formattedSafely(
         logNotFormatted(uri, text, { start, reason: `the server cannot load it (${reason})` });
         return undefined;
     }
+    const saysTheSame = (after: YamlReading, right = before) => {
+        const difference = differenceFrom(before, right, after);
+        if (difference) {
+            logNotFormatted(uri, text, difference);
+        }
+        return !difference;
+    };
     const formatted = format(before);
-    // Reading a text takes as long as formatting it: the same rows need no second reading.
-    if (rowsOf(formatted).join('\n') === rowsOf(text).join('\n')) {
-        return formatted;
-    }
-    const difference = differenceOf(before, readYaml(formatted));
-    if (difference) {
-        logNotFormatted(uri, text, difference);
+    // Reading a text takes as long as formatting it: the same text needs no second reading.
+    const after = formatted === text ? before : readYaml(formatted);
+    if (!saysTheSame(after)) {
         return undefined;
     }
-    return formatted;
+    const right = repaired(after, badStylesOf(formatted));
+    if (right === after) {
+        return formatted;
+    }
+    const rightAndFormatted = format(right);
+    return saysTheSame(readYaml(rightAndFormatted), right) ? rightAndFormatted : undefined;
 }
 
 function logNotFormatted(uri: string, text: string, { start, reason }: Fault): void {
@@ -203,14 +323,14 @@ interface Found {
 }
 
 /** Adds what a node says, and what SnakeYAML rejects in it that the package takes. */
-function addParts(node: ParsedNode | null, found: Found, isKey = false): void {
+function addParts(node: ParsedNode | null, found: Found, place: NodePlace): void {
     if (!node) {
         return;
     }
     const { parts, faults, anchors } = found;
     const [start, end] = node.range;
     if (isAlias(node)) {
-        parts.push({ said: `*${node.source}`, start });
+        parts.push({ said: ALIAS + node.source, start });
         if (!anchors.has(node.source)) {
             faults.push({ start, reason: `No anchor for the alias *${node.source}` });
         }
@@ -223,10 +343,12 @@ function addParts(node: ParsedNode | null, found: Found, isKey = false): void {
     const properties = `${anchor ? `&${anchor} ` : ''}${tag ? `${tag} ` : ''}`;
     if (isMap(node)) {
         parts.push({ said: `${properties}{`, start });
+        const { under } = place;
+        const section = node.items.map(({ key }) => (isScalar(key) ? (key.source ?? '') : ''));
         for (const { key, value } of node.items) {
-            addParts(key, found, true);
+            addParts(key, found, { under, section });
             if (value) {
-                addParts(value, found);
+                addParts(value, found, { under: [...under, key.range[0]] });
             } else {
                 parts.push({ said: NOTHING, start: key.range[1] });
             }
@@ -235,17 +357,18 @@ function addParts(node: ParsedNode | null, found: Found, isKey = false): void {
     } else if (isSeq(node)) {
         parts.push({ said: `${properties}[`, start });
         for (const item of node.items) {
-            addParts(item as ParsedNode, found);
+            addParts(item as ParsedNode, found, { under: place.under });
         }
         parts.push({ said: ']', start: end });
     } else if (isScalar(node)) {
         const { type } = node;
         const source = isCutOff(node, found.text) ? node.source!.slice(0, -1) : (node.source ?? '');
         // In a key, a blank is part of the name.
-        const value = isKey || type !== Scalar.PLAIN ? source : withoutLayout(source);
+        const value = place.section || type !== Scalar.PLAIN ? source : withoutLayout(source);
         // A plain `20` is a number, and one in quotes a text.
         const style = type === Scalar.PLAIN ? PLAIN : 'text ';
-        parts.push({ said: `${properties}${style}${value}`, start });
+        const written = { ...place, end, type: type as Scalar.Type };
+        parts.push({ said: `${properties}${style}${value}`, start, text: written });
         const tab = type === Scalar.PLAIN ? tabInIndent(found.text.substring(start, end)) : -1;
         if (tab !== -1) {
             faults.push({ start: start + tab, reason: TAB_REASON });
@@ -266,6 +389,9 @@ function isCutOff({ source, type, range }: Scalar.Parsed, text: string): boolean
     );
 }
 
+/** How an alias starts in what a file says. */
+const ALIAS = '*';
+
 /** How a plain scalar starts in what a file says, and a value that is not written. */
 const PLAIN = 'plain ';
 const NOTHING = PLAIN;
@@ -273,6 +399,7 @@ const NOTHING = PLAIN;
 /**
  * A plain value without what a layout may change in it, outside its texts in quotes: how many blanks
  * there are between two words, those beside a bracket or a `;`, and a `;` before a closing bracket.
+ * That there is one between a word and a `{` stays: a mechanic has no attributes in braces after it.
  */
 function withoutLayout(value: string): string {
     let text = '';
@@ -288,7 +415,7 @@ function withoutBlanks(text: string): string {
     return rowsOf(text)
         .join(' ')
         .replace(/[ \t]+/g, ' ')
-        .replace(/ ?([{}[\];]) ?/g, '$1')
+        .replace(/ ?([}[\];]) ?|(\{) /g, '$1$2')
         .replace(/(?<!;);+(?=[}\]])/g, '');
 }
 

@@ -277,6 +277,14 @@ function endOfComment(text: string, offset: number): number {
     return text[end - 1] === '\r' ? end - 1 : end;
 }
 
+/** A first row that turns the reading of the file off. */
+const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
+
+/** Whether the first row of a text says that MythicScribe does not read the file. */
+export function isParsingOff(text: string): boolean {
+    return rowAt(text, 0) === DISABLE_PARSING;
+}
+
 // --- The line comment ---
 
 /** The tag of a comment row that silences Checks on the rows below it. */

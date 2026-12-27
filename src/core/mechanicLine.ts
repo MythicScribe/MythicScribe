@@ -33,6 +33,7 @@ import {
     blanksBeforeBraces,
     dashWithNoBlank,
     keyInAnotherCase,
+    type PlacedBadStyle,
 } from '@core/badStyle';
 import {
     countsParentheses,
@@ -534,7 +535,7 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * What its keys, its Mechanic lines and its lines of conditions write in bad style, in the order
      * of the text.
      */
-    readonly badStyles: readonly BadStyle[];
+    readonly badStyles: readonly PlacedBadStyle[];
 }
 
 /**
@@ -560,25 +561,35 @@ export function fileTextOf<T extends LinesFileType>(
         listsOfLines: [] as ListOfLines[],
         valueWords: [] as ValueWord[],
         droppedTexts: [] as DroppedText[],
-        badStyles: [] as BadStyle[],
+        badStyles: [] as PlacedBadStyle[],
     };
     const linesOf = linesOfKeys(fileType);
     const starts = lineStarts(blanked);
     const spellings = spellingsIn(blanked);
+    const keysByRow = new Map(file.keys.map((key) => [key.line, key]));
+    const startOf = ({ line, start }: SchemaKey) => starts[line] + start;
+    const keysAbove = ({ section }: SchemaKey): number[] => {
+        const above = section === undefined ? undefined : keysByRow.get(section);
+        return above ? [...keysAbove(above), startOf(above)] : [];
+    };
     const commentedOut: TextPlace[] = [];
     const ofValues: Listeners = {
         valueWord: (word) => file.valueWords.push(word),
         commentedOut: (place) => commentedOut.push(place),
     };
-    const ofLines: Listeners = {
+    /** What the lines under a key tell. */
+    const ofLines = (key?: SchemaKey): Listeners => ({
         ...ofValues,
         object: (object) => file.objects.push(object),
         braces: (object) => file.attributes.push(object),
         dropped: (dropped) => file.droppedTexts.push(dropped),
-        badStyle: (badStyle) => file.badStyles.push(badStyle),
-    };
-    const read = (from: number, to: number, lines?: ObjectTypeId) => {
-        const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines : ofValues);
+        badStyle: (badStyle) => {
+            const under = key ? [...keysAbove(key), startOf(key)] : [];
+            file.badStyles.push({ ...badStyle, under });
+        },
+    });
+    const read = (from: number, to: number, lines?: ObjectTypeId, key?: SchemaKey) => {
+        const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines(key) : ofValues);
         reader.readTo(to);
         reader.finish();
     };
@@ -588,7 +599,10 @@ export function fileTextOf<T extends LinesFileType>(
         const row = rowOfKey(key);
         const endOfRow = rowEnd(blanked, row);
         if (key.right !== undefined) {
-            file.badStyles.push(keyInAnotherCase(row + key.start, row + key.end, key.right));
+            const [start, end] = [startOf(key), row + key.end];
+            const quote = blanked.substring(start, start + 1).replace(/[^"']/, '');
+            const badStyle = keyInAnotherCase(start, end, key.right, quote);
+            file.badStyles.push({ ...badStyle, under: keysAbove(key) });
         }
         read(row + key.end + 1, endOfRow);
         const lines = linesOf(key.name, () => spellings(key.line));
@@ -596,7 +610,7 @@ export function fileTextOf<T extends LinesFileType>(
         if (lines) {
             file.listsOfLines.push({ lines, start: endOfRow, end });
         }
-        read(endOfRow, end, lines);
+        read(endOfRow, end, lines, key);
     });
     file.blanked = blankPlaces(blanked, commentedOut);
     return file;
