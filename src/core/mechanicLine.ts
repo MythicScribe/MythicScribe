@@ -12,6 +12,7 @@ import { findKeys, keyOfLine, type SchemaKey, spellingsIn } from '@core/schemas/
 import {
     blankComments,
     blankPlaces,
+    blanksReadBefore,
     endOfSpaces,
     isCommentRow,
     lineStarts,
@@ -196,6 +197,8 @@ export interface MechanicLineHere {
     objects?: LineObject[];
     /** In a group, such as `?(day && night)`, but not in the braces there: the sign of the group. */
     groupSign?: Sign;
+    /** Outside braces: whether a `(` before it is not closed yet, where conditions can be joined. */
+    isInParentheses?: true;
 }
 
 /** The prefixes of a mechanic name that calls a metaskill, in lower case. */
@@ -511,7 +514,7 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * Every name that its Mechanic lines give an Object type, in the order of the text: the first
      * word of each entry, each word after a sign, such as `@targeter`, and the same in the lists of
      * a value. The conditions after a `&&` or `||` in no parentheses, which MythicMobs drops, are
-     * none.
+     * none (`droppedText.ts`).
      */
     readonly objects: readonly LineObject[];
     /**
@@ -593,7 +596,8 @@ export function fileTextOf<T extends LinesFileType>(
         },
     });
     const read = (from: number, to: number, lines?: ObjectTypeId, key?: SchemaKey) => {
-        const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines(key) : ofValues);
+        const listeners = lines ? ofLines(key) : ofValues;
+        const reader = new Reader(blanked, from, nodes, lines, listeners, false, text);
         reader.readTo(to);
         reader.finish();
     };
@@ -678,7 +682,7 @@ function isPriority(word: string, list: ListFrame): boolean {
 
 /** What is read after a condition and its braces, or after a group, up to the next condition. */
 interface AfterCondition {
-    /** How many words have started, as MythicMobs splits them. */
+    /** How many words have started, as MythicMobs splits them: each space starts one. */
     words: number;
     /** The action, the first word or the second one, and the Enum that its argument is a value of. */
     action?: { word: number; argumentEnum?: string };
@@ -700,11 +704,16 @@ interface ListFrame {
     objects: LineObject[];
     /** The group that the word is in, up to its last `)`. */
     group?: Group;
+    /** How many `(` of the entry are not closed yet, outside braces. */
+    open?: number;
     /** What is read after the last condition. */
     after?: AfterCondition;
     /** Whether it is the inline skill that a condition casts, as in `day cast [ - heal ]`. */
     isCast?: true;
-    /** The words of the entry that is read, for `Listeners.dropped`. */
+    /**
+     * The words of the entry that is read, for `Listeners.dropped`: with no such listener there are
+     * none, and what follows a `&&` that MythicMobs drops is read as any other word.
+     */
     words?: WordsOfLine;
 }
 
@@ -796,7 +805,9 @@ class Reader {
          * object, whether or not the word names one, and a `[` after a later `=` opens a list. The
          * line has no dash, so its first word is the name.
          */
-        private readonly forShape = false
+        private readonly forShape = false,
+        /** The text with its comments, where `text` has them blanked: their rows are not blank. */
+        private readonly written = text
     ) {
         this.stack = [this.rootFrame()];
         this.at = start;
@@ -1055,16 +1066,20 @@ class Reader {
             this.tellPart(char, 'attributes');
             return;
         }
-        const startsWord = this.startsWord(this.at);
-        frame.words?.addWord(this.at, startsWord);
-        if (frame.after && startsWord) {
-            frame.after.words++;
+        const blanks = blanksReadBefore(this.written, this.at);
+        frame.words?.addWord(this.at, blanks);
+        if (frame.after) {
+            frame.after.words += blanks.split(' ').length - 1;
         }
         if (char === '(' || char === '|' || char === '&') {
-            frame.expectName = true;
+            // On a Mechanic line, a word after one of these names something in a group alone.
+            frame.expectName ||= frame.group !== undefined || frame.type !== 'mechanic';
             frame.after = undefined;
-            if (char === '(' && frame.group) {
-                frame.group.open++;
+            if (char === '(') {
+                frame.open = (frame.open ?? 0) + 1;
+                if (frame.group) {
+                    frame.group.open++;
+                }
             }
         } else if (char === ')') {
             this.closeInList(frame);
@@ -1074,7 +1089,7 @@ class Reader {
             this.tellPart(char, frame.isCast ? 'cast' : 'list');
         } else if (char === '{') {
             this.skipOpened(char, this.at);
-        } else if (char === '[' && startsWord && this.isCastBefore(frame)) {
+        } else if (char === '[' && blanks.endsWith(' ') && this.isCastBefore(frame)) {
             this.stack.push({
                 kind: 'list',
                 type: 'mechanic',
@@ -1142,7 +1157,7 @@ class Reader {
         if (
             !after.action &&
             (after.words === 1 || after.words === 2) &&
-            this.startsWord(start) &&
+            blanksReadBefore(this.written, start).endsWith(' ') &&
             (next === '' || isSpace(next)) &&
             conditionActions.has(text)
         ) {
@@ -1151,22 +1166,10 @@ class Reader {
         }
     }
 
-    /** Whether the offset is after a blank that MythicMobs splits a line at. */
-    private startsWord(at: number): boolean {
-        let before = at - 1;
-        if (this.text[before] === ' ') {
-            return true;
-        }
-        // YAML reads a row break, with the indent after it, as a space.
-        while (isSpace(this.text[before]) && this.text[before] !== '\n') {
-            before--;
-        }
-        return this.text[before] === '\n';
-    }
-
     /** Closes a `(`: a group after a sign ends once none is open. An action can follow any other. */
     private closeInList(frame: ListFrame) {
         const { group } = frame;
+        frame.open = Math.max(0, (frame.open ?? 0) - 1);
         if (group) {
             frame.expectName = false;
             group.open--;
@@ -1188,6 +1191,7 @@ class Reader {
         }
         frame.objects = [];
         frame.group = undefined;
+        frame.open = undefined;
         frame.after = undefined;
         frame.expectName = true;
         if (this.ofObjects.dropped && countsParentheses(frame.type)) {
@@ -1529,6 +1533,7 @@ class Reader {
             const about = {
                 objects: [...frame.objects],
                 ...(frame.group && { groupSign: frame.group.sign }),
+                ...(frame.open && { isInParentheses: true as const }),
                 ...(frame.nested && {
                     list: {
                         type: frame.type,

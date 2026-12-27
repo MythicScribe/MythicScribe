@@ -25,7 +25,7 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition (also after a `?`, or in a group such as `?(day && night)`), AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]`, in an attribute or after a condition that casts it, as in `- day castinstead [ - ... ]` |
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 | `duplicate-attribute` | An attribute written twice in the same braces on a mechanic line, by one name or by two of its aliases, such as `m` in `message{m=a;m=b}` |
-| `dropped-text` | A part of a mechanic line or a line of conditions that MythicMobs drops with no error, also in lists such as an inline skill's `[ - ... ]`: what comes after a parenthesis with no partner, a part with no space before it, braces after a blank, a name that a `-` cuts, and what follows a `&&` or `\|\|` in no parentheses |
+| `dropped-text` | A part of a mechanic line or a line of conditions that MythicMobs drops with no error, also in lists such as an inline skill's `[ - ... ]`: what comes after a parenthesis with no partner, a part with no space before it, braces after a blank, a name that a `-` cuts, and the conditions after a `&&` or `\|\|` in no parentheses |
 | `style` | A spelling that MythicMobs accepts but that is bad practice: a `-` with no space after it in an inline skill's `[ - ... ]` or another such list, a space before the braces of a condition, and the key of an option in other capital letters than documented, such as `skills` for `Skills` |
 
 Set a Check to `off` to hide its problems; a Check that you do not name keeps its default level. Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
@@ -48,16 +48,17 @@ Skills:
 - message{m="sad :( but better :)"} @self ~onSpawn
 ```
 
-No special character stands for a parenthesis and quotes do not help, so write its partner in the same braces, as in the second line, or do without it. A parenthesis with nothing after it that the line would lose is fine, and so is a group of conditions such as `?(day && night)`.
+No special character stands for a parenthesis and quotes do not help, so write its partner in the same braces, as in the second line, or do without it. In a group, as in `(day{x=:(} && night{x=:)})`, the conditions between two such are lost. A parenthesis with nothing after it that the line would lose is fine, and so is a group of conditions such as `?(day && night)`.
 
-It shows on four more spellings:
+It shows on five more spellings:
 
 | Written | What MythicMobs does | Write |
 | --- | --- | --- |
-| `damage{a=1}@self`, also with a tab before the `@` | It splits the line only at a space, so there is no targeter. The same goes for a trigger, a condition, a chance, a health, and the value or the action of a condition | `damage{a=1} @self` |
-| `damage {a=1} @self`, `damage{a=1} ?day {x=1}` | It gives the mechanic, the targeter or the condition no attributes. In a list of conditions, `distance {d=5}` keeps its own | `damage{a=1} @self` |
+| `damage{a=1}@self`, also with a tab or an empty row before the `@` | It splits the line only at a space, and one row break counts as a space, so there is no targeter. The same goes for a trigger, a condition, a chance, a health, and the value or the action of a condition | `damage{a=1} @self` |
+| `damage {a=1} @self`, `damage{a=1} ?day {x=1}` | It gives the mechanic, the targeter or the condition no attributes. In a list of conditions, `distance {d=5}` keeps its own. A tab or an empty row there is a part of the name, so MythicMobs knows no such mechanic | `damage{a=1} @self` |
 | `skill{s=[ - skill:My-Skill ]}`, `skill{s=[ - damage{a=1} ~onTimer:-20 ]}` | It starts an entry of an inline list at each `-` outside braces, so it reads `skill:My` and `Skill` | A name with no `-`, or the entry in a metaskill that you call there. On a line of its own the `-` is fine |
 | `- day && night` in a list of conditions | It joins conditions only in parentheses, so `day` is the only one | `- (day && night)` |
+| `damage{a=1} ?day && night @self` on a mechanic line | The same: it passes over `&& night`, up to the next part that it reads, here `@self`. In `?day && ?night` it reads both conditions | `damage{a=1} ?(day && night) @self` |
 
 The names after a `&&` or `||` in no parentheses are no conditions to MythicMobs, so they are never an `unknown-name`, nor is the metaskill after a `cast` there a `missing-node`.
 

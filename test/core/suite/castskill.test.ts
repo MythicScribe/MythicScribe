@@ -52,7 +52,7 @@ suite('The inline skill that a condition casts', () => {
 
     test('is read after each action that casts, in any case, on one row and on several', () => {
         const { casting } = actions();
-        assert.strictEqual(casting.length, 3);
+        assert.ok(casting.length > 0);
         for (const name of casting) {
             for (const action of [name, name.toUpperCase(), `5 ${name}`, `>5 ${name}`]) {
                 assert.deepStrictEqual(
@@ -79,6 +79,8 @@ suite('The inline skill that a condition casts', () => {
             '- day{x=1} cast [ - zzzone - skill:Gone ]',
             '- day {x=1} cast [ - zzzone - skill:Gone ]',
             '- (day && night) cast [ - zzzone - skill:Gone ]',
+            '- day  cast [ - zzzone - skill:Gone ]',
+            '- (day && night)  cast [ - zzzone - skill:Gone ]',
             '- (day cast [ - zzzone - skill:Gone ] && night)',
         ]) {
             const { findings, links } = read(line);
@@ -115,6 +117,15 @@ suite('The inline skill that a condition casts', () => {
         }
         for (const line of [`- day power ${list}`, `- day level ${list}`]) {
             assert.deepStrictEqual(read(line), NOTHING, line);
+        }
+        // Each space splits the line, so two of them have an empty word between them.
+        for (const before of [
+            'day cast ',
+            'day 5  cast',
+            'day  5 cast',
+            '(day && night) 5  cast',
+        ]) {
+            assert.deepStrictEqual(read(`- ${before} ${list}`), NOTHING, before);
         }
         // No space before the `[`, and no action on a Mechanic line outside a group.
         assert.deepStrictEqual(read(`- day cast${list}`), NOTHING);

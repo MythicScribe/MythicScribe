@@ -9,6 +9,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Where do rows start and end, which text is a comment, where does a Node start?                | `textPlaces.ts`                                           |
 | Can a text name a Node, blanks and all, and where a blank ends the name?                      | `isNodeName`, `hasNoBlank` in `textPlaces.ts`             |
 | Which rows does a line comment cover, and where does the quick fix write it?                  | `textPlaces.ts`                                           |
+| Which blanks beside a place are a space to MythicMobs, as YAML reads them?                    | `endOfSpaces`, `blanksReadBefore` in `textPlaces.ts`      |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |
 | What does a scalar say without its quotes (`''` is `'`), or a stretch without its blanks?     | `unquoted`, `trimmedWord` in `textPlaces.ts`              |
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                                |
@@ -132,15 +133,16 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 
 The Reader in `mechanicLine.ts` hands `WordsOfLine` where each word of an entry starts and where its parentheses are, those in braces and in quotes too, and `fileTextOf` gives what comes of it as its `droppedTexts`, each with its message, which `readNodes` makes the Findings of `dropped-text`.
 A parenthesis in an entry of an inline list counts in that entry and in each line around it, and is one Finding with the words that all of them lose. One in an entry that a `<#>` comments out counts for the lines around the list alone.
-Its partner is one in the same braces, in any order, or for a `(` outside braces, the `)` there that closes it: MythicMobs only counts them, so one of other braces makes it split the line again, but too late.
+Its partner is one in the same braces, in any order, or for a `(` outside braces, the `)` there that closes it: MythicMobs only counts them, so one of other braces makes it split the line again, but too late. Two such in the braces of one group drop the conditions between them (`loneOnesOf`): it splits the group at no `&&` or `||` there.
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
-`WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and the rest of a line of conditions from the first `&&` or `||` in no parentheses (`dropRest`).
-Of that rest, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), and `findConditionActionLinks` in `links.ts`, which finds the metaskill of a `cast` in the text, leaves out those in a `droppedTexts`; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
+`WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a blank row, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and what follows a `&&` or `||` in no parentheses (`dropRest`): the rest of a line of conditions, and on a Mechanic line the conditions with no sign up to the next word that says something to it, as `&& night` in `?day && night @self`.
+A blank is a space only as `blanksReadBefore` in `textPlaces.ts` says: YAML reads a row break as one, but the break of a blank row stays. A tab or such a break before braces is in the name, so MythicMobs knows no such mechanic, and the Finding says that.
+Of what `dropRest` drops, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), and `findConditionActionLinks` in `links.ts`, which finds the metaskill of a `cast` in the text, leaves out those in a `droppedTexts`; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
 
 ## The inline skill that a condition casts: `mechanicLine.ts`
 
 After a condition action whose argument can be any metaskill (`argumentEnum` of `datasets/conditionActions.ts`, `takesAnyMetaskill`), a `[` after a space opens an inline skill, up to its `]`: a list of mechanics as in an attribute, in which `readMechanicLine` says `lines: 'mechanic'`, so every reader takes it for one.
-The action is the first word after the condition, or the second one, after a value, as to MythicMobs (`AfterCondition`): in `day true cast [ ... ]`, `true` is the action and `cast` its text.
+The action is the first word after the condition, or the second one, after a value, as to MythicMobs (`AfterCondition`): in `day true cast [ ... ]`, `true` is the action and `cast` its text. Each space starts a word, so there is an empty one between two spaces: `day cast  [ ... ]` casts nothing, nor does `day 5  cast [ ... ]`.
 A condition in a list in a value casts none (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
 
 ## What MythicMobs takes but is bad practice: `badStyle.ts`

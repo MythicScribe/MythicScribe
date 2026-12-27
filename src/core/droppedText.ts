@@ -7,10 +7,11 @@
  * every parenthesis of the line, also those in braces and in quotes. After one with no partner it
  * splits at no space, so the words there go. So does a word with no space before it, and so do the
  * braces that a blank parts from their mechanic. It cuts an inline list at each `-` outside braces
- * and quotes, and reads `&&` and `||` in parentheses only.
+ * and quotes, and reads `&&` and `||` in parentheses only: one with none ends a line of conditions,
+ * and is a word that says nothing on a Mechanic line, as is a condition after it.
  */
 import type { ObjectTypeId, Sign } from './datasets/objectTypes';
-import type { TextPlace, Word } from './textPlaces';
+import { blanksReadBefore, type TextPlace, type Word } from './textPlaces';
 
 /** A stretch of a line that MythicMobs drops, or that makes it drop others, and why. */
 export interface DroppedText extends TextPlace {
@@ -63,16 +64,62 @@ const VALUE_OR_ACTION = /^[\w<>=.]/;
 /** A name that braces can belong to: one with none, and in no group. */
 const NAME = /^[^{}()[\]"]+$/;
 
+/** A `(` outside braces and the `)` that closes it. */
+type Group = [opener: Parenthesis, closer: Parenthesis];
+
+function isIn([opener, closer]: Group, at: number): boolean {
+    return opener.at < at && at < closer.at;
+}
+
+/**
+ * Those of the open parentheses in the braces of a group that drop a condition of it: MythicMobs
+ * splits the group at no `&&` or `||` until their partner in other braces. With no partner there,
+ * it reads no group at all, and says so.
+ */
+function loneOnesOf(
+    group: Group,
+    open: readonly Parenthesis[],
+    lone: readonly Parenthesis[]
+): Parenthesis[] {
+    const chars = lone.filter(({ at }) => isIn(group, at)).map(({ char }) => char);
+    const isEven = chars.filter((char) => char === '(').length * 2 === chars.length;
+    return isEven ? open.filter(({ at }) => isIn(group, at)) : [];
+}
+
+/**
+ * Why braces are not of the name before them, from the blanks between the two, as YAML reads them:
+ * to MythicMobs, only a space ends a name.
+ */
+function whyLoose(name: string, blanks: string): string {
+    if (blanks.startsWith(' ')) {
+        return (
+            'There is a blank before these braces, so MythicMobs drops them and ' +
+            `\`${name}\` has no attributes.`
+        );
+    }
+    const [blank, article] = blanks.startsWith('\n') ? ['empty row', 'an'] : ['tab', 'a'];
+    return (
+        `To MythicMobs, the ${blank} before these braces is a part of the name, and it knows ` +
+        `no \`${name}\` with ${article} ${blank}.`
+    );
+}
+
+/** The name of a condition in a group, after each `(` that is just before it. */
+const NAME_IN_GROUP = /^(\(*)([^\s{}[()]*)/;
+
 /** The words and parentheses of one line: an entry, on its own or of an inline list. */
 export class WordsOfLine {
     /** Where each word outside its braces starts. */
     private readonly words: number[] = [];
-    /** Where a word starts after a tab, a `}` or a `)`: MythicMobs reads it as part of the last. */
-    private readonly unsplit: number[] = [];
+    /**
+     * Where a word starts after a tab, a blank row, a `}` or a `)`, and the blanks before it:
+     * MythicMobs reads it as part of the last.
+     */
+    private readonly unsplit: { start: number; blanks: string }[] = [];
     private readonly parentheses: { parenthesis: Parenthesis; inBraces: boolean }[] = [];
     /** How many `(` outside braces are not closed yet. */
     private open = 0;
-    /** Where the `&&` or `||` is that MythicMobs drops the rest of the line from. */
+    /** Where the `&&` or `||` is that MythicMobs drops what is read from. */
     private cutAt?: number;
 
     constructor(
@@ -90,29 +137,45 @@ export class WordsOfLine {
     }
 
     /**
-     * Reads the start of a word outside braces, or a sign there. `afterSpace`: whether MythicMobs
-     * splits the line before it.
+     * Reads the start of a word outside braces, or a sign there. `blanks`: those before it, as
+     * `blanksReadBefore` gives them. MythicMobs splits the line at each space.
      */
-    addWord(start: number, afterSpace: boolean): void {
+    addWord(start: number, blanks: string): void {
+        const isSplit = blanks.endsWith(' ');
         if (this.isCut) {
-            return;
+            if (!isSplit || !this.goesOnAt(start)) {
+                return;
+            }
+            this.dropRest(start);
+            this.cutAt = undefined;
         }
-        if (this.words.length > 0 && this.cutsAt(start)) {
+        if (this.words.length > 0 && this.cutsAt(start, blanks)) {
             this.cutAt = start;
-        } else if (afterSpace || this.words.length === 0) {
+        } else if (isSplit || this.words.length === 0) {
             this.words.push(start);
-        } else if (/[})\t]/.test(this.text[start - 1])) {
-            this.unsplit.push(start);
+        } else if (blanks !== '' || /[})]/.test(this.text[start - 1])) {
+            this.unsplit.push({ start, blanks });
         }
     }
 
-    /** Whether an operator that joins two conditions is there, in no parentheses. */
-    private cutsAt(at: number): boolean {
+    /**
+     * Whether an operator that joins two conditions is there, in no parentheses. On a Mechanic line,
+     * one with no blank before it is after a word with a sign: not in the argument of a `delay`.
+     */
+    private cutsAt(at: number, blanks: string): boolean {
         return (
-            this.type === 'condition' &&
             this.open === 0 &&
-            OPERATOR.test(this.text.substring(at, at + 2))
+            OPERATOR.test(this.text.substring(at, at + 2)) &&
+            (this.type === 'condition' ||
+                blanks !== '' ||
+                this.signOf(this.writtenAt(this.words.at(-1)!)) !== undefined)
         );
+    }
+
+    /** Whether the word there says something to a Mechanic line, after an operator too. */
+    private goesOnAt(start: number): boolean {
+        const word = this.writtenAt(start);
+        return this.type === 'mechanic' && this.open === 0 && this.saysToMechanic(word);
     }
 
     /** `inBraces`: also in quotes, or in anything else that hides its blanks. */
@@ -130,18 +193,13 @@ export class WordsOfLine {
      */
     addLooseBraces(start: number, end: number): void {
         const last = this.words.filter((word) => word < start).at(-1);
-        if (this.type !== 'mechanic' || last === undefined) {
+        if (this.type !== 'mechanic' || this.isCut || last === undefined) {
             return;
         }
         const name = this.text.substring(last, start).trim();
         if (NAME.test(name) && (last === this.words[0] || this.signOf(name))) {
-            this.dropped({
-                start,
-                end,
-                message:
-                    'There is a blank before these braces, so MythicMobs drops them and ' +
-                    `\`${name}\` has no attributes. Write no blank before the \`{\`.`,
-            });
+            const why = whyLoose(name, blanksReadBefore(this.text, start));
+            this.dropped({ start, end, message: `${why} Write no blank before the \`{\`.` });
         }
     }
 
@@ -198,56 +256,79 @@ export class WordsOfLine {
             if (open.length === 0) {
                 return;
             }
-            const isNamed =
-                this.type === 'condition' &&
-                BEFORE_NAME.test(this.text.substring(this.words[index - 1], start));
-            const word = isNamed ? undefined : this.wordThatSays(start, groups);
+            const isNamed = BEFORE_NAME.test(this.text.substring(this.words[index - 1], start));
+            // A group ends after those in it: the last is around them all.
+            const group = isNamed && groups.filter((group) => isIn(group, start)).at(-1);
+            if (group) {
+                const [, opening, name] = NAME_IN_GROUP.exec(this.text.substring(start))!;
+                if (name !== '') {
+                    const lost = { text: name, start: start + opening.length };
+                    loneOnesOf(group, open, lone).forEach((parenthesis) =>
+                        parenthesis.lost.push(lost)
+                    );
+                }
+                return;
+            }
+            const word =
+                isNamed && this.type === 'condition' ? undefined : this.wordThatSays(start, groups);
             if (word) {
                 open.forEach(({ lost }) => lost.push({ text: word.text, start }));
             }
         });
     }
 
-    /** Drops what is from the operator in no parentheses to the end of the line. */
+    /**
+     * Drops what is from the operator in no parentheses to there: the rest of a line of conditions,
+     * or a condition with no sign on a Mechanic line, where an operator alone does no harm.
+     */
     private dropRest(end: number): void {
         if (this.cutAt === undefined) {
             return;
         }
         const operator = this.text.substring(this.cutAt, this.cutAt + 2);
+        const rest = this.text.substring(this.cutAt, end).trimEnd();
+        const isOfConditions = this.type === 'condition';
+        if (!isOfConditions && /^[&|\s]*$/.test(rest)) {
+            return;
+        }
         this.dropped({
             start: this.cutAt,
-            end: this.cutAt + this.text.substring(this.cutAt, end).trimEnd().length,
-            message:
-                'MythicMobs joins conditions only in parentheses, so it drops all from this ' +
-                `\`${operator}\` on. Write parentheses around it all, as in ` +
-                `\`(day ${operator} night)\`.`,
+            end: this.cutAt + rest.length,
+            message: isOfConditions
+                ? 'MythicMobs joins conditions only in parentheses, so it drops all from this ' +
+                  `\`${operator}\` on. Write parentheses around it all, as in ` +
+                  `\`(day ${operator} night)\`.`
+                : 'MythicMobs joins conditions only in parentheses, so it drops ' +
+                  `\`${rest.replace(/\s+/g, ' ')}\`. Write parentheses around them all, after the ` +
+                  `sign, as in \`?(day ${operator} night)\`.`,
         });
     }
 
     /** Drops each word that has no space before it. */
-    private dropUnsplit(groups: [Parenthesis, Parenthesis][]): void {
-        for (const start of this.unsplit) {
+    private dropUnsplit(groups: Group[]): void {
+        for (const { start, blanks } of this.unsplit) {
             const word = this.wordThatSays(start, groups);
             if (!word || (this.type === 'condition' && !VALUE_OR_ACTION.test(word.text))) {
                 continue;
             }
-            const [why, repair] =
-                this.text[start - 1] === '\t'
-                    ? ['a tab and no space', 'a space in place of the tab']
-                    : ['no space', 'a space there'];
+            const [why, repair] = blanks.endsWith('\t')
+                ? ['a tab and no space', 'Write a space in place of the tab']
+                : blanks === ''
+                  ? ['no space', 'Write a space there']
+                  : ['an empty row', 'Remove that row'];
             this.dropped({
                 start,
                 end: word.end,
                 message:
                     `\`${word.text}\` has ${why} before it, so MythicMobs drops it. ` +
-                    `Write ${repair}.`,
+                    `${repair}.`,
             });
         }
     }
 
     /** Each `(` outside braces with the `)` there that closes it, as in `?(day && night)`. */
-    private groups(): [Parenthesis, Parenthesis][] {
-        const groups: [Parenthesis, Parenthesis][] = [];
+    private groups(): Group[] {
+        const groups: Group[] = [];
         const open: Parenthesis[] = [];
         for (const { parenthesis, inBraces } of this.parentheses) {
             if (inBraces) {
@@ -266,6 +347,15 @@ export class WordsOfLine {
         return this.signs.find(({ sign }) => word.startsWith(sign))?.sign;
     }
 
+    /** The word at the offset, up to a blank, a quote or a `]`. */
+    private writtenAt(start: number): string {
+        return /^[^\s'"\]]*/.exec(this.text.substring(start))![0];
+    }
+
+    private saysToMechanic(word: string): boolean {
+        return this.signOf(word) !== undefined || HEALTH_OR_CHANCE.test(word);
+    }
+
     /**
      * The word at the offset, in no group, if it says something to the line, and where it ends
      * without its braces: after a mechanic, one with a sign, a chance or a health; after a
@@ -273,17 +363,15 @@ export class WordsOfLine {
      */
     private wordThatSays(
         start: number,
-        groups: [Parenthesis, Parenthesis][]
+        groups: Group[]
     ): { text: string; end: number } | undefined {
-        if (groups.some(([{ at }, closer]) => at < start && start < closer.at)) {
+        if (groups.some((group) => isIn(group, start))) {
             return undefined;
         }
-        const written = /^[^\s'"\]]*/.exec(this.text.substring(start))![0];
+        const written = this.writtenAt(start);
         const sign = this.signOf(written);
         const says =
-            this.type === 'condition'
-                ? !OPERATOR.test(written)
-                : sign !== undefined || HEALTH_OR_CHANCE.test(written);
+            this.type === 'condition' ? !OPERATOR.test(written) : this.saysToMechanic(written);
         if (!says) {
             return undefined;
         }

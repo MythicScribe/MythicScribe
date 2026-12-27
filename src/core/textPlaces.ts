@@ -192,6 +192,22 @@ export function endOfSpaces(text: string, offset: number): number {
     return SPACES.lastIndex;
 }
 
+/**
+ * The blanks just before the offset in what YAML reads there: as written in a row, a space for a row
+ * break, and a row break for blank rows. {@link endOfSpaces} says which break is a space.
+ */
+export function blanksReadBefore(text: string, offset: number): string {
+    let start = offset;
+    while (start > 0 && ' \t\r\n'.includes(text[start - 1])) {
+        start--;
+    }
+    const blanks = text.substring(start, offset);
+    if (!blanks.includes('\n')) {
+        return blanks;
+    }
+    return endOfSpaces(text, start) === offset ? ' ' : '\n';
+}
+
 // --- Comments ---
 
 /** Whether a comment starts at the offset: a `#` at the start of a row, or after a space or a tab. */

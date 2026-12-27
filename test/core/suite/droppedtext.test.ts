@@ -146,6 +146,22 @@ suite('dropped-text', () => {
         ]);
     });
 
+    test('two in the braces of a group, each with none there, drop the conditions between them', () => {
+        assert.deepStrictEqual(conditions('- (day{x=:(} && night{x=:)}) true'), [
+            ['- (day{x=:(', 'night'],
+        ]);
+        assert.deepStrictEqual(
+            conditions('- (day && night{x=:(} && raining{x=1} || (sunny && storm{x=:)}) && day)'),
+            [['- (day && night{x=:(', 'raining', 'sunny', 'storm']]
+        );
+        assert.deepStrictEqual(mechanics('- damage{a=1} ?(day{x=:(} && night{x=:)}) @self'), [
+            ['- damage{a=1} ?(day{x=:(', 'night'],
+        ]);
+        assert.deepStrictEqual(conditions('- (day{x=:( and :)} && night{x=:)}) true'), [
+            ['- (day{x=:( and :)} && night{x=:)', 'true'],
+        ]);
+    });
+
     test('MythicMobs splits the line again after the partner in other braces', () => {
         assert.deepStrictEqual(mechanics('- message{m=:)} ~onSpawn ?day{x=:(} @self'), [
             ['- message{m=:)', '~onSpawn', '?day'],
@@ -362,6 +378,26 @@ suite('dropped-text', () => {
             assert.deepStrictEqual(on('Skills', '- damage{a=1}', '\t\t@self'), []);
         });
 
+        test('is one after a blank row, whose break YAML keeps, but not after one row break', () => {
+            for (const blankRow of ['', '   ']) {
+                assert.deepStrictEqual(
+                    on('Skills', '- damage{a=1}', blankRow, '  @self ~onSpawn', '- heal{a=1}'),
+                    ['@self']
+                );
+            }
+            assert.match(
+                findingsOf(textOf('Skills', '- damage{a=1}', '', '  @self'))[0].message,
+                /^`@self` has an empty row before it, .* Remove that row\.$/
+            );
+            assert.deepStrictEqual(
+                on('Skills', '- skill{s=[ - heal{a=1} @self', '', '  ]}', '', '', '  @target'),
+                ['@target']
+            );
+            assert.deepStrictEqual(on('Conditions', '- day{x=1}', '', '  true'), ['true']);
+            assert.deepStrictEqual(on('Skills', '- damage{a=1}  ', '  @self'), []);
+            assert.deepStrictEqual(on('Skills', '- skill{s=[', '', '    - heal{a=1} @self ]}'), []);
+        });
+
         test('is one after a condition: its value or its action', () => {
             assert.deepStrictEqual(
                 on('Conditions', '- day{x=1}false', '- (day && night)false', '- day\tfalse'),
@@ -395,11 +431,37 @@ suite('dropped-text', () => {
                     '- damage{a=1} ?day {x=1}',
                     '- damage{a=1} @Ring {r=5; p={a}} ~onSpawn',
                     '- skill:Foo   {b=1}',
-                    '- damage\t{c=1}',
+                    '- damage \t{c=1}',
                     '- skill{s=[ - heal {d=1} @self ]}'
                 ),
                 ['{x=1}', '{r=5; p={a}}', '{b=1}', '{c=1}', '{d=1}']
             );
+        });
+
+        test('are one after a tab or a blank row, which is a part of the name', () => {
+            assert.deepStrictEqual(findingsOf(textOf('Skills', '- damage\t{a=1} @self')), [
+                {
+                    on: '{a=1}',
+                    upTo: '- damage\t{a=1}',
+                    message:
+                        'To MythicMobs, the tab before these braces is a part of the name, and it ' +
+                        'knows no `damage` with a tab. Write no blank before the `{`.',
+                },
+            ]);
+            const messages = (...lines: string[]) =>
+                findingsOf(textOf('Skills', ...lines)).map(({ message }) => message.split('.')[0]);
+            const partOfName = (blank: string, name: string) =>
+                `To MythicMobs, the ${blank} before these braces is a part of the name, and it ` +
+                `knows no \`${name}\` with `;
+            assert.deepStrictEqual(messages('- damage{a=1} ?day\t {x=1} @Ring\t{r=1}'), [
+                `${partOfName('tab', '?day')}a tab`,
+                `${partOfName('tab', '@Ring')}a tab`,
+            ]);
+            assert.deepStrictEqual(messages('- damage', '', '  {a=1}'), [
+                `${partOfName('empty row', 'damage')}an empty row`,
+            ]);
+            // YAML takes the blanks beside a row break away.
+            assert.match(messages('- damage\t', '  {a=1}')[0], /^There is a blank before/);
         });
 
         test('are one over several rows', () => {
@@ -489,6 +551,55 @@ suite('dropped-text', () => {
                 []
             );
             assert.deepStrictEqual(on('Skills', '- damage{a=1} ?(day && night)'), []);
+        });
+
+        test('are one on a Mechanic line, up to the next part that says something to it', () => {
+            assert.deepStrictEqual(findingsOf(textOf('Skills', '- damage{a=1} ?day && night')), [
+                {
+                    on: '&& night',
+                    upTo: '- damage{a=1} ?day && night',
+                    message:
+                        'MythicMobs joins conditions only in parentheses, so it drops `&& night`. ' +
+                        'Write parentheses around them all, after the sign, as in ' +
+                        '`?(day && night)`.',
+                },
+            ]);
+            const lines: [line: string, dropped: string[]][] = [
+                ['?day || zzzone{x=1} @self', ['|| zzzone{x=1}']],
+                ['?day && zzzone 0.5 ~onSpawn', ['&& zzzone']],
+                ['?day && (night || zzzone) >50%', ['&& (night || zzzone)']],
+                ['?(day && night) && zzzone || zzztwo @self', ['&& zzzone || zzztwo']],
+                ['?day&&zzzone @self', ['&&zzzone']],
+                ['?day && zzzone {x=1} @self', ['&& zzzone {x=1}']],
+                ['?day && zzzone{x=:(} @self', ['&& zzzone{x=:(}']],
+                // Each of these conditions counts by itself.
+                ['?day && ?night @self', []],
+                ['?day || @self', []],
+            ];
+            for (const [line, expected] of lines) {
+                const text = textOf('Skills', `- damage{a=1} ${line}`);
+                const found = findingsOf(text).filter(({ on }) => on !== '(');
+                assert.deepStrictEqual(
+                    found.map(({ on }) => on),
+                    expected,
+                    line
+                );
+                assert.deepStrictEqual(namesOf(text), [], line);
+            }
+            assert.deepStrictEqual(
+                on('Skills', '- skill{s=[ - heal{a=1} ?day && night - heal{a=1} @self ]}'),
+                ['&& night']
+            );
+            // The `|` of a placeholder joins nothing.
+            for (const argument of ['<skill.var.x|0>', '<skill.var.x||0>', '(<a|0>*<b|1>)+<c|0>']) {
+                const text = textOf('Skills', `- delay ${argument} @self`);
+                assert.deepStrictEqual(findingsOf(text), [], argument);
+                assert.deepStrictEqual(namesOf(text), [], argument);
+            }
+            assert.deepStrictEqual(
+                namesOf(textOf('Skills', '- damage{a=1} ?day && night @zzzone', '- zzztwo')),
+                ['zzzone', 'zzztwo']
+            );
         });
 
         test('what is dropped is no condition: no `unknown-name`, in its braces neither', () => {
