@@ -31,9 +31,8 @@ const SPACED_NAME = /^ [\w-]+$/;
 const FIRST_OF_NAMES = /^ [\w-]+,/;
 const LAST_OF_NAMES = / [\w-]+ *$/;
 
-/** An entry of a list that starts with a name, and one that is a name alone. */
-const NAMED_ENTRY = /- [\w:-]+[\s{}\]]/y;
-const NAME_ALONE = /^- [\w:-]+ $/;
+/** What can be next to a blank that is only layout: a row break there adds no blank to a text. */
+const BESIDE_LAYOUT = /[{}[\];]/;
 
 /** The rows of a plain value, as written over one row or several. */
 export function rowsOfValue(written: string, nodes: NodesInUse, lines?: ObjectTypeId): LineRow[] {
@@ -87,8 +86,6 @@ function onOneRow(written: string): { line: string; blankRows: Cut[] } {
 /** Finds what to cut from a line whose texts in quotes are hidden, from its parts. */
 class LineCuts {
     readonly cuts: Cut[] = [];
-    /** Whether the last entry got a row from its own dash, not from the `[` before it. */
-    private entryBroke = false;
 
     constructor(
         private readonly line: string,
@@ -118,19 +115,15 @@ class LineCuts {
     }
 
     /**
-     * An entry gets its own row. It stays on the row of the one before it when it starts with no
-     * name but a `(`, or when that one, not the first of its list, is a name alone.
+     * An entry gets its own row. A dash right after a text, as in `( day )- night`, starts none: a
+     * row break there would be a blank that nobody wrote.
      */
     private cutEntry(index: number): void {
         const { line, parts } = this;
         const { at } = parts[index];
-        const last = parts[index - 1];
-        const isFirst = this.cuts.at(-1)?.end === at;
-        const isAfterName =
-            this.entryBroke && last.char === '-' && NAME_ALONE.test(line.substring(last.at, at));
-        this.entryBroke = !isFirst && !isAfterName && matchesAt(NAMED_ENTRY, line, at);
-        if (this.entryBroke) {
-            this.cut(blanksBefore(line, at), at);
+        const start = blanksBefore(line, at);
+        if (start < at || BESIDE_LAYOUT.test(line[at - 1])) {
+            this.cut(start, at);
         }
     }
 
@@ -231,11 +224,6 @@ function merged(cuts: Cut[]): Cut[] {
         }
     }
     return found;
-}
-
-function matchesAt(pattern: RegExp, line: string, at: number): boolean {
-    pattern.lastIndex = at;
-    return pattern.test(line);
 }
 
 function isBlank(char: string): boolean {

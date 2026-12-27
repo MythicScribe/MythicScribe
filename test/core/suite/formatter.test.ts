@@ -613,22 +613,58 @@ suite('The formatter', () => {
             );
         });
 
-        test('a list later in a value, a name alone and a `(` break as they always did', () => {
+        test('each entry of a list gets its own row, whatever it starts with and whatever is before it', () => {
+            const formatted = [
+                'Combo:',
+                '  Skills:',
+                '  - skill{',
+                '      conditions=[',
+                '        - inblock{b=WATER}',
+                '        - ( day || night )',
+                '        - "q"',
+                '        - <caster.name>',
+                '      ]} @self',
+                '  - skill{',
+                '      s=[',
+                '        - delay 5',
+                '        - remove',
+                '        - delay 5',
+                '      ]} @self',
+            ];
+            isFormatted(formatted);
+            assert.deepStrictEqual(
+                format([
+                    'Combo:',
+                    '  Skills:',
+                    '  - skill{conditions=[ - inblock{b=WATER} - ( day || night ) - "q" - <caster.name> ]} @self',
+                    '  - skill{s=[ - delay 5 - remove - delay 5 ]} @self',
+                ]),
+                formatted
+            );
+        });
+
+        test('a dash that starts no entry breaks nothing', () => {
+            isFormatted([
+                'Combo:',
+                '  Skills:',
+                '  - message{m=Hello - you there} @self',
+                '  - skill{',
+                '      s=[',
+                '        - message{m=Hello - you there} @self',
+                '        - ( day )- night',
+                '      ]} @self',
+            ]);
+        });
+
+        test('a list later in a value breaks before its entries', () => {
             isFormatted([
                 'Combo:',
                 '  Skills:',
                 '  - switch{condition=stance{s=<case>};cases= case A=[',
                 '        - delay 5 ] case B=[',
                 '        - remove',
-                '      ]}',
-                '  - skill{',
-                '      s=[',
                 '        - delay 5',
-                '        - remove - delay 5',
-                '      ];',
-                '      conditions=[',
-                '        - hasaura{n=A} - ( day || night )',
-                '      ]} @self',
+                '      ]}',
             ]);
         });
 
