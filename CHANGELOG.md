@@ -242,6 +242,7 @@ ExampleMetaskill:
 - The conditions of a group on a mechanic line, such as `?(day && night)` or `?~!(day || (night && raining))`, being read as mechanics: each had an `unknown-name` entry, and no hover or completions of its own. After `?(` and in the group, completions now offer the conditions, the brackets, the operators and the actions, as under `Conditions`
 - The inline skill that a condition casts, as in `- day castinstead [ - damage{a=1} - skill:Foo ]`, not being read: no hovers, completions, links or problems in it. It is now an inline skill as in an attribute, after `cast`, `castinstead` and `orelsecast`, also in a group such as `?(day cast [ - damage{a=1} ])`. After the `[`, completions offer an inline metaskill, and the formatter gives each entry its own row
 - The metaskill after a `cast` that MythicMobs drops, as the `Foo` of `- day && night cast Foo`, being linked and reported as missing: `day` is the only condition there, as the `dropped-text` on the `&&` says
+- The CodeLens "Create Metaskill Documentation" writing its comment into another file, when the editor of that one was active, as in a split view. It now always writes into the file of the metaskill
 
 ## [1.7.8]
 
