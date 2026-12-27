@@ -329,6 +329,8 @@ class Layout {
             key: column,
             column: column + this.step,
             written: this.section!.written,
+            // With no other spellings of the key given: under a key that is not read, as `skills`
+            // beside `Skills`, the lines are laid out as under the one that is.
             lines: this.linesOf(unquoted(name)),
         };
         this.addValue(sep ?? [], value, place);

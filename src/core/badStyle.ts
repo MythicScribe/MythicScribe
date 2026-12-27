@@ -38,6 +38,6 @@ export function keyInAnotherCase(
     name: string,
     quote: string
 ): BadStyle {
-    const message = `Write \`${name}\`: MythicMobs read keys in any case only from April 2026 on.`;
+    const message = `Write \`${name}\`: MythicMobs reads keys in any case only since April 2026.`;
     return { start, end, message, right: quote + name + quote };
 }

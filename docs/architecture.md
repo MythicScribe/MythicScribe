@@ -7,7 +7,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Question                                                                                      | Home                                                      |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Where do rows start and end, which text is a comment, where does a Node start?                | `textPlaces.ts`                                           |
-| Can a text name a Node, blanks and all, and where a blank ends the name?                      | `isNodeName`, `hasNoBlank` in `textPlaces.ts`             |
+| Can a text name a Node, blanks and all, and can it where a blank ends the name?               | `isNodeName`, `hasNoBlank` in `textPlaces.ts`             |
 | Which rows does a line comment cover, and where does the quick fix write it?                  | `textPlaces.ts`                                           |
 | Which blanks beside a place are a space to MythicMobs, as YAML reads them?                    | `endOfSpaces`, `blanksReadBefore` in `textPlaces.ts`      |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |

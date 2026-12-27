@@ -44,7 +44,7 @@ export const checkDescriptions: Record<Check, string> = {
     'duplicate-entry':
         "The same name twice in a list that must be unique, such as a stat's `TriggerStats`.",
     'duplicate-key':
-        'A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file.',
+        'A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file. Also one that differs from another only in capital letters and is not read, such as `skills` beside `Skills`.',
     'missing-node': 'A name of a mob, item, metaskill, template or the like that no file defines.',
     'name-case':
         'A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent. `information` is suggested: the name works.',

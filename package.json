@@ -635,7 +635,7 @@
                 "error"
               ],
               "default": "warning",
-              "markdownDescription": "A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file."
+              "markdownDescription": "A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file. Also one that differs from another only in capital letters and is not read, such as `skills` beside `Skills`."
             },
             "missing-node": {
               "type": "string",
