@@ -174,8 +174,8 @@ export const indentPattern = String.raw`[ \t]*`;
 const indentRegex = new RegExp(`^${indentPattern}`);
 
 /** How many spaces and tabs a row starts with. */
-function indentOf(row: string): number {
-    return row.length - row.replace(indentRegex, '').length;
+export function indentOf(row: string): number {
+    return indentRegex.exec(row)![0].length;
 }
 
 /** One row break with the blanks around it, or else spaces. */
@@ -209,6 +209,21 @@ export function blanksReadBefore(text: string, offset: number): string {
 
 // --- Scalars in quotes ---
 
+/** A quote, of a text on a Mechanic line or of a scalar of YAML. */
+export type Quote = '"' | "'";
+
+function isQuote(char: string): char is Quote {
+    return char === '"' || char === "'";
+}
+
+/** How a quote is written in a scalar, by the quotes of YAML around that, if it has some. */
+export function writtenQuote(quote: Quote, around: Quote | undefined): string {
+    if (quote !== around) {
+        return quote;
+    }
+    return quote === '"' ? '\\"' : "''";
+}
+
 /** A scalar in quotes that ends on its row, as YAML ends it: not at a `''` in `'`, or a `\"` in `"`. */
 const IN_QUOTES = String.raw`(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\r\n]|'')*'(?!'))`;
 
@@ -218,7 +233,13 @@ const NOTHING_AFTER = String.raw`(?=[ \t]*(?:[ \t]#[^\r\n]*)?\r?$)`;
 /** The dashes of the entries that a row starts, with the indent. */
 const DASHES = String.raw`^${indentPattern}(?:-[ \t]+)*`;
 
-/** A key, in quotes or not, with its `:`. */
+/**
+ * A key, in quotes or not, with its `:`, as YAML reads one: also with a blank in it, or a `:` before no
+ * blank. It tells where the value of a row starts, to find the quotes around that. Which keys
+ * MythicScribe reads is another question, of `keyOfLine` in `schemas/schemaElement.ts`: fewer, as a row
+ * of a value over several rows can look like a key by this rule, such as `m=Wave one: go}` of a
+ * Mechanic line.
+ */
 const KEY = String.raw`(?:${IN_QUOTES}|[^\s'"#[\]{}](?:[^:#\r\n]|:(?![ \t])|(?<![ \t])#)*):(?=[ \t]|$)`;
 
 /** What a row has before its scalar, or before its list or map in brackets. */
@@ -380,20 +401,31 @@ export function blankQuotesOfEntries(text: string): string {
 }
 
 /**
- * What a stretch of an entry says, written at the offset: in an entry in quotes, `''` is a `'` or
- * `\"` a `"`, by its quotes.
+ * A text to read Mechanic lines from: as written, and as the Reader gets it, where spaces are in place
+ * of its comments (`blankComments`) and of the quotes around each entry (`blankQuotesOfEntries`). Every
+ * other character is at one place in both.
  */
-export function saidInEntry(text: string, offset: number, written: string): string {
-    if (!/''|\\["\\]/.test(written)) {
-        return written;
+export interface TextOfLines {
+    written: string;
+    asRead: string;
+}
+
+/** The quotes that the Reader does not get around an entry, from where the text of that starts. */
+export function quoteAround({ written, asRead }: TextOfLines, start: number): Quote | undefined {
+    const quote = written[start];
+    return isQuote(quote) && asRead[start] !== quote ? quote : undefined;
+}
+
+/** What a stretch of an entry says, by the quotes of YAML around the entry. */
+export function saidInEntry(stretch: string, around: Quote | undefined): string {
+    switch (around) {
+        case "'":
+            return stretch.replace(/''/g, "'");
+        case '"':
+            return stretch.replace(/\\(["\\])/g, '$1');
+        default:
+            return stretch;
     }
-    const entry = entryInQuotes(text, offset);
-    if (!entry) {
-        return written;
-    }
-    return text[entry.start] === "'"
-        ? written.replace(/''/g, "'")
-        : written.replace(/\\(["\\])/g, '$1');
 }
 
 /** What is before the text of an entry: its dash, or more, blanks and comments. */
@@ -412,41 +444,40 @@ const OVER_ROWS = /"(?:[^"\\]|\\[^])*"|'(?:[^']|'')*'(?!')/y;
 const BLOCK_START = /[|>][-+\d]*[ \t]*(?:#[^\r\n]*)?\r?\n/y;
 
 /** The text of an entry, without the quotes around all of it, and where it starts. */
-interface TextOfEntry {
+export interface TextOfEntry {
     line: string;
     start: number;
-    /** The quotes around it, on one row or more: in `'`, a `''` in it is a `'`, in `"` a `\"` a `"`. */
-    quote?: '"' | "'";
+    /** The quotes around it, on one row or more: see {@link writtenQuote}. */
+    around?: Quote;
 }
 
 /**
  * The text that YAML reads of an entry, from its first character to the end of its rows, as written
- * but for its comments. `blanked`: the text without those (`blankComments`), which takes a ` #` for one
- * in quotes over several rows and after a `|` or a `>` too. So it is not asked about the first, and an
- * entry of the second with a ` #` gives undefined, as does one whose quotes do not close.
+ * but for its comments. `asRead` takes a ` #` for a comment in quotes over several rows and after a `|`
+ * or a `>` too. So it is not asked about the first, and an entry of the second with a ` #` gives
+ * undefined, as does one whose quotes do not close.
  */
 export function textOfEntry(
-    text: string,
-    blanked: string,
+    { written, asRead }: TextOfLines,
     start: number,
     end: number
 ): TextOfEntry | undefined {
-    const quote = text[start];
-    if (quote === '"' || quote === "'") {
+    const quote = written[start];
+    if (isQuote(quote)) {
         OVER_ROWS.lastIndex = start;
-        const scalar = OVER_ROWS.exec(text.substring(0, end))?.[0];
+        const scalar = OVER_ROWS.exec(written.substring(0, end))?.[0];
         return scalar === undefined
             ? undefined
-            : { line: scalar.slice(1, -1), start: start + 1, quote };
+            : { line: scalar.slice(1, -1), start: start + 1, around: quote };
     }
     BLOCK_START.lastIndex = start;
-    if (BLOCK_START.test(text)) {
+    if (BLOCK_START.test(written)) {
         const from = BLOCK_START.lastIndex;
-        if (blanked.substring(from, end) !== text.substring(from, end)) {
+        if (asRead.substring(from, end) !== written.substring(from, end)) {
             return undefined;
         }
     }
-    return { line: blanked.substring(start, end), start };
+    return { line: asRead.substring(start, end), start };
 }
 
 // --- Comments ---
@@ -490,16 +521,12 @@ function commentsOf(text: string, from = 0, to = text.length): TextPlace[] {
     return comments;
 }
 
-/** Where a comment starts on the row of the offset, at it or after, by the text without its comments. */
-export function commentAfter(text: string, blanked: string, offset: number): number | undefined {
-    const end = rowEnd(text, offset);
-    for (
-        let at = text.indexOf('#', offset);
-        at !== -1 && at < end;
-        at = text.indexOf('#', at + 1)
-    ) {
-        if (blanked[at] !== '#') {
-            return at;
+/** Where a comment starts on the row of the offset, at it or after. */
+export function commentAfter({ written, asRead }: TextOfLines, offset: number): number | undefined {
+    const rest = written.substring(offset, rowEnd(written, offset));
+    for (let at = rest.indexOf('#'); at !== -1; at = rest.indexOf('#', at + 1)) {
+        if (asRead[offset + at] !== '#') {
+            return offset + at;
         }
     }
     return undefined;
@@ -628,7 +655,7 @@ export function lineComments(text: string): LineComment[] {
  */
 export function unquoted(scalar: string): string {
     const quote = scalar[0];
-    if ((quote !== '"' && quote !== "'") || scalar.length < 2 || !scalar.endsWith(quote)) {
+    if (!isQuote(quote) || scalar.length < 2 || !scalar.endsWith(quote)) {
         return scalar;
     }
     const inner = scalar.slice(1, -1);
@@ -641,8 +668,14 @@ export function trimmedWord(stretch: string, at: number): Word {
 }
 
 /** Whether a row starts an entry of a list: a `-`, then a blank or nothing. */
-function startsEntry(row: string): boolean {
-    return /^-(\s|$)/.test(row.substring(indentOf(row)));
+function startsEntry(row: string, indent = indentOf(row)): boolean {
+    return row[indent] === '-' && /^\s?$/.test(row.charAt(indent + 1));
+}
+
+/** Whether a row starts an entry whose dash is no deeper than the indent. */
+export function startsEntryWithin(row: string, indent: number): boolean {
+    const dash = indentOf(row);
+    return dash <= indent && startsEntry(row, dash);
 }
 
 /** Whether the dash of a row's entry has a value already, with a blank after it. */

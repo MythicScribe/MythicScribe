@@ -12,7 +12,17 @@
  * pairs up the quotes of the line, and takes all that is after one with no partner for a text.
  */
 import type { ObjectTypeId, Sign } from './datasets/objectTypes';
-import { blanksReadBefore, type TextPlace, type Word } from './textPlaces';
+import type { LoneQuote } from './lineQuotes';
+import {
+    blanksReadBefore,
+    commentAfter,
+    type Quote,
+    rowEnd,
+    type TextOfLines,
+    type TextPlace,
+    type Word,
+    writtenQuote,
+} from './textPlaces';
 
 /** A stretch of a line that MythicMobs drops, or that makes it drop others, and why. */
 export interface DroppedText extends TextPlace {
@@ -35,7 +45,7 @@ export function countsParentheses(type: ObjectTypeId | undefined): boolean {
 }
 
 /** The parentheses that make MythicMobs drop a word, in the order of the text. */
-export function droppedFor(parentheses: readonly Parenthesis[]): DroppedText[] {
+export function droppedByParentheses(parentheses: readonly Parenthesis[]): DroppedText[] {
     return parentheses
         .filter(({ lost }) => lost.length > 0)
         .map(({ char, at, lost }) => {
@@ -57,24 +67,23 @@ export function pairsQuotes(type: ObjectTypeId | undefined): boolean {
     return countsParentheses(type) || type === 'aigoal' || type === 'aitarget';
 }
 
-/**
- * What a quote with no partner makes MythicMobs drop. `written`: how a `"` is written on the line,
- * as a `\"` in an entry in the `"` of YAML. `cutEntry`: where its partner is in a comment that starts
- * in its text, the entry with that comment.
- */
-export function droppedForQuote(
-    { start, end }: TextPlace,
-    quote: '"' | "'",
-    written: string,
-    cutEntry?: string
-): DroppedText {
-    const why = cutEntry === undefined ? '' : 'as the ` #` after it starts a comment, ';
-    const repair =
-        cutEntry !== undefined
-            ? `Put the whole entry in ${otherQuotes(quote, cutEntry)}, or write no blank before the \`#\`.`
-            : quote === '"'
-              ? 'Close it, or write `<&dq>`.'
-              : `Put the text in \`${written}\`, or write \`<&sq>\`.`;
+/** What a quote with no partner makes MythicMobs drop, on a line of the text. */
+export function droppedByQuote(text: TextOfLines, lone: LoneQuote): DroppedText {
+    const { start, end, quote, around } = lone;
+    const cutEntry = entryCutAfter(text, lone);
+    const [why, repair] =
+        cutEntry === undefined
+            ? [
+                  '',
+                  quote === '"'
+                      ? 'Close it, or write `<&dq>`.'
+                      : `Put the text in \`${writtenQuote('"', around)}\`, or write \`<&sq>\`.`,
+              ]
+            : [
+                  'as the ` #` after it starts a comment, ',
+                  `Put the whole entry in ${otherQuotes(quote, cutEntry)}, or write no blank ` +
+                      'before the `#`.',
+              ];
     return {
         start,
         end,
@@ -84,10 +93,31 @@ export function droppedForQuote(
     };
 }
 
+/**
+ * The entry of a quote with no partner up to the end of its row, if a comment on that row has the
+ * partner: the author takes the ` #` for a part of the text. Not after a `}`, where the text has ended,
+ * nor in an entry in the quotes of YAML, where the comment is after them.
+ */
+function entryCutAfter(
+    text: TextOfLines,
+    { end: from, quote, around, entryStart }: LoneQuote
+): string | undefined {
+    const comment = around ? undefined : commentAfter(text, from);
+    const end = rowEnd(text.written, from);
+    return comment !== undefined &&
+        !text.written.substring(from, comment).includes('}') &&
+        text.written.substring(comment, end).includes(quote)
+        ? text.written.substring(entryStart, end)
+        : undefined;
+}
+
 /** The quotes of YAML to put around an entry that has the quote, and how to write those it has. */
-function otherQuotes(quote: '"' | "'", entry: string): string {
-    const [other, written] = quote === '"' ? ["'", "''"] : ['"', '\\"'];
-    return `\`${other}\`${entry.includes(other) ? `, with \`${written}\` for each \`${other}\` in it` : ''}`;
+function otherQuotes(quote: Quote, entry: string): string {
+    const other = quote === '"' ? "'" : '"';
+    const inside = entry.includes(other)
+        ? `, with \`${writtenQuote(other, other)}\` for each \`${other}\` in it`
+        : '';
+    return `\`${other}\`${inside}`;
 }
 
 /** A health, such as `>50%`, or a chance. A `<` with a `>` at its end is a placeholder. */

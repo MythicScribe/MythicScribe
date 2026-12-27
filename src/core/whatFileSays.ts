@@ -20,7 +20,8 @@ import {
 
 import type { PlacedBadStyle } from './badStyle';
 import { getLogger } from './log';
-import { COMMENTS_OUT, quotedTexts } from './mechanicLine';
+import { quotedTexts } from './lineQuotes';
+import { COMMENTS_OUT } from './mechanicLine';
 import { KeyNames } from './schemas/keyNames';
 import { lineStarts, rangesOf, rowsOf, rowStart, unquoted } from './textPlaces';
 
