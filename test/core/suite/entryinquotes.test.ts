@@ -143,6 +143,37 @@ suite('An entry in quotes', () => {
         assert.deepStrictEqual(read('- "skill:\\"Foo-Bar\\""').findings, []);
     });
 
+    test('is read without its quotes on a row below its dash too', () => {
+        for (const [quoted, plain] of [
+            [`'message{m="Hi"} @zzzone'`, `message{m="Hi"} @zzzone`],
+            [`"message{m=\\"a #1\\"} @self"  # x`, `message{m="a 1"} @self`],
+            [`'skill:Gone'`, `skill:Gone`],
+        ]) {
+            for (const above of [['-'], ['-  # a note'], ['- # it"s', '', '    # another']]) {
+                const { findings, ...said } = read(...above, `    ${quoted}`, '- heal');
+                const expected = read(...above, `    ${plain}`, '- heal');
+                const same = said.values.map((value) => value.replace('#', ''));
+                assert.deepStrictEqual(
+                    { ...said, values: same, findings },
+                    expected,
+                    [...above, quoted].join('\n')
+                );
+            }
+        }
+        assert.deepStrictEqual(found('- # it"s', `    'message{m=don''t} @self' # it's`), [
+            `dropped-text on ''`,
+        ]);
+        // Not the entry: a row of another value.
+        for (const rows of [
+            ['- heal', `    'skill:Gone'`],
+            ['- - heal', `  'skill:Gone'`],
+            ['- |', `    'skill:Gone'`],
+            ['- skill{s=[', '    -', `      'skill:Gone'`, '    ]}'],
+        ]) {
+            assert.ok(!read(...rows).links.includes('Gone'), rows.join('\n'));
+        }
+    });
+
     test('is read with its quote where that does not close on its row, or more follows it', () => {
         for (const lines of [
             [`- 'message{m=Hi} @self`],

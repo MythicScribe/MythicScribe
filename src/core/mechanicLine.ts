@@ -22,6 +22,7 @@ import {
     rowsOf,
     rowStart,
     saidInEntry,
+    startOfEntryText,
     textOfEntry,
     type TextPlace,
     trimmedWord,
@@ -416,9 +417,6 @@ type TextsByQuote = ReadonlyMap<number, QuotedText>;
 
 const NO_TEXTS: TextsByQuote = new Map();
 
-/** What is before the value of a line: blanks, and the dash of its entry. */
-const BEFORE_LINE = /^\s*(?:-\s+)*/;
-
 /**
  * The texts in quotes of each Mechanic line with a `'` from `start` to `end`, where no key is: a line
  * is an entry with all its rows, as YAML gives it. In one with no `'`, each `"` pairs up with the next
@@ -434,7 +432,7 @@ function textsByQuote(text: string, written: string, start: number, end: number)
         if (!text.substring(from, to).includes("'")) {
             continue;
         }
-        const value = from + BEFORE_LINE.exec(written.substring(from, to))![0].length;
+        const value = startOfEntryText(written, from);
         const isInSingle = written[value] === "'";
         const first = isInSingle ? value + 1 : from;
         const line = text.substring(first, to);
@@ -458,8 +456,7 @@ function escapesIn(text: string, written: string, start: number, end: number): R
         return escapes;
     }
     for (const line of linesIn(text, start, end)) {
-        const value =
-            line.start + BEFORE_LINE.exec(written.substring(line.start, line.end))![0].length;
+        const value = startOfEntryText(written, line.start);
         if (written[value] !== '"' || text[value] === '"') {
             continue;
         }
@@ -503,9 +500,9 @@ function droppedForQuotes(
         if (!/["']/.test(blanked.substring(place.start, place.end))) {
             return [];
         }
-        const [before] = BEFORE_LINE.exec(text.substring(place.start, place.end))!;
-        const entry = before.includes('-')
-            ? textOfEntry(text, blanked, place.start + before.length, place.end)
+        const start = startOfEntryText(text, place.start);
+        const entry = blanked.substring(place.start, start).includes('-')
+            ? textOfEntry(text, blanked, start, place.end)
             : undefined;
         if (!entry) {
             return [];

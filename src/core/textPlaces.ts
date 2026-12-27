@@ -230,11 +230,14 @@ const WHOLE_VALUE = new RegExp(IN_QUOTES + NOTHING_AFTER, 'y');
 /** A scalar in quotes of a list or map in brackets, with what an item or a value starts after. */
 const IN_BRACKETS = new RegExp(String.raw`([[{,][ \t]*|:[ \t]+)(${IN_QUOTES})`, 'g');
 
-/** An entry that is a scalar in quotes: what is before it, and the scalar. */
+/** A row whose scalar in quotes is an entry, if a dash is before it on the row or alone above. */
 const ENTRY_IN_QUOTES = new RegExp(
-    String.raw`^(${indentPattern}-[ \t]+)(${IN_QUOTES})${NOTHING_AFTER}`,
+    String.raw`^(${indentPattern}(?:-[ \t]+)?)(${IN_QUOTES})${NOTHING_AFTER}`,
     'gm'
 );
+
+/** A row that holds the dash of an entry and no more of it. */
+const DASH_ALONE = new RegExp(`^${indentPattern}-${NOTHING_AFTER}`);
 
 /** What a row starts with: its dashes, then a key or no more. */
 const START_OF_ROW = new RegExp(String.raw`${DASHES}(?:-$|${KEY})?`);
@@ -317,15 +320,46 @@ function goesOnReader(text: string): (start: number) => boolean {
     };
 }
 
-/** The scalar in quotes that is the whole entry of the row that holds the offset, if it is one. */
+/**
+ * The scalar in quotes of a row that starts at `start`, as {@link ENTRY_IN_QUOTES} finds it, if it is a
+ * whole entry. `goesOn`: a {@link goesOnReader} of the text.
+ */
+function entryOfRow(
+    text: string,
+    start: number,
+    goesOn: (start: number) => boolean,
+    { 1: before, 2: scalar }: RegExpMatchArray
+): TextPlace | undefined {
+    const dashRow = before.includes('-') ? start : dashAbove(text, start);
+    if (dashRow === undefined || goesOn(dashRow)) {
+        return undefined;
+    }
+    const from = start + before.length;
+    return { start: from, end: from + scalar.length };
+}
+
+/** The row above a row that holds the dash of its entry alone, by where it starts, if one does. */
+function dashAbove(text: string, start: number): number | undefined {
+    for (let below = start; below > 0;) {
+        const above = rowStart(text, below - 1);
+        const row = rowAt(text, above);
+        if (!isBlankOrComment(row)) {
+            const isDeeper = indentOf(rowAt(text, start)) > indentOf(row);
+            return isDeeper && DASH_ALONE.test(row) ? above : undefined;
+        }
+        below = above;
+    }
+    return undefined;
+}
+
+/**
+ * The scalar in quotes that is a whole entry, on the row that holds the offset, if it has one. Its
+ * dash is before it, or alone on a row above.
+ */
 export function entryInQuotes(text: string, offset: number): TextPlace | undefined {
     const start = rowStart(text, offset);
     const [match] = rowAt(text, offset).matchAll(ENTRY_IN_QUOTES);
-    if (!match || goesOnReader(text)(start)) {
-        return undefined;
-    }
-    const from = start + match[1].length;
-    return { start: from, end: from + match[2].length };
+    return match && entryOfRow(text, start, goesOnReader(text), match);
 }
 
 /**
@@ -335,10 +369,10 @@ export function entryInQuotes(text: string, offset: number): TextPlace | undefin
 export function blankQuotesOfEntries(text: string): string {
     const goesOn = goesOnReader(text);
     const quotes: TextPlace[] = [];
-    for (const { 1: before, 2: scalar, index } of text.matchAll(ENTRY_IN_QUOTES)) {
-        if (!goesOn(index)) {
-            const start = index + before.length;
-            const end = start + scalar.length;
+    for (const match of text.matchAll(ENTRY_IN_QUOTES)) {
+        const entry = entryOfRow(text, match.index, goesOn, match);
+        if (entry) {
+            const { start, end } = entry;
             quotes.push({ start, end: start + 1 }, { start: end - 1, end });
         }
     }
@@ -360,6 +394,15 @@ export function saidInEntry(text: string, offset: number, written: string): stri
     return text[entry.start] === "'"
         ? written.replace(/''/g, "'")
         : written.replace(/\\(["\\])/g, '$1');
+}
+
+/** What is before the text of an entry: its dash, or more, blanks and comments. */
+const BEFORE_ENTRY = /(?:\s|-(?=\s)|#[^\r\n]*)*/y;
+
+/** Where the text of an entry starts, its quotes included, from where its first row does. */
+export function startOfEntryText(text: string, start: number): number {
+    BEFORE_ENTRY.lastIndex = start;
+    return start + BEFORE_ENTRY.exec(text)![0].length;
 }
 
 /** A scalar in quotes over any rows, from where it starts. */
