@@ -20,7 +20,7 @@ import {
 
 import type { PlacedBadStyle } from './badStyle';
 import { getLogger } from './log';
-import { quotedTexts } from './mechanicLine';
+import { COMMENTS_OUT, quotedTexts } from './mechanicLine';
 import { KeyNames } from './schemas/keyNames';
 import { lineStarts, rangesOf, rowsOf, rowStart, unquoted } from './textPlaces';
 
@@ -32,8 +32,8 @@ interface Part {
     text?: WrittenText;
 }
 
-/** Where a node of a file is. */
-interface NodePlace {
+/** Where a part of a file is in its sections. */
+interface YamlPlace {
     /** Where each key that it is under starts, from the top of the file. */
     under: readonly number[];
     /** Of a key: the names of the keys of its section, itself included, in their order. */
@@ -41,7 +41,7 @@ interface NodePlace {
 }
 
 /** A key or a value that is a text, as written. */
-interface WrittenText extends NodePlace {
+interface WrittenText extends YamlPlace {
     /** Where it ends, its quotes included. */
     end: number;
     type: Scalar.Type;
@@ -81,22 +81,13 @@ export function readYaml(text: string): YamlReading {
 /**
  * The first place of `before` that says something else in `after`: another key, value or list, or
  * the same ones in another order. When the server cannot load `after`, it is the first place that
- * it does not get to read. Nothing if the two say the same. Each of the `badStyles` of `before` can
- * be right in `after`, in its place, as {@link repaired} has it.
+ * it does not get to read. Nothing if the two say the same. Each part of `after` can also be as in
+ * `right`, which is `before` with its bad styles {@link repaired}.
  */
 export function differenceOf(
     before: YamlReading,
     after: YamlReading,
-    badStyles: readonly PlacedBadStyle[] = []
-): Fault | undefined {
-    return differenceFrom(before, repaired(before, badStyles), after);
-}
-
-/** What {@link differenceOf} says, from `before` and from the same file with its repairs. */
-function differenceFrom(
-    before: YamlReading,
-    right: YamlReading,
-    after: YamlReading
+    right = before
 ): Fault | undefined {
     const { fault } = after;
     const read = fault ? after.parts.filter(({ start }) => start < fault.start) : after.parts;
@@ -122,7 +113,7 @@ function differenceFrom(
  * again where another section may give it another meaning, or when YAML would read other letters, as
  * with `-#a`, where a blank after the dash starts a comment.
  */
-function repaired(reading: YamlReading, badStyles: readonly PlacedBadStyle[]): YamlReading {
+export function repaired(reading: YamlReading, badStyles: readonly PlacedBadStyle[]): YamlReading {
     const { text, parts } = reading;
     if (badStyles.length === 0 || parts.some(({ said }) => said.startsWith(ALIAS))) {
         return reading;
@@ -209,8 +200,8 @@ export function formattedSafely(
         logNotFormatted(uri, text, { start, reason: `the server cannot load it (${reason})` });
         return undefined;
     }
-    const saysTheSame = (after: YamlReading, right = before) => {
-        const difference = differenceFrom(before, right, after);
+    const saysTheSame = (after: YamlReading, right?: YamlReading) => {
+        const difference = differenceOf(before, after, right);
         if (difference) {
             logNotFormatted(uri, text, difference);
         }
@@ -323,7 +314,7 @@ interface Found {
 }
 
 /** Adds what a node says, and what SnakeYAML rejects in it that the package takes. */
-function addParts(node: ParsedNode | null, found: Found, place: NodePlace): void {
+function addParts(node: ParsedNode | null, found: Found, place: YamlPlace): void {
     if (!node) {
         return;
     }
@@ -398,8 +389,10 @@ const NOTHING = PLAIN;
 
 /**
  * A plain value without what a layout may change in it, outside its texts in quotes: how many blanks
- * there are between two words, those beside a bracket or a `;`, and a `;` before a closing bracket.
- * That there is one between a word and a `{` stays: a mechanic has no attributes in braces after it.
+ * there are between two words, those beside a bracket or a `;` or before an entry of a list, and a
+ * `;` before a closing bracket. What MythicMobs reads otherwise with a blank or without stays: one
+ * between a word and a `{`, as a mechanic has no attributes in braces after it, and one after a `}`,
+ * as what follows the braces with none is lost. So does a tab, at which it splits no line.
  */
 function withoutLayout(value: string): string {
     let text = '';
@@ -414,10 +407,23 @@ function withoutLayout(value: string): string {
 function withoutBlanks(text: string): string {
     return rowsOf(text)
         .join(' ')
-        .replace(/[ \t]+/g, ' ')
-        .replace(/ ?([}[\];]) ?|(\{) /g, '$1$2')
+        .replace(BLANKS, (blanks, sign = '', entry?: string) => {
+            // Before an entry a tab is as a space, but after a `<#>`, which it parts from its entry.
+            const isTab = blanks.includes('\t') && (sign !== '' || !entry);
+            return sign + (isTab ? '\t' : ' ');
+        })
+        .replace(BESIDE_SIGNS, '$1$2$3')
         .replace(/(?<!;);+(?=[}\]])/g, '');
 }
+
+/** The blanks between two words, with the `<#>` before them, and how an entry after them starts. */
+const BLANKS = new RegExp(`(${COMMENTS_OUT})?[ \\t]+(?=(-|${COMMENTS_OUT})?)`, 'g');
+
+/** The blank beside a bracket or a `;` that is layout alone, with that sign. */
+const BESIDE_SIGNS = new RegExp(
+    `[ \\t]?(?:([[\\];])[ \\t]?|(\\})(?:[ \\t](?=-|${COMMENTS_OUT}))?)|(\\{)[ \\t]`,
+    'g'
+);
 
 /** Where a row of a plain scalar, after its first one, has a tab in its indent, or -1. */
 function tabInIndent(written: string): number {

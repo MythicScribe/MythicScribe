@@ -5,7 +5,7 @@ import { formattedText } from '../../../src/core/formatter';
 import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { setSettings } from '../../../src/core/settings';
-import { differenceOf, readYaml } from '../../../src/core/whatFileSays';
+import { differenceOf, readYaml, repaired } from '../../../src/core/whatFileSays';
 import { defaultSettings } from '../defaultSettings';
 import { useDatasets } from '../useDatasets';
 
@@ -77,7 +77,8 @@ suite('The formatter and `style`', () => {
         const { badStyles } = fileTextOf(text, fileTypeOf(mobsFile)!, new NodeStore());
         const after = readYaml(others.join('\n'));
         assert.strictEqual(after.fault, undefined);
-        return differenceOf(readYaml(text), after, badStyles) === undefined;
+        const before = readYaml(text);
+        return differenceOf(before, after, repaired(before, badStyles)) === undefined;
     }
 
     /** The rows with another one in place of one of them. */
@@ -312,7 +313,7 @@ suite('The formatter and `style`', () => {
         });
     });
 
-    suite('`differenceOf`', () => {
+    suite('`differenceOf`, from a file with its bad styles `repaired`,', () => {
         test('takes each of the three, alone or with the others, and the file as it was', () => {
             assert.ok(canBecome(written, right));
             assert.ok(canBecome(written, written));
@@ -356,7 +357,8 @@ suite('The formatter and `style`', () => {
             const change = (start: number, end: number, right: string) => {
                 const badStyle = { start, end, right, message: '', under: [] };
                 const after = text.substring(0, start) + right + text.substring(end);
-                return differenceOf(readYaml(text), readYaml(after), [badStyle]);
+                const before = readYaml(text);
+                return differenceOf(before, readYaml(after), repaired(before, [badStyle]));
             };
             const second = text.indexOf('skills:');
             assert.strictEqual(change(second, second + 6, 'Skills'), undefined);
@@ -371,7 +373,9 @@ suite('The formatter and `style`', () => {
             const badStyle = { start, end: start + 1, right: '- ', message: '', under: [] };
             const after = readYaml(text.replace('-#', '- #'));
             assert.strictEqual(after.fault, undefined);
-            assert.strictEqual(differenceOf(readYaml(text), after, [badStyle])?.start, 2);
+            const before = readYaml(text);
+            const right = repaired(before, [badStyle]);
+            assert.strictEqual(differenceOf(before, after, right)?.start, 2);
         });
 
         test('refuses the braces of a mechanic joined to its name, and any other dash', () => {

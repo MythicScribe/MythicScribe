@@ -3,7 +3,13 @@
  * list, each entry of the list or of the inline skill that a condition casts, and each attribute
  * after a space gets its own row. A value that holds no brackets stays on one row, whatever it is.
  */
-import { type LinePart, partsOfLine, quotedTexts, textsHidden } from '@core/mechanicLine';
+import {
+    COMMENTS_OUT,
+    type LinePart,
+    partsOfLine,
+    quotedTexts,
+    textsHidden,
+} from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { rowsOf } from '@core/textPlaces';
@@ -119,12 +125,17 @@ class LineCuts {
 
     /**
      * An entry gets its own row. A dash right after a text, as in `( day )- night`, starts none: a
-     * row break there would be a blank that nobody wrote.
+     * row break there would be a blank that nobody wrote. Nor does one after a `<#>` and a tab: the
+     * tab keeps it from commenting out the entry, and a row break would not.
      */
     private cutEntry(index: number): void {
         const { line, parts } = this;
         const { at } = parts[index];
         const start = blanksBefore(line, at);
+        const isAfterSign = line.startsWith(COMMENTS_OUT, start - COMMENTS_OUT.length);
+        if (isAfterSign && line.substring(start, at).includes('\t')) {
+            return;
+        }
         if (start < at || BESIDE_LAYOUT.test(line[at - 1])) {
             this.cut(start, at);
         }

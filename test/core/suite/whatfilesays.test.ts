@@ -20,6 +20,30 @@ const CHANGED_VALUES: Record<string, [string[], string[]]> = {
     'a blank between two words that comes': [['- delay5'], ['- delay 5']],
     'the blank before the braces of a mechanic that goes': [['- damage {a=1}'], ['- damage{a=1}']],
     'a blank before the braces of a mechanic that comes': [['- damage{a=1}'], ['- damage {a=1}']],
+    'the blank after the braces of a mechanic that goes': [
+        ['- damage{a=1} @self'],
+        ['- damage{a=1}@self'],
+    ],
+    'a blank after the braces of a mechanic that comes': [
+        ['- skill{s=[ - a ]}@self'],
+        ['- skill{s=[ - a ]} @self'],
+    ],
+    'the blank between a bracket and a text in quotes that goes': [
+        ['- damage{a=1} "a"'],
+        ['- damage{a=1}"a"'],
+    ],
+    'a tab before a targeter that becomes a space': [
+        ['- damage{a=1}\t@self'],
+        ['- damage{a=1} @self'],
+    ],
+    'a tab after a `<#>` that becomes a space': [
+        ['- skill{s=[ - a <#>\t- b ]}'],
+        ['- skill{s=[ - a <#> - b ]}'],
+    ],
+    'a tab after a `<#>` that becomes a row break': [
+        ['- skill{s=[ - a <#> \t-b ]}'],
+        ['- skill{s=[ - a <#>', '  -b ]}'],
+    ],
     'the blanks of a text in quotes in a line that go': [
         ['- message{m="The boss is here"}'],
         ['- message{m="Thebossishere"}'],
@@ -174,6 +198,20 @@ suite('What a file says', () => {
             same(
                 ['Skills:', '- a{ b=1 ; c=[ - "d" ; - e  5 ] }   @self ~onSpawn'],
                 ['Skills:', '- a{b=1;c=[- "d";- e 5]} @self', '    ~onSpawn']
+            );
+        });
+
+        test('a blank, or a tab, before the dash of an entry and before the `<#>` of one', () => {
+            same(
+                ['Skills:', '- a{b=[ - c{d=1}- e\t- f{\tg=1\t}<#> - h @self\t<#>- i ]}'],
+                [
+                    'Skills:',
+                    '- a{b=[ - c{d=1} ',
+                    '    - e',
+                    '    - f{g=1}',
+                    '    <#> - h @self',
+                    '    <#>- i ]}',
+                ]
             );
         });
 

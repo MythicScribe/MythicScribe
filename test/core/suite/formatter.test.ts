@@ -9,7 +9,7 @@ import { getLogger, setLogger } from '../../../src/core/log';
 import { fileTextOf } from '../../../src/core/mechanicLine';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { setSettings } from '../../../src/core/settings';
-import { differenceOf, readYaml } from '../../../src/core/whatFileSays';
+import { differenceOf, readYaml, repaired } from '../../../src/core/whatFileSays';
 import { defaultSettings } from '../defaultSettings';
 import { assertQuick, blankRows } from '../quick';
 import { quiet } from '../quietLogger';
@@ -72,7 +72,9 @@ suite('The formatter', () => {
         const formatted = once(text);
         assert.strictEqual(once(formatted), formatted, 'formatting twice');
         const badStyles = fileType ? fileTextOf(text, fileType, noNodesInUse).badStyles : [];
-        const difference = differenceOf(readYaml(text), readYaml(formatted), badStyles);
+        const before = readYaml(text);
+        const right = repaired(before, badStyles);
+        const difference = differenceOf(before, readYaml(formatted), right);
         assert.strictEqual(difference, undefined);
         assert.deepStrictEqual(commentsOf(formatted), commentsOf(text));
         assert.ok(formatted.endsWith('\n'), 'the last row ends');
@@ -761,6 +763,27 @@ suite('The formatter', () => {
                 ]),
                 formatted
             );
+        });
+
+        test('a tab after a `<#>` stays: with it, MythicMobs runs the entry', () => {
+            for (const tab of ['\t- ', '\t-', ' \t - ', '\t<#> - ']) {
+                assert.deepStrictEqual(
+                    format([
+                        'Zed:',
+                        '  Skills:',
+                        `  - skill{s=[ - delay 5 <#>${tab}damage{a=1}\t- delay 6 ]} @self`,
+                    ]),
+                    [
+                        'Zed:',
+                        '  Skills:',
+                        '  - skill{',
+                        '      s=[',
+                        `        - delay 5 <#>${tab}damage{a=1}`,
+                        '        - delay 6',
+                        '      ]} @self',
+                    ]
+                );
+            }
         });
 
         test('an entry after `<#>` stays commented out: the two are on one row', () => {

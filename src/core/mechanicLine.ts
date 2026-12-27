@@ -653,7 +653,7 @@ function endOfWord(text: string, offset: number): number {
 }
 
 /** What comments out an entry of an inline skill, before its dash. */
-const COMMENTS_OUT = '<#>';
+export const COMMENTS_OUT = '<#>';
 
 /** A text in `'` in one word, whose dashes MythicMobs does not see, as in `skill:'My-Skill'`. */
 const QUOTED_IN_WORD = /'[^'\s]*'/y;
