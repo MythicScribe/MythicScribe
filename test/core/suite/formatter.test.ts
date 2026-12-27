@@ -316,6 +316,13 @@ suite('The formatter', () => {
             );
         });
 
+        test('one at the end of the file, left of the last row, lines up with it', () => {
+            assert.deepStrictEqual(
+                format(['Zed:', '    Drops:', '    - Type: A', '    Health: 20', '   # the end']),
+                ['Zed:', '  Drops:', '    - Type: A', '  Health: 20', '', '  # the end']
+            );
+        });
+
         test('one in the first column stays there', () => {
             isFormatted([
                 'Zed:',

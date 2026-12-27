@@ -485,7 +485,8 @@ function columnOfComment(written: number, before?: Row, next?: Row): number {
     const nextWritten = next?.written ?? 0;
     let column = next?.column ?? 0;
     for (let section = before?.ends; section; section = section.parent) {
-        if (following.has(section) || section.written < nextWritten) {
+        // The section with no parent is that of the whole file, which nothing ends.
+        if (!section.parent || following.has(section) || section.written < nextWritten) {
             break;
         }
         if (section.written <= written) {
