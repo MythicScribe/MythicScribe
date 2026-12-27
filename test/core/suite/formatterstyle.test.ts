@@ -296,7 +296,7 @@ suite('The formatter and `style`', () => {
             for (const [key, line] of [
                 ['Skills', `message{m='a;c=[ -heal ];y=b'}`],
                 ['Skills', `'message{m=''a;c=[ -heal ];y=b''}'`],
-                ['Conditions', `"day{a=\\"night {b=1}\\"}"`],
+                ['Skills', `"message{m='a;c=[ -heal ];y=b'}"`],
             ]) {
                 isNoStyle(['Zed:', `  ${key}:`, `  - ${line}`]);
             }

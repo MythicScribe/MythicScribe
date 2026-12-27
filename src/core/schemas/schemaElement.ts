@@ -301,7 +301,7 @@ function spellingsByRow(rows: string[]): Map<number, string[]> {
         }
         byRow.set(row, spellings);
     };
-    walk(rows, rootFrame({}, { wholeFile: true, nodes: noNodesInUse }, ''), Infinity, visit);
+    walk(rows, rootFrame({}, { wholeFile: true, nodes: noNodesInUse }, ''), {}, visit);
     return byRow;
 }
 
@@ -378,20 +378,20 @@ function entryFrame(parent: Frame, line: number, column: number, content: number
 }
 
 /**
- * Walks the lines, and calls `visit` on each line with the frames it ends with. `readOf` says which
- * keys it reads.
+ * Walks the lines from `from` on, before `until`, and calls `visit` on each line with the frames it
+ * ends with. `readOf` says which keys it reads.
  */
 function walk(
     lines: string[],
     root: Frame,
-    until: number,
+    { from = 0, until = lines.length }: { from?: number; until?: number },
     visit?: (line: number, read: YamlLine, stack: Frame[]) => void,
     readOf = readLine
 ): Frame[] {
     const stack = [root];
     const spellings = spellingsIn(lines);
     const top = () => stack[stack.length - 1];
-    for (let i = 0; i < until && i < lines.length; i++) {
+    for (let i = from; i < until && i < lines.length; i++) {
         const read = readOf(lines[i]);
         if (!read) {
             continue;
@@ -416,6 +416,21 @@ function walk(
         visit?.(i, read, stack);
     }
     return stack;
+}
+
+/**
+ * The last line before `until` with a key in the first column, or the first line: only the root is
+ * above such a key, so the frames of a walk from there are those of a walk from the top. What a walk
+ * to one row leaves out can be dear: the variables of another mob take a read of the whole document.
+ */
+function lastTopLevelKey(lines: string[], until: number): number {
+    for (let i = Math.min(until, lines.length) - 1; i > 0; i--) {
+        const read = readLine(lines[i]);
+        if (read?.key && read.indent === 0 && read.dash === undefined) {
+            return i;
+        }
+    }
+    return 0;
 }
 
 /** The key of a line, from the frames that the line ends with. */
@@ -446,7 +461,9 @@ export function findElement(
     options: SearchOptions
 ): SchemaHere | undefined {
     let found: SchemaHere | undefined;
-    walk(rowsOf(text), rootFrame(schema, options, text), line + 1, (at, read, stack) => {
+    const lines = rowsOf(text);
+    const rows = { from: lastTopLevelKey(lines, line + 1), until: line + 1 };
+    walk(lines, rootFrame(schema, options, text), rows, (at, read, stack) => {
         if (at !== line) {
             return;
         }
@@ -466,7 +483,7 @@ export function findElement(
 /** Each key of a text, with its element. */
 export function findKeys(text: string, schema: Schema, options: SearchOptions): SchemaKey[] {
     const keys: SchemaKey[] = [];
-    walk(rowsOf(text), rootFrame(schema, options, text), Infinity, (at, read, stack) => {
+    walk(rowsOf(text), rootFrame(schema, options, text), {}, (at, read, stack) => {
         if (read.key) {
             keys.push(toSchemaKey(at, read, stack));
         }
@@ -502,7 +519,7 @@ export function findOptionValues(
     const rows = rowsOf(text);
     const starts = lineStarts(text);
     const byLine = new Map<number, OptionValues>();
-    walk(rows, rootFrame(schema, options, text), Infinity, (at, read, stack) => {
+    walk(rows, rootFrame(schema, options, text), {}, (at, read, stack) => {
         const frame = stack[stack.length - 1];
         if (read.key) {
             const written = writtenFrom(rows[at], read.key.end + 1, starts[at]);
@@ -608,7 +625,7 @@ export function findRepeatedKeys(text: string): RepeatedKey[] {
     walk(
         lines,
         rootFrame({}, { wholeFile: true, nodes: noNodesInUse }, text),
-        Infinity,
+        {},
         visit,
         readLineOfAnyKey
     );
@@ -649,7 +666,8 @@ export function findOptions(
     // column of that row. The editor takes the blanks of an empty line away.
     const next = nextRow(lines, line + 1);
     column = Math.max(column, next?.indent ?? 0);
-    const holders = holdersAt(walk(lines, rootFrame(schema, options, text), line), column);
+    const above = { from: lastTopLevelKey(lines, line), until: line };
+    const holders = holdersAt(walk(lines, rootFrame(schema, options, text), above), column);
     const frame = holders[holders.length - 1];
     const inside = () => {
         const start = rowsColumn(lines, frame);

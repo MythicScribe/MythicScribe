@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
+import { assertQuick } from '../quick';
 import type { Check } from '../../../src/core/packageData';
 import {
     blankComments,
@@ -189,6 +190,72 @@ suite('Places in a text', () => {
         test('blanking the comments keeps every place where it is', () => {
             const text = '# top\r\na: 1 # one\n  b: c#d\n\t# tab\n';
             assert.strictEqual(blankComments(text), '     \r\na: 1      \n  b: c#d\n\t     \n');
+        });
+
+        /** Whether the `#` of a text, its only one, starts a comment, as both functions say it. */
+        function isComment(text: string): boolean {
+            const at = text.indexOf('#');
+            const isBlanked = blankComments(text)[at] === ' ';
+            assert.strictEqual(isInComment(text, at + 1), isBlanked, text);
+            return isBlanked;
+        }
+
+        test('a # in a scalar in quotes on one row starts none, as YAML reads it', () => {
+            for (const text of [
+                `- 'a #1'`,
+                `- "a #1"\r\n- b`,
+                `Key: 'a #1' `,
+                `- Key: "a #1"`,
+                `'a key': 'a #1'`,
+                `a key: 'it''s #1'`,
+                `Key: "a \\" #1"`,
+                `Key: ["a #1", b]`,
+                `Key: [a, 'a #1']`,
+                `Key: { a: 'a #1' }`,
+                `- - 'a #1'`,
+                `Key:\n- 'a #1'`,
+                `Key: &anchor\n  - 'a'\n\n  - 'a #1'`,
+                `Key:\n  'a #1'`,
+                `- a: 1\n  b: 'a #1'`,
+                `- - a\n  - 'a #1'`,
+            ]) {
+                assert.ok(!isComment(text), text);
+            }
+        });
+
+        test('any other # after a blank starts one', () => {
+            for (const text of [
+                `- 'a' #1`,
+                `- 'a #1`,
+                `- "a \\" #1`,
+                `- 'a'' #1`,
+                `- x{m="a #1"} @self`,
+                `Key: x{m='a #1'}`,
+                `Key: [a] #1, 'b'`,
+                `- 'a #1' @self`,
+            ]) {
+                assert.ok(isComment(text), text);
+            }
+        });
+
+        // The core does not read such a text as YAML does: what it reads there is as before.
+        test('a # in a text over several rows starts one', () => {
+            for (const text of [
+                `Key: |\n  - 'a #1'`,
+                `Key: |\n  one\n  Key: 'a #1'`,
+                `Key: >-\n    one\n  'a #1'`,
+                `- x{s=[\n  - 'a #1'\n  ]}`,
+                `- x{s=[\n    - 'a'\n    - 'a #1'\n  ]}`,
+                `Key: [\n  'a #1'\n  ]`,
+                `- "a\n  a #1"`,
+            ]) {
+                assert.ok(isComment(text), text);
+            }
+        });
+
+        test('many entries in quotes are read quickly', () => {
+            const text = 'Key:\n' + `  - 'a #1'\n`.repeat(50_000);
+            assertQuick(() => assert.strictEqual(blankComments(text), text));
         });
     });
 

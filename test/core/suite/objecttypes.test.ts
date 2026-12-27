@@ -270,7 +270,7 @@ suite('Object types', () => {
             );
             const hover = hoverAt(text, offset, fileTypeOf(quests), new NodeStore(), quests);
             const markdown = (hover?.contents ?? []).join('\n');
-            assert.match(markdown, /### \[Reward\]/);
+            assert.match(markdown, /^### Reward$/m);
             assert.match(markdown, /Gives money/);
             assert.match(markdown, /amount/);
         });
