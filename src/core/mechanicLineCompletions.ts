@@ -262,7 +262,8 @@ function metaskills(after: string, nodes: NodesInUse): CompletionItem[] {
 /**
  * The grammar of a line of conditions, such as `- incombat true && ( onground || inwater )`:
  * after the dash, a bracket or an operator, a condition or a bracket; after a condition, an
- * action or an operator; after an action, an operator, or the metaskill that it takes.
+ * action or an operator; after an action, an operator, or the metaskill that it takes. An operator
+ * goes in brackets alone: outside of them, MythicMobs drops it and all that follows.
  */
 const conditionsOfLine: Part = {
     triggers: ['-', ' ', '(', '|', '&', ')'],
@@ -303,21 +304,22 @@ const conditionsOfGroup: Part = {
 };
 
 /**
- * After a condition and a space, the actions and the operators; after an action, the operators, or
- * the metaskill that it takes.
+ * After a condition and a space, the actions, and in open brackets the operators; after an action,
+ * these, or the metaskill that it takes.
  */
-function afterCondition({ before, nodes }: Request): CompletionItem[] | undefined {
+function afterCondition({ before, here, nodes }: Request): CompletionItem[] | undefined {
     const word = lastWord(before);
     const { conditionActions } = datasetsInUse();
+    const operators = here?.isInParentheses ? OPERATORS : [];
     if (conditionActions.has(word)) {
         return takesAnyMetaskill(conditionActions.argumentEnum(word))
             ? metaskills(' $0', nodes)
-            : operators();
+            : operators;
     }
     if (/[)}] $/.test(before) || endsWithCondition(before)) {
         return [
             ...conditionActions.names().map((action) => snippet(action, `${action} $0`)),
-            ...operators(),
+            ...operators,
         ];
     }
     return undefined;
@@ -347,9 +349,7 @@ function brackets(row: string): CompletionItem[] {
     return items;
 }
 
-function operators(): CompletionItem[] {
-    return [snippet('&&', '&& $0'), snippet('||', '|| $0')];
-}
+const OPERATORS = [snippet('&&', '&& $0'), snippet('||', '|| $0')];
 
 /**
  * Whether the cursor is after one of the symbols: just after it when it was typed, else before the

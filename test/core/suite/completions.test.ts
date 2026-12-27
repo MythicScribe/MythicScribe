@@ -560,17 +560,26 @@ suite('Completions', () => {
             assertOffered(conditions(''), {}, expected);
         });
 
-        test('after a condition, the actions and the operators', () => {
-            assertOffered(conditions('incombat '), { trigger: ' ' }, [...ACTIONS, ...OPERATORS]);
-            assertOffered(conditions('incombat{} '), { trigger: ' ' }, [...ACTIONS, ...OPERATORS]);
-            assertOffered(conditions('( incombat ) '), { trigger: ' ' }, [
-                ...ACTIONS,
-                ...OPERATORS,
-            ]);
-        });
-
-        test('after an action, the operators', () => {
-            assertOffered(conditions('incombat true '), { trigger: ' ' }, OPERATORS);
+        test('after a condition or its action, the operators in open brackets alone', () => {
+            const places: [row: string, actions: boolean, operators: boolean][] = [
+                ['incombat ', true, false],
+                ['incombat{} ', true, false],
+                ['( incombat ) ', true, false],
+                ['incombat true ', false, false],
+                ['( incombat ', true, true],
+                ['( incombat{} ', true, true],
+                ['(( incombat ) ', true, true],
+                ['(incombat\n    && incombat ', true, true],
+                ['( incombat true ', false, true],
+                ['incombat{a=(} ', true, false],
+                ['( incombat )\n  - incombat ', true, false],
+            ];
+            for (const [row, actions, operators] of places) {
+                assertOffered(conditions(row), { trigger: ' ' }, [
+                    ...(actions ? ACTIONS : []),
+                    ...(operators ? OPERATORS : []),
+                ]);
+            }
         });
 
         test('after an action that takes a metaskill, the metaskills', () => {
@@ -861,6 +870,11 @@ suite('Completions', () => {
         test('a metaskill whose name has a blank is not offered where a blank ends the name', () => {
             const old = 'file:///srv/MythicMobs/Skills/old.yml';
             const text = '# @mechanic\n# Burns\nBig Fire:\n  Skills: []\n';
+            // With the Enum of the metaskills, `cast` takes one.
+            useObjects(
+                {},
+                shippedComposedEnums((name) => name === 'metaskill')
+            );
             store.replaceDocument(old, datasetsInUse().fileTypes.getNodeFileType(old)!, text);
             try {
                 assert.ok(store.getNode('metaskill', 'Big Fire'));
@@ -871,6 +885,7 @@ suite('Completions', () => {
                 }
             } finally {
                 store.forgetDocument(old);
+                useRegistries();
             }
         });
 
