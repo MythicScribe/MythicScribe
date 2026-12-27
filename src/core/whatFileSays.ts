@@ -18,7 +18,8 @@ import {
     Scalar,
 } from 'yaml';
 
-import { lineStarts, rangesOf } from './textPlaces';
+import { getLogger } from './log';
+import { lineStarts, rangesOf, rowsOf } from './textPlaces';
 
 /** One thing that a file says: a key, a value, or where a section or a list starts or ends. */
 interface Part {
@@ -26,10 +27,15 @@ interface Part {
     start: number;
 }
 
-/** Why a file is not as it should be, and at which of its rows, counted from 0. */
-export interface Problem {
-    row: number;
+/** What is wrong at a place of a text. */
+interface Fault {
+    start: number;
     reason: string;
+}
+
+/** What is wrong in a text: the reason, and the row, counted from 0. */
+export interface Problem extends Fault {
+    row: number;
 }
 
 /** What a text says, in its order, and the first thing that keeps the server from loading it. */
@@ -37,12 +43,6 @@ export interface Saying {
     text: string;
     parts: Part[];
     problem?: Problem;
-}
-
-/** A problem by its place in the text. */
-interface Fault {
-    start: number;
-    reason: string;
 }
 
 /** Reads what a text says. With a `problem`, the parts are those that could still be read. */
@@ -57,27 +57,66 @@ export function sayingOf(text: string): Saying {
         return { text, parts };
     }
     const first = faults.reduce((a, b) => (b.start < a.start ? b : a));
-    return { text, parts, problem: { row: rowOf(text, first.start), reason: first.reason } };
+    return { text, parts, problem: problemAt(text, first) };
 }
 
 /**
- * The first row of `before` that says something else in `after`: another key, value or list, or
- * the same ones in another order. Nothing if the two say the same.
+ * The first place of `before` that says something else in `after`: another key, value or list, or
+ * the same ones in another order. When the server cannot load `after`, it is the first place that
+ * it does not get to read. Nothing if the two say the same.
  */
 export function differenceOf(before: Saying, after: Saying): Problem | undefined {
-    const count = Math.max(before.parts.length, after.parts.length);
-    for (let index = 0; index < count; index++) {
-        if (before.parts[index]?.said !== after.parts[index]?.said) {
-            const start = before.parts[index]?.start ?? before.text.length;
-            return { row: rowOf(before.text, start), reason: 'it would say something else' };
-        }
+    const { problem } = after;
+    const read = problem ? after.parts.filter(({ start }) => start < problem.start) : after.parts;
+    const count = Math.max(before.parts.length, read.length);
+    let index = 0;
+    while (index < count && before.parts[index]?.said === read[index]?.said) {
+        index++;
     }
-    return undefined;
+    if (index === count && !problem) {
+        return undefined;
+    }
+    return problemAt(before.text, {
+        start: before.parts[index]?.start ?? before.text.length,
+        reason: problem ? 'the server could not load it any more' : 'it would say something else',
+    });
 }
 
-/** The row that holds an offset, counted from 0. */
-function rowOf(text: string, offset: number): number {
-    return rangesOf(text)(offset, offset).start.line;
+/**
+ * What `format` makes of the text of a config file, unless the server cannot load the file, or
+ * the result does not say the same: then nothing, and the log says why. It shows no message, as
+ * many people format on save.
+ */
+export function formattedSafely(
+    text: string,
+    uri: string,
+    format: (text: string) => string
+): string | undefined {
+    const before = sayingOf(text);
+    if (before.problem) {
+        const { row, reason } = before.problem;
+        logNotFormatted(uri, row, `the server cannot load it (${reason})`);
+        return undefined;
+    }
+    const formatted = format(text);
+    // Reading a text takes as long as formatting it: the same rows need no second reading.
+    if (rowsOf(formatted).join('\n') === rowsOf(text).join('\n')) {
+        return formatted;
+    }
+    const difference = differenceOf(before, sayingOf(formatted));
+    if (difference) {
+        logNotFormatted(uri, difference.row, difference.reason);
+        return undefined;
+    }
+    return formatted;
+}
+
+function logNotFormatted(uri: string, row: number, reason: string): void {
+    getLogger().warn(`Not formatted: ${uri}, row ${row + 1}: ${reason}`, { silent: true });
+}
+
+function problemAt(text: string, { start, reason }: Fault): Problem {
+    return { start, reason, row: rangesOf(text)(start, start).start.line };
 }
 
 // --- What SnakeYAML takes ---

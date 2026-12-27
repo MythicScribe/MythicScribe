@@ -7,7 +7,10 @@ import { type DatasetsToUse, useDatasets } from '../core/useDatasets';
 
 /** The provider that a function registers through `vscode.languages`, caught instead of registered. */
 function caught<P>(
-    method: 'registerCompletionItemProvider' | 'registerHoverProvider',
+    method:
+        | 'registerCompletionItemProvider'
+        | 'registerHoverProvider'
+        | 'registerDocumentFormattingEditProvider',
     register: () => vscode.Disposable
 ): P {
     const stub = sinon.stub(vscode.languages, method).returns({ dispose: () => undefined });
@@ -29,6 +32,13 @@ export function completionProviderOf(
 /** The hover provider that a function registers, caught instead of registered. */
 export function hoverProviderOf(register: () => vscode.Disposable): vscode.HoverProvider {
     return caught('registerHoverProvider', register);
+}
+
+/** The formatter that a function registers, caught instead of registered. */
+export function formatterOf(
+    register: () => vscode.Disposable
+): vscode.DocumentFormattingEditProvider {
+    return caught('registerDocumentFormattingEditProvider', register);
 }
 
 /**

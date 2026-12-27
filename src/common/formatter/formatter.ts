@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import { parseDocument } from 'yaml';
-import { editorIndent, fileTypeOf } from '@common/utils/vscodeValues';
+import { editorIndent, fileTypeOf, fromVsUri } from '@common/utils/vscodeValues';
 import { nodeStore } from '@common/providers/nodeStoreProvider';
 
 import { getLogger } from '../providers/loggerProvider';
 import { SchemaElementTypes } from '../../core/objectInfos';
 import { findKeys, SchemaKey } from '../../core/schemas/schemaElement';
+import { formattedSafely } from '../../core/whatFileSays';
 import { ArrayListNode } from '../utils/genericDataStructures';
 
 export type Comment = {
@@ -26,33 +27,13 @@ export function getFormatter() {
     return vscode.languages.registerDocumentFormattingEditProvider('mythicscript', {
         provideDocumentFormattingEdits(document: vscode.TextDocument): vscode.TextEdit[] {
             try {
-                let text = document.getText();
-                const comments: Comment[] = [];
-                const quoted: string[] = [];
-
-                for (const op of [
-                    // Tokenize comments
-                    tokenizeComments,
-
-                    // Tokenize quoted strings
-                    tokenizeQuoted,
-
-                    // Format YAML file
-                    normalizeYamlIndentation,
-
-                    // Add newlines in inline metaskills
-                    addNewLinesInInlineMetaskills,
-
-                    // Apply additional formatting rules
-                    formatMythicScript,
-
-                    // Restore quoted strings
-                    restoreQuoted,
-
-                    // Restore comments
-                    restoreComments,
-                ]) {
-                    text = op({ text, document, comments, quoted });
+                const formatted = formattedSafely(
+                    document.getText(),
+                    fromVsUri(document.uri),
+                    (text) => runSteps(text, document)
+                );
+                if (formatted === undefined) {
+                    return [];
                 }
 
                 // Replace entire document with the newly formatted text
@@ -60,7 +41,7 @@ export function getFormatter() {
                     new vscode.Range(0, 0, document.lineCount, 0)
                 );
 
-                return [vscode.TextEdit.replace(fullRange, text)];
+                return [vscode.TextEdit.replace(fullRange, formatted)];
             } catch (error) {
                 getLogger().error(error, `Error formatting document: ${document.uri.toString()}`, {
                     silent: true,
@@ -69,6 +50,38 @@ export function getFormatter() {
             }
         },
     });
+}
+
+/** What the steps of the formatter make of the text, which may say something else than it. */
+function runSteps(text: string, document: vscode.TextDocument): string {
+    const comments: Comment[] = [];
+    const quoted: string[] = [];
+
+    for (const op of [
+        // Tokenize comments
+        tokenizeComments,
+
+        // Tokenize quoted strings
+        tokenizeQuoted,
+
+        // Format YAML file
+        normalizeYamlIndentation,
+
+        // Add newlines in inline metaskills
+        addNewLinesInInlineMetaskills,
+
+        // Apply additional formatting rules
+        formatMythicScript,
+
+        // Restore quoted strings
+        restoreQuoted,
+
+        // Restore comments
+        restoreComments,
+    ]) {
+        text = op({ text, document, comments, quoted });
+    }
+    return text;
 }
 
 const placeholder = `#__MYTHICSCRIBE_COMMENT__`;
@@ -234,7 +247,7 @@ function normalizeYamlIndentation(par: FormatterParameters): string {
         });
         if (doc.errors) {
             doc.errors.forEach((error) => {
-                getLogger().error(error.message, error.name);
+                getLogger().error(error.message, error.name, { silent: true });
                 getLogger().debug(`Formatter error: ${error.code} ${error.name} ${error.message}`);
                 if (error.stack) {
                     getLogger().trace(error.stack);

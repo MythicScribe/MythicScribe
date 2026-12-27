@@ -1,6 +1,8 @@
 import * as assert from 'assert';
 
-import { differenceOf, sayingOf } from '../../../src/core/whatFileSays';
+import { type CoreLogger, getLogger, setLogger } from '../../../src/core/log';
+import { differenceOf, formattedSafely, sayingOf } from '../../../src/core/whatFileSays';
+import { quiet } from '../quietLogger';
 
 /** The row, from 1, where the second text says something else than the first, if it does. */
 function differs(before: string[], after: string[]): number | undefined {
@@ -255,6 +257,78 @@ suite('What a file says', () => {
 
         test('two documents', () => {
             assert.strictEqual(unloadable('Zed: 1', '---', 'Bob: 2'), 2);
+        });
+    });
+
+    suite('A formatted text', () => {
+        const uri = 'file:///w/MythicMobs/Mobs/zed.yml';
+        const zed = ['Zed:', '    Skills:', '    - damage{a=1} @target', '    Health: 20'];
+        let before: CoreLogger;
+        let warnings: unknown[][];
+
+        setup(() => {
+            before = getLogger();
+            warnings = [];
+            setLogger({ ...quiet, warn: (...args) => void warnings.push(args) });
+        });
+        teardown(() => setLogger(before));
+
+        /** What is given for the rows when the formatter makes the other rows of them. */
+        const given = (rows: string[], formatted: string[]) =>
+            formattedSafely(rows.join('\n'), uri, () => formatted.join('\n'))?.split('\n');
+
+        test('is given when it says the same', () => {
+            const formatted = ['Zed:', '  Skills:', '  - damage{a=1} @target', '  Health: 20'];
+            assert.deepStrictEqual(given(zed, formatted), formatted);
+            assert.deepStrictEqual(warnings, []);
+        });
+
+        test('is not given when it says something else, and the log names the row, silently', () => {
+            const formatted = ['Zed:', '  Skills:', '  - damage{a=1} @target', '  Health: 2'];
+            assert.strictEqual(given(zed, formatted), undefined);
+            assert.deepStrictEqual(warnings, [
+                [`Not formatted: ${uri}, row 4: it would say something else`, { silent: true }],
+            ]);
+        });
+
+        test('is not given when the server could not load it, and the log names the row of the file', () => {
+            const written = [
+                '# Written by hand',
+                'Zed:',
+                '  Skills:',
+                `  - 'message{m="Wave #1 starts"} @self'`,
+                '  - damage{a=1} @target',
+                '  Health: 20',
+            ];
+            const formatted = [
+                'Zed:',
+                '  Skills:',
+                `  - 'message{m="Wave #1 starts"} @self'`,
+                '      - damage{a=1} @target',
+                '  Health: 20',
+            ];
+            assert.strictEqual(given(written, formatted), undefined);
+            assert.deepStrictEqual(warnings, [
+                [
+                    `Not formatted: ${uri}, row 5: the server could not load it any more`,
+                    { silent: true },
+                ],
+            ]);
+        });
+
+        test('is not even made for a file that the server cannot load, and the log names the row', () => {
+            const broken = ['Zed:', '  Display: "a" b', '  Health: 20'];
+            const formatted = formattedSafely(broken.join('\n'), uri, () =>
+                assert.fail('the formatter ran')
+            );
+            assert.strictEqual(formatted, undefined);
+            const [[message, options], ...others] = warnings;
+            assert.match(
+                String(message),
+                /^Not formatted: file:.*zed\.yml, row 2: the server cannot load it \(.+\)$/
+            );
+            assert.deepStrictEqual(options, { silent: true });
+            assert.deepStrictEqual(others, []);
         });
     });
 });
