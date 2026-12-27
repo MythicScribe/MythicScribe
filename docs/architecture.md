@@ -12,6 +12,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which blanks beside a place are a space to MythicMobs, as YAML reads them?                    | `endOfSpaces`, `blanksReadBefore` in `textPlaces.ts`      |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |
 | What does a scalar say without its quotes (`''` is `'`), or a stretch without its blanks?     | `unquoted`, `trimmedWord` in `textPlaces.ts`              |
+| Is an entry in quotes, which YAML takes away, and what does a stretch of it say?              | `entryInQuotes`, `saidInEntry` in `textPlaces.ts`         |
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                                |
 | Which values are written under the Options of a text, on the key's row or in its list?        | `findOptionValues` in `schemas/schemaElement.ts`          |
 | Which keys does a section of a file repeat, whatever the Schema?                              | `findRepeatedKeys` in `schemas/schemaElement.ts`          |
@@ -93,6 +94,10 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 ## Comments and row breaks: `textPlaces.ts`
 
 ESLint rejects a regex that finds a comment (`#`) or a row break anywhere in `src/` but `textPlaces.ts`: such a lint error means "ask `textPlaces.ts`, or move the rule there".
+
+A ` #` in a scalar in quotes that opens and closes on one row starts no comment, as in YAML: in an entry, in the value of a key, and in a list or map in brackets that starts on that row. One after the closing quote does, and so does one in quotes that are a part of a plain text, as in `- message{m="Wave #1"} @self`. In a value over several rows (a text in quotes, after a `|` or a `>`, or a list in brackets), the module reads each row by itself and takes every ` #` for a comment, where YAML does not: `goesOnReader` tells those rows.
+
+The quotes around a whole entry, as in `- 'message{m="Hi"} @self'`, are YAML's, so the Reader in `mechanicLine.ts` gets the text with them blanked (`blankQuotesOfEntries`), and places stay where they are. The `blanked` of `fileTextOf` keeps them, as without them `- 'a: b'` would hold a key. An entry of an inline list keeps its quotes, on a row of its own too: YAML does not see it, and MythicMobs takes them for a part of the name. A `\"` in an entry in `"`, or a `''` in one in `'`, stays in the text that the Reader gets, and only the value of an attribute is given without it (`saidInEntry`).
 
 ## The core, its log and its settings: `src/core/`, `log.ts`, `settings.ts`
 
@@ -345,7 +350,7 @@ Providers register once, in `src/common/providers/registerProviders.ts`, and ans
 
 ## The formatter: `formatter.ts`, `flowRows.ts`, `mechanicLineLayout.ts`, `whatFileSays.ts`
 
-`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment: that module takes the ` #` of `"Wave #1"` for one, as it reads a row and not the YAML around it, and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
+`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment. The two agree on a text in quotes on one row; in one over several rows, that module takes a ` #` for a comment ([why](#comments-and-row-breaks-textplacests)), and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
 
 `partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` in `mechanicLine.ts` gives: from a `"`, a `'` or a backtick to the next one of its kind, where the other readings of a Mechanic line know `"` alone. The formatter keeps such a text as written, its rows too, and `whatFileSays.ts` compares it letter for letter. The brackets of the inline skill that a condition casts are parts of a `cast`, and the space before its `[` stays: without it MythicMobs reads no skill, which `differenceOf` does not see.
 

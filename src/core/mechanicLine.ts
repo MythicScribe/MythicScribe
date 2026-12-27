@@ -12,16 +12,16 @@ import { findKeys, keyOfLine, type SchemaKey, spellingsIn } from '@core/schemas/
 import {
     blankComments,
     blankPlaces,
+    blankQuotesOfEntries,
     blanksReadBefore,
     endOfSpaces,
-    isCommentRow,
     lineStarts,
     type NodePlace,
     nodePlaces,
     rowEnd,
     rowsOf,
     rowStart,
-    startsComment,
+    saidInEntry,
     type TextPlace,
     trimmedWord,
     unquoted,
@@ -277,8 +277,7 @@ export function readMechanicLine(
     if (!start) {
         return undefined;
     }
-    const list = openList(text, start, linesOf, nodes);
-    list.reader.readTo(endOfWord(text, offset));
+    const list = openList(text, start, offset, linesOf, nodes);
     return {
         ...list.about,
         ...list.reader.here(offset),
@@ -440,7 +439,7 @@ function listStart(text: string, offset: number, row: Row): ListStart | undefine
     };
 }
 
-/** A list of lines to read, and what `readMechanicLine` says of all of it. */
+/** A list of lines, read up to the word at an offset, and what `readMechanicLine` says of all of it. */
 interface OpenList {
     reader: Reader;
     about: Pick<MechanicLineHere, 'key' | 'lines'>;
@@ -449,12 +448,23 @@ interface OpenList {
 function openList(
     text: string,
     start: ListStart,
+    offset: number,
     linesOf: LinesOfKey,
     nodes: NodesInUse
 ): OpenList {
+    // Its rows as `fileTextOf` reads them, up to that of the offset: the rest stays as written.
+    const from = start.keyRow ?? start.from;
+    const end = rowEnd(text, offset);
+    const rows = blankQuotesOfEntries(blankComments(text.substring(from, end)));
+    const read = text.substring(0, from) + rows + text.substring(end);
+    const readerOf = (lines?: ObjectTypeId) => {
+        const reader = new Reader(read, start.from, nodes, lines, {}, false, text);
+        reader.readTo(endOfWord(read, offset));
+        return reader;
+    };
     // The value of a key on its own row, such as `Disguise: x{a=1}`, holds no lines.
     if (start.onRow) {
-        return { reader: new Reader(text, start.from, nodes), about: { key: start.key } };
+        return { reader: readerOf(), about: { key: start.key } };
     }
     const spellings = () => {
         const before = text.substring(0, start.keyRow);
@@ -462,7 +472,7 @@ function openList(
     };
     const lines = start.key === undefined ? undefined : linesOf(start.key, spellings);
     return {
-        reader: new Reader(text, start.from, nodes, lines),
+        reader: readerOf(lines),
         about: { key: start.key, lines },
     };
 }
@@ -595,9 +605,10 @@ export function fileTextOf<T extends LinesFileType>(
             file.badStyles.push({ ...badStyle, under });
         },
     });
+    const withoutQuotes = blankQuotesOfEntries(blanked);
     const read = (from: number, to: number, lines?: ObjectTypeId, key?: SchemaKey) => {
         const listeners = lines ? ofLines(key) : ofValues;
-        const reader = new Reader(blanked, from, nodes, lines, listeners, false, text);
+        const reader = new Reader(withoutQuotes, from, nodes, lines, listeners, false, text);
         reader.readTo(to);
         reader.finish();
     };
@@ -806,7 +817,7 @@ class Reader {
          * line has no dash, so its first word is the name.
          */
         private readonly forShape = false,
-        /** The text with its comments, where `text` has them blanked: their rows are not blank. */
+        /** The text as written, where `text` has its comments and the quotes of entries blanked. */
         private readonly written = text
     ) {
         this.stack = [this.rootFrame()];
@@ -842,11 +853,7 @@ class Reader {
         }
     }
 
-    /**
-     * Skips the next row if it is a comment row, and starts over at the dash of a new entry. A
-     * comment row is skipped to its end, wherever the reading stops, so that a reading can go on
-     * from where it stopped.
-     */
+    /** Starts over if the next row is a new entry. */
     private newRow(end: number) {
         this.endWord();
         const next = this.at + 1;
@@ -854,11 +861,6 @@ class Reader {
             return;
         }
         const nextEnd = rowEnd(this.text, next);
-        if (isCommentRow(this.text.substring(next, nextEnd))) {
-            // The loop of `readTo` steps onto the row's line break, which reads the row after it.
-            this.at = nextEnd - 1;
-            return;
-        }
         if (this.isNewEntry(this.text.substring(next, Math.min(nextEnd, end)))) {
             this.endEntry();
             this.stack = [this.rootFrame()];
@@ -1056,10 +1058,6 @@ class Reader {
         if (char === '-' && this.isBeforeKnownName(frame)) {
             this.startEntry(frame);
             this.ofObjects.badStyle?.(dashWithNoBlank(this.at));
-            return;
-        }
-        if (startsComment(this.text, this.at)) {
-            this.at = rowEnd(this.text, this.at) - 1;
             return;
         }
         const spaced = char === '{' ? this.conditionBefore(frame) : undefined;
@@ -1384,8 +1382,9 @@ class Reader {
             this.text.substring(valueStart, this.at),
             valueStart
         );
+        const said = saidInEntry(this.written, start, written);
         // MythicMobs reads a value in double quotes without them.
-        const value = written.startsWith('"') ? unquoted(written) : written;
+        const value = said.startsWith('"') ? unquoted(said) : said;
         args.written.push({
             name: attribute.name,
             nameStart: attribute.start,

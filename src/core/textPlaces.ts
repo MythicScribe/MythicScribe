@@ -1,8 +1,8 @@
 /**
- * Places in the plain text of a file: where its rows start and end, where its comments are, where
- * its Nodes start, which symbol the cursor is after, what follows the dash of an entry, and what a
- * scalar is without its quotes or the blanks around it. Other modules ask here instead of writing
- * these rules again.
+ * Places in the plain text of a file: where its rows start and end, which scalars are in quotes on
+ * their row, where its comments are, where its Nodes start, which symbol the cursor is after, what
+ * follows the dash of an entry, and what a scalar is without its quotes or the blanks around it.
+ * Other modules ask here instead of writing these rules again.
  * The links module and the reader of Nodes count every place from the start of the file.
  */
 import { Position, Range } from 'vscode-languageserver-types';
@@ -207,27 +207,200 @@ export function blanksReadBefore(text: string, offset: number): string {
     return endOfSpaces(text, start) === offset ? ' ' : '\n';
 }
 
+// --- Scalars in quotes ---
+
+/** A scalar in quotes that ends on its row, as YAML ends it: not at a `''` in `'`, or a `\"` in `"`. */
+const IN_QUOTES = String.raw`(?:"(?:[^"\\\r\n]|\\[^\r\n])*"|'(?:[^'\r\n]|'')*'(?!'))`;
+
+/** What can follow a scalar on its row: blanks, or a comment. */
+const NOTHING_AFTER = String.raw`(?=[ \t]*(?:[ \t]#[^\r\n]*)?\r?$)`;
+
+/** The dashes of the entries that a row starts, with the indent. */
+const DASHES = String.raw`^${indentPattern}(?:-[ \t]+)*`;
+
+/** A key, in quotes or not, with its `:`. */
+const KEY = String.raw`(?:${IN_QUOTES}|[^\s'"#[\]{}](?:[^:#\r\n]|:(?![ \t])|(?<![ \t])#)*):(?=[ \t]|$)`;
+
+/** What a row has before its scalar, or before its list or map in brackets. */
+const BEFORE_VALUE = new RegExp(String.raw`${DASHES}(?:${KEY}[ \t]+)?`);
+
+/** The scalar in quotes that is the whole value of a row, from where the value starts. */
+const WHOLE_VALUE = new RegExp(IN_QUOTES + NOTHING_AFTER, 'y');
+
+/** A scalar in quotes of a list or map in brackets, with what an item or a value starts after. */
+const IN_BRACKETS = new RegExp(String.raw`([[{,][ \t]*|:[ \t]+)(${IN_QUOTES})`, 'g');
+
+/** An entry that is a scalar in quotes: what is before it, and the scalar. */
+const ENTRY_IN_QUOTES = new RegExp(
+    String.raw`^(${indentPattern}-[ \t]+)(${IN_QUOTES})${NOTHING_AFTER}`,
+    'gm'
+);
+
+/** What a row starts with: its dashes, then a key or no more. */
+const START_OF_ROW = new RegExp(String.raw`${DASHES}(?:-$|${KEY})?`);
+
+/** Anchors and tags, which say no value, and a comment. */
+const NO_VALUE = /^(?:[&!]\S*(?:\s+|$))*(?:#|$)/;
+
+/** What is before the first key or entry in an entry: its dash, and those of the entries around it. */
+const ONLY_DASHES = new RegExp(String.raw`^${indentPattern}(?:-[ \t]+)+$`);
+
+const FIRST_KEY = new RegExp(`^${KEY}`);
+
+/** The scalars in quotes that a row holds whole: its value, or those in the brackets of its value. */
+function scalarsInQuotes(row: string): TextPlace[] {
+    const start = BEFORE_VALUE.exec(row)![0].length;
+    if (row[start] === '[' || row[start] === '{') {
+        return [...row.substring(start).matchAll(IN_BRACKETS)].map((match) => {
+            const from = start + match.index + match[1].length;
+            return { start: from, end: from + match[2].length };
+        });
+    }
+    WHOLE_VALUE.lastIndex = start;
+    const text = WHOLE_VALUE.exec(row)?.[0];
+    return text === undefined ? [] : [{ start, end: start + text.length }];
+}
+
+/** Whether the rows below a row go in it: it has a dash or a key, and no value. */
+function opensRows(row: string): boolean {
+    return NO_VALUE.test(row.substring(START_OF_ROW.exec(row)![0].length).trimStart());
+}
+
+/**
+ * Whether a row starts an entry with a key at the column, or with an entry if `isEntry`: the rows
+ * below it in that column are the other keys or entries of the same section or list.
+ */
+function isBesideFirst(row: string, column: number, isEntry: boolean): boolean {
+    return (
+        ONLY_DASHES.test(row.substring(0, column)) &&
+        (isEntry ? startsEntry(row.substring(column)) : FIRST_KEY.test(row.substring(column)))
+    );
+}
+
+/**
+ * Tells of rows of the text, by where they start, whether each goes on with a value of a row above
+ * it, as in a text after a `|` or an inline list on rows of its own: what looks like a dash, a key or
+ * a quote there is a part of that value. Ask for the rows in their order: each looks no further up
+ * than the last one at its indent.
+ */
+function goesOnReader(text: string): (start: number) => boolean {
+    const known = new Map<number, { start: number; goesOn: boolean }>();
+    const readUp = (start: number, indent: number): boolean => {
+        for (let below = start; below > 0;) {
+            const above = rowStart(text, below - 1);
+            const row = rowAt(text, above);
+            below = above;
+            if (isBlankOrComment(row)) {
+                continue;
+            }
+            const aboveIndent = indentOf(row);
+            const isEntry = text[start + indent] === '-';
+            if (aboveIndent < indent) {
+                return !opensRows(row) && !isBesideFirst(row, indent, isEntry);
+            }
+            // The dashes of a list can be in the column of its key.
+            if (aboveIndent === indent && isEntry && row[indent] !== '-' && opensRows(row)) {
+                return false;
+            }
+            const last = known.get(indent);
+            if (last?.start === above) {
+                return last.goesOn;
+            }
+        }
+        return false;
+    };
+    return (start) => {
+        const indent = indentOf(rowAt(text, start));
+        const goesOn = readUp(start, indent);
+        known.set(indent, { start, goesOn });
+        return goesOn;
+    };
+}
+
+/** The scalar in quotes that is the whole entry of the row that holds the offset, if it is one. */
+export function entryInQuotes(text: string, offset: number): TextPlace | undefined {
+    const start = rowStart(text, offset);
+    const [match] = rowAt(text, offset).matchAll(ENTRY_IN_QUOTES);
+    if (!match || goesOnReader(text)(start)) {
+        return undefined;
+    }
+    const from = start + match[1].length;
+    return { start: from, end: from + match[2].length };
+}
+
+/**
+ * The text with the quotes around each whole entry, as in `- 'message{m="Hi"} @self'`, turned to
+ * spaces, so that places stay where they are: YAML takes them away. Its comments are blanked before.
+ */
+export function blankQuotesOfEntries(text: string): string {
+    const goesOn = goesOnReader(text);
+    const quotes: TextPlace[] = [];
+    for (const { 1: before, 2: scalar, index } of text.matchAll(ENTRY_IN_QUOTES)) {
+        if (!goesOn(index)) {
+            const start = index + before.length;
+            const end = start + scalar.length;
+            quotes.push({ start, end: start + 1 }, { start: end - 1, end });
+        }
+    }
+    return quotes.length === 0 ? text : blankPlaces(text, quotes);
+}
+
+/**
+ * What a stretch of an entry says, written at the offset: in an entry in quotes, `''` is a `'` or
+ * `\"` a `"`, by its quotes.
+ */
+export function saidInEntry(text: string, offset: number, written: string): string {
+    if (!/''|\\["\\]/.test(written)) {
+        return written;
+    }
+    const entry = entryInQuotes(text, offset);
+    if (!entry) {
+        return written;
+    }
+    return text[entry.start] === "'"
+        ? written.replace(/''/g, "'")
+        : written.replace(/\\(["\\])/g, '$1');
+}
+
 // --- Comments ---
 
-/** Whether a comment starts at the offset: a `#` at the start of a row, or after a space or a tab. */
+/**
+ * Whether a comment can start at the offset: a `#` at the start of a row, or after a space or a tab.
+ * In a scalar in quotes none does: {@link blankComments} and {@link isInComment} know those.
+ */
 export function startsComment(text: string, offset: number): boolean {
     return text[offset] === '#' && (offset === 0 || ' \t\r\n'.includes(text[offset - 1]));
 }
 
-/** Where the first comment of a row starts, or -1. A comment ends with its row. */
-function commentStart(row: string): number {
-    for (let at = row.indexOf('#'); at !== -1; at = row.indexOf('#', at + 1)) {
-        if (startsComment(row, at)) {
-            return at;
-        }
-    }
-    return -1;
-}
-
 /** Whether a row holds a comment and nothing else but its indent. */
 export function isCommentRow(row: string): boolean {
-    const at = commentStart(row);
-    return at !== -1 && row.substring(0, at).trim() === '';
+    const at = row.length - row.trimStart().length;
+    return startsComment(row, at);
+}
+
+/** The comments of a text that start in a stretch of it, in its order: each ends with its row. */
+function commentsOf(text: string, from = 0, to = text.length): TextPlace[] {
+    const comments: TextPlace[] = [];
+    const goesOn = goesOnReader(text);
+    const isInQuotes = (at: number): boolean => {
+        const start = rowStart(text, at);
+        // Most comments have no quote before them on their row.
+        return (
+            /["']/.test(text.substring(start, at)) &&
+            scalarsInQuotes(rowAt(text, at)).some(
+                (scalar) => scalar.start < at - start && at - start < scalar.end
+            ) &&
+            !goesOn(start)
+        );
+    };
+    for (let at = text.indexOf('#', from); at !== -1 && at < to; at = text.indexOf('#', at + 1)) {
+        if (startsComment(text, at) && !isInQuotes(at)) {
+            const end = endOfComment(text, at);
+            comments.push({ start: at, end });
+            at = end;
+        }
+    }
+    return comments;
 }
 
 /** Whether the offset opens a comment row: just after its `#`, or one space or tab after it. */
@@ -253,25 +426,14 @@ export function uncommentRows(text: string): string {
     return rows.replace(/^#/gm, '');
 }
 
-/** Whether the character of a row is in a comment, or just after its `#`. */
-export function isInComment(row: string, character: number): boolean {
-    const at = commentStart(row);
-    return at !== -1 && at < character;
+/** Whether the offset is in a comment, or just after its `#`. */
+export function isInComment(text: string, offset: number): boolean {
+    return commentsOf(text, rowStart(text, offset), offset).length > 0;
 }
 
 /** The text with each comment turned to spaces, so that places stay where they are. */
 export function blankComments(text: string): string {
-    let blanked = '';
-    let from = 0;
-    for (let at = text.indexOf('#'); at !== -1; at = text.indexOf('#', at + 1)) {
-        if (!startsComment(text, at)) {
-            continue;
-        }
-        const end = endOfComment(text, at);
-        blanked += text.substring(from, at) + ' '.repeat(end - at);
-        from = at = end;
-    }
-    return blanked + text.substring(from);
+    return blankPlaces(text, commentsOf(text));
 }
 
 /** The text with each of the places, in its order, turned to spaces, but for its row breaks. */
@@ -416,7 +578,7 @@ export function isAtFirstWord(row: string, before: string): boolean {
  * that no such value has.
  */
 export function endOfValue(text: string, offset: number): number {
-    const length = text.substring(offset).search(/[\s,;"'=<>()[\]{}|&]/);
+    const length = text.substring(offset).search(/[\s,;"'=<>()[\]{}|&\\]/);
     return length === -1 ? text.length : offset + length;
 }
 

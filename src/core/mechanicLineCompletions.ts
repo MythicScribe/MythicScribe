@@ -32,6 +32,7 @@ import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
     endOfValue,
+    entryInQuotes,
     hasNoBlank,
     isInComment,
     rangesOf,
@@ -44,8 +45,12 @@ import { datasetsInUse } from '@core/datasets/datasetsInUse';
 
 /** A request for completions at an offset of a text. */
 class Request {
-    /** The row of the cursor, up to the cursor. */
+    /** The row of the cursor, without the quotes around its entry, if it has them. */
+    readonly row: string;
+    /** The same, up to the cursor. */
     readonly before: string;
+    /** Whether the cursor is on no line: in a comment, or beside the quotes around an entry. */
+    readonly isOutside: boolean;
     private read = false;
     private mechanicLine: MechanicLineHere | undefined;
 
@@ -60,7 +65,19 @@ class Request {
         /** The columns of one indent in the editor. */
         readonly indent = 2
     ) {
-        this.before = text.substring(rowStart(text, offset), offset);
+        const start = rowStart(text, offset);
+        const quotes = entryInQuotes(text, offset);
+        if (quotes) {
+            const dash = text.substring(start, quotes.start);
+            this.row = dash + text.substring(quotes.start + 1, quotes.end - 1);
+            this.before = dash + text.substring(quotes.start + 1, offset);
+        } else {
+            this.row = rowAt(text, offset);
+            this.before = text.substring(start, offset);
+        }
+        this.isOutside =
+            isInComment(text, offset) ||
+            (quotes !== undefined && (offset <= quotes.start || quotes.end <= offset));
     }
 
     /** What is at the cursor on its Mechanic line, by the keys of the file type. */
@@ -75,11 +92,6 @@ class Request {
             this.read = true;
         }
         return this.mechanicLine;
-    }
-
-    /** The row of the cursor, all of it. */
-    get row(): string {
-        return rowAt(this.text, this.offset);
     }
 
     /** The `count` characters before the cursor on its row, or nothing if it has fewer. */
@@ -551,11 +563,12 @@ const attributes: Part = {
 
 /**
  * Whether what is written from the start of a word to the offset can be of a value of an Enum: it
- * is after a `=`, a `,` or a quote just after one, and holds no character that ends a value.
+ * is after a `=`, a `,` or a quote just after one, and holds no character that ends a value. In an
+ * entry in `"`, that quote is a `\"`.
  */
 function isOfValue(text: string, start: number, offset: number): boolean {
-    const opening = text[start - 1] === '"' ? start - 1 : start;
-    return ['=', ','].includes(text[opening - 1]) && endOfValue(text, start) >= offset;
+    const before = text.substring(rowStart(text, start), start);
+    return /[=,](?:\\?")?$/.test(before) && endOfValue(text, start) >= offset;
 }
 
 /**
@@ -602,7 +615,7 @@ export function doubledSemicolonAt(
     nodes: NodesInUse
 ): Range | undefined {
     const request = new Request(text, offset, fileType, trigger, nodes);
-    if (isInComment(request.before, request.before.length) || !isDoubledSemicolon(request)) {
+    if (request.isOutside || !isDoubledSemicolon(request)) {
         return undefined;
     }
     return rangesOf(text)(offset - 1, offset);
@@ -637,7 +650,7 @@ export function mechanicLineCompletionsAt(
     place: { indent?: number } = {}
 ): CompletionItem[] | undefined {
     const request = new Request(text, offset, fileType, trigger, nodes, place.indent);
-    if (isInComment(request.before, request.before.length)) {
+    if (request.isOutside) {
         return undefined;
     }
     let items: CompletionItem[] | undefined;
