@@ -188,8 +188,7 @@ const SPACES = /[ \t]*\r?\n[ \t]*| */y;
  */
 export function endOfSpaces(text: string, offset: number): number {
     SPACES.lastIndex = offset;
-    SPACES.test(text);
-    return SPACES.lastIndex;
+    return offset + (SPACES.exec(text)?.[0].length ?? 0);
 }
 
 /**

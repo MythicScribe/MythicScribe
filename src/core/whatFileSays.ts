@@ -74,7 +74,7 @@ export function readYaml(text: string): YamlReading {
     if (faults.length === 0) {
         return { text, tokens, parts };
     }
-    const first = faults.reduce((a, b) => (b.start < a.start ? b : a));
+    const first = faults.reduce((a, b) => (b.start < a.start ? b : a), faults[0]);
     return { text, tokens, parts, fault: first };
 }
 

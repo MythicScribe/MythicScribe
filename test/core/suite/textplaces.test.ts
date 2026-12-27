@@ -4,6 +4,7 @@ import { splitCursor } from '../cursorMarker';
 import type { Check } from '../../../src/core/packageData';
 import {
     blankComments,
+    endOfSpaces,
     isInComment,
     keyRows,
     lineCommentNameAt,
@@ -25,6 +26,21 @@ suite('Places in a text', () => {
             assert.strictEqual(rowAt('a\nbc', 2), 'bc');
             assert.strictEqual(rowAt('a\nbc', 0), 'a');
             assert.strictEqual(rowAt('', 0), '');
+        });
+
+        test('spaces end at the first other sign, past one row break, and at the end of the text', () => {
+            const ends: [string, number, number][] = [
+                ['a  b', 1, 3],
+                ['ab', 1, 1],
+                ['a \r\n  b', 1, 6],
+                ['a\n\nb', 1, 2],
+                ['a ', 1, 2],
+                ['a', 1, 1],
+                ['a', 2, 2],
+            ];
+            for (const [text, from, end] of ends) {
+                assert.strictEqual(endOfSpaces(text, from), end, JSON.stringify([text, from]));
+            }
         });
 
         test('an offset on a line break is in the row that the break ends', () => {

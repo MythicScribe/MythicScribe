@@ -914,12 +914,15 @@ class Reader {
         }
         let braces = 0;
         let isQuoted = false;
-        for (let at = dash + 1; at < text.length; at++) {
+        let next = dash + 1;
+        while (next < text.length) {
+            const at = next;
+            next = at + 1;
             const char = text[at];
             if (char === '\n') {
-                const next = endOfSpaces(text, at);
-                if (text[next] === '\r' || text[next] === '\n') {
-                    const isLast = text[endOfSpaces(text, next)] === ']';
+                const rest = endOfSpaces(text, at);
+                if (text[rest] === '\r' || text[rest] === '\n') {
+                    const isLast = text[endOfSpaces(text, rest)] === ']';
                     return isLast && braces === 0 && !isQuoted ? at : undefined;
                 }
                 const row = text.substring(at + 1, rowEnd(text, at + 1));
@@ -940,7 +943,7 @@ class Reader {
                 }
                 QUOTED_IN_WORD.lastIndex = at;
                 if (QUOTED_IN_WORD.test(text)) {
-                    at = QUOTED_IN_WORD.lastIndex - 1;
+                    next = QUOTED_IN_WORD.lastIndex;
                 }
             }
         }
