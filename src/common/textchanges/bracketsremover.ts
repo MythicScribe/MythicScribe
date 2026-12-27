@@ -33,6 +33,10 @@ export function removeBracketsTextListener() {
 
         const document = editor.document;
         const position = editor.selection.active;
+        // No room for `{}` before the cursor, and VS Code refuses a negative column.
+        if (position.character < 2) {
+            return;
+        }
 
         const rangeBeforeCursor = new vscode.Range(position.translate(0, -2), position);
         const textBeforeCursor = document.getText(rangeBeforeCursor);
