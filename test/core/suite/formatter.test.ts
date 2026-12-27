@@ -612,7 +612,10 @@ suite('The formatter', () => {
 
         test('long runs of blanks, rows and letters are formatted at once', () => {
             for (const long of [
-                `${blankRows}Zed:${blankRows}  Skills:${blankRows}  # a${blankRows}  - b${blankRows}`,
+                `${blankRows}Zed: 1`,
+                `Zed:${blankRows}  Skills:\n  - a`,
+                `Zed:\n  # a${blankRows}  Health: 1`,
+                `Zed: 1${blankRows}`,
                 ' '.repeat(50_000),
                 `Zed: a${' '.repeat(50_000)}# b`,
                 `Zed: a{b=1;${' '.repeat(50_000)}c=[${' '.repeat(50_000)}- d ]}`,
