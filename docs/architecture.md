@@ -36,6 +36,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
 | Which entry of an inline skill does a `<#>` comment out, and where does it end?               | `Reader.startCommentedOut` in `mechanicLine.ts`           |
 | Where does a condition cast an inline skill, as in `- day cast [ - heal ]`?                   | `Reader.isCastBefore` in `mechanicLine.ts`                |
+| Which metaskill does a condition cast by its name, as in `- day 5 cast Foo`?                  | `actionArguments` of `fileTextOf` in `mechanicLine.ts`    |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |
 | Which Enum names which kinds of Node, after which prefix? (its Composed Enum's `nodes` parts) | `nodeSourcesOf` in `datasets/composedEnums.ts`            |
@@ -137,13 +138,14 @@ Its partner is one in the same braces, in any order, or for a `(` outside braces
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 `WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a blank row, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and what follows a `&&` or `||` in no parentheses (`dropRest`): the rest of a line of conditions, and on a Mechanic line the conditions with no sign up to the next word that says something to it, as `&& night` in `?day && night @self`.
 A blank is a space only as `blanksReadBefore` in `textPlaces.ts` says: YAML reads a row break as one, but the break of a blank row stays. A tab or such a break before braces is in the name, so MythicMobs knows no such mechanic, and the Finding says that.
-Of what `dropRest` drops, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), and `findConditionActionLinks` in `links.ts`, which finds the metaskill of a `cast` in the text, leaves out those in a `droppedTexts`; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
+Of what `dropRest` drops, `fileTextOf` gives no objects, attributes, `valueWords` or `actionArguments` (`isCut`); `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
 
-## The inline skill that a condition casts: `mechanicLine.ts`
+## What a condition casts: `mechanicLine.ts`
 
 After a condition action whose argument can be any metaskill (`argumentEnum` of `datasets/conditionActions.ts`, `takesAnyMetaskill`), a `[` after a space opens an inline skill, up to its `]`: a list of mechanics as in an attribute, in which `readMechanicLine` says `lines: 'mechanic'`, so every reader takes it for one.
 The action is the first word after the condition, or the second one, after a value, as to MythicMobs (`AfterCondition`): in `day true cast [ ... ]`, `true` is the action and `cast` its text. Each space starts a word, so there is an empty one between two spaces: `day cast  [ ... ]` casts nothing, nor does `day 5  cast [ ... ]`.
-A condition in a list in a value casts none (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
+A condition in a list in a value casts no inline skill (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
+The word after an action is its argument, as `Foo` in `day cast Foo`: `fileTextOf` gives each in `actionArguments`, with the Enum that it is a value of, and `links.ts` makes the Links of those that name a Node.
 
 ## What MythicMobs takes but is bad practice: `badStyle.ts`
 

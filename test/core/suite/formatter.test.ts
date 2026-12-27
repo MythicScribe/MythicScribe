@@ -491,6 +491,43 @@ suite('The formatter', () => {
             );
         });
 
+        test('a plain key with braces stays as written, and its value is laid out', () => {
+            const keys = ['x{a=1;}', 'x{a=1; b=2}', 'x{a=[ - b ]}', 'x{a=1 }', 'x{a= B, C, D}'];
+            for (const key of keys) {
+                assert.deepStrictEqual(format(['Zed:', `    ${key}:   skill{s=[ - delay 5 ]}`]), [
+                    'Zed:',
+                    `  ${key}: skill{`,
+                    '      s=[',
+                    '        - delay 5',
+                    '      ]}',
+                ]);
+                assert.deepStrictEqual(
+                    format(['Zed:', `    ?   ${key}`, '    :   skill{s=[ - delay 5 ]}']),
+                    [
+                        'Zed:',
+                        `  ? ${key}`,
+                        '  : skill{',
+                        '      s=[',
+                        '        - delay 5',
+                        '      ]}',
+                    ]
+                );
+            }
+        });
+
+        test('a plain key over several rows keeps them, deeper than its `?`', () => {
+            assert.deepStrictEqual(format(['Zed:', '    ? x{a=1;', '      b=2;}', '    : 1']), [
+                'Zed:',
+                '  ? x{a=1;',
+                '      b=2;}',
+                '  : 1',
+            ]);
+            assert.deepStrictEqual(
+                format(['Zed:', ' Bob:', '  ? x{a=1;', '   b=2;}', '  : 1'], { indent: 4 }),
+                ['Zed:', '    Bob:', '        ? x{a=1;', '            b=2;}', '        : 1']
+            );
+        });
+
         test('a text over several rows in `[ ]` is one indent deeper than its key', () => {
             const right = [
                 'Zed:',
