@@ -30,7 +30,7 @@ export function getFormatter() {
                 const formatted = formattedSafely(
                     document.getText(),
                     fromVsUri(document.uri),
-                    (text) => runSteps(text, document)
+                    ({ text }) => runSteps(text, document)
                 );
                 if (formatted === undefined) {
                     return [];

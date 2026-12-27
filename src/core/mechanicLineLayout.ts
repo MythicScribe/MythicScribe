@@ -1,0 +1,302 @@
+/**
+ * Where a Mechanic line breaks into rows, and how deep each row is: each attribute that holds a
+ * list, each entry of the list, and each attribute after a space gets its own row. A value that
+ * holds no brackets stays on one row, whatever it is.
+ */
+import { type LinePart, partsOfLine } from '@core/mechanicLine';
+import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
+import type { ObjectTypeId } from '@core/datasets/objectTypes';
+import { rowsOf } from '@core/textPlaces';
+
+/** A row of a value: its text, and how many indents deeper than the value's key it is. */
+export interface LineRow {
+    text: string;
+    depth: number;
+}
+
+/** A stretch of a line that a row break takes the place of, or nothing. */
+interface Cut {
+    start: number;
+    end: number;
+    breaks: boolean;
+    /** The blank rows after the break. */
+    blankRows?: number;
+}
+
+/** An attribute after one space: ` name=`. */
+const SPACED_ATTRIBUTE = / [\w-]+=/y;
+
+/** An attribute whose value starts with a space and a word before a `,`, and its last word. */
+const SPACED_VALUE = /\s*[\w-]+= (?=[\w-]+,)/y;
+const LAST_WORD = / [\w-]+ *$/;
+
+/** All that is before the `[` of a list which is the value of an attribute. */
+const LIST_ATTRIBUTE = /^\s*[^\s;{]*=\s*$/;
+
+/** An entry of a list that starts with a name, and one that is a name alone. */
+const NAMED_ENTRY = /- [\w:-]+[\s{}\]]/y;
+const NAME_ALONE = /^- [\w:-]+ $/;
+
+/** The rows of a plain value, as written over one row or several. */
+export function rowsOfValue(written: string, nodes: NodesInUse, lines?: ObjectTypeId): LineRow[] {
+    const { line, blankRows } = onOneRow(written);
+    // Read with a space in place of each row break: one in a text in quotes, or a blank row.
+    const parts = line.includes('{') ? partsOfLine(rowsOf(line).join(' '), nodes, lines) : [];
+    return splitAt(line, merged([...blankRows, ...new LineCuts(line, parts).cuts]), parts);
+}
+
+/**
+ * A plain value on one row, as YAML reads it: a row break is a space, and each blank row a row
+ * break. A text in quotes in it, such as the message of a `message`, keeps its rows as written.
+ */
+function onOneRow(written: string): { line: string; blankRows: Cut[] } {
+    const blankRows: Cut[] = [];
+    if (rowsOf(written).length === 1) {
+        return { line: written, blankRows };
+    }
+    let line = '';
+    const addFolded = (rows: string[]) => {
+        const last = rows.length - 1;
+        let blanks = 0;
+        rows.forEach((row, index) => {
+            const start = index === 0 ? row : row.trimStart();
+            const text = index === last ? start : start.trimEnd();
+            if (index === 0) {
+                line += text;
+            } else if (text === '' && index < last) {
+                blanks++;
+            } else if (blanks > 0) {
+                const at = line.length;
+                blankRows.push({ start: at, end: at + blanks, breaks: true, blankRows: blanks });
+                line += '\n'.repeat(blanks) + text;
+                blanks = 0;
+            } else {
+                line += ` ${text}`;
+            }
+        });
+    };
+    let at = 0;
+    while (at < written.length) {
+        const open = written.indexOf('"', at);
+        const close = open === -1 ? -1 : written.indexOf('"', open + 1);
+        const end = close === -1 ? written.length : close + 1;
+        addFolded(rowsOf(written.substring(at, close === -1 ? end : open)));
+        if (close !== -1) {
+            line += rowsOf(written.substring(open, end)).join('\n');
+        }
+        at = end;
+    }
+    return { line, blankRows };
+}
+
+/** Finds what to cut from a line, from its parts. */
+class LineCuts {
+    readonly cuts: Cut[] = [];
+    /** Whether the last entry got a row from its own dash, not from the `[` before it. */
+    private entryBroke = false;
+
+    constructor(
+        private readonly line: string,
+        private readonly parts: LinePart[]
+    ) {
+        parts.forEach(({ char, of }, index) => {
+            if (of === 'text') {
+                return;
+            }
+            if (char === '-') {
+                this.cutEntry(index);
+            } else if (char === '[') {
+                this.cutListStart(index);
+            } else if (char === ']') {
+                this.cutListEnd(index);
+            } else {
+                this.cutAttribute(index);
+            }
+        });
+        this.cutLastSemicolons();
+    }
+
+    private cut(start: number, end: number, breaks = true): void {
+        this.cuts.push({ start, end, breaks });
+    }
+
+    /**
+     * An entry gets its own row. It stays on the row of the one before it when it starts with no
+     * name but a `(`, or when that one, not the first of its list, is a name alone.
+     */
+    private cutEntry(index: number): void {
+        const { line, parts } = this;
+        const { at } = parts[index];
+        const last = parts[index - 1];
+        const isFirst = this.cuts.at(-1)?.end === at;
+        const isAfterName =
+            this.entryBroke && last.char === '-' && NAME_ALONE.test(line.substring(last.at, at));
+        this.entryBroke = !isFirst && !isAfterName && matchesAt(NAMED_ENTRY, line, at);
+        if (this.entryBroke) {
+            this.cut(blanksBefore(line, at), at);
+        }
+    }
+
+    /** An attribute that holds a list gets its own row, and so does the first entry of the list. */
+    private cutListStart(index: number): void {
+        const { line, parts } = this;
+        const { at } = parts[index];
+        const attribute = parts[index - 1].at + 1;
+        // Not a list later in the value, such as those of `cases= case A=[ ... ]`.
+        if (LIST_ATTRIBUTE.test(line.substring(attribute, at))) {
+            this.cut(attribute, blanksAfter(line, attribute));
+            this.cut(blanksBefore(line, at), at, false);
+            this.cut(at + 1, blanksAfter(line, at + 1));
+        }
+    }
+
+    private cutListEnd(index: number): void {
+        const { line } = this;
+        const { at } = this.parts[index];
+        const after = blanksAfter(line, at + 1);
+        if (line[after] === ';' || line[after] === '}') {
+            this.cut(blanksBefore(line, at), at);
+            this.cut(at + 1, after, false);
+        }
+    }
+
+    /** A `{`, `;` or `}`: the blanks around it become row breaks. */
+    private cutAttribute(index: number): void {
+        const { line, parts } = this;
+        const { char, at } = parts[index];
+        const before = blanksBefore(line, at);
+        const last = parts[index - 1];
+        // The blanks between a list and what follows it are gone already.
+        const isAfterList = last?.of === 'list' && last.at + 1 === before;
+        if (char !== '{' && before < at && !isAfterList) {
+            this.cut(before, at);
+        }
+        if (char === '}') {
+            return;
+        }
+        if (matchesAt(SPACED_ATTRIBUTE, line, at + 1)) {
+            this.cut(at + 1, at + 2);
+        }
+        const end = parts[index + 1]?.at ?? line.length;
+        for (const space of spacesOfList(line, at + 1, end)) {
+            this.cut(space, space + 1);
+        }
+    }
+
+    /** The `;` before a `}` goes, when a blank or a row break follows, or nothing. */
+    private cutLastSemicolons(): void {
+        const { line, parts } = this;
+        const breaks = new Set(this.cuts.filter((cut) => cut.breaks).map(({ start }) => start));
+        for (const { char, at, of } of parts) {
+            const after = at + 1;
+            const isLast = after === line.length || isBlank(line[after]) || breaks.has(after);
+            if (char === '}' && of === 'attributes' && isLast) {
+                this.cut(semicolonsBefore(line, at), at, false);
+            }
+        }
+    }
+}
+
+/** The cuts in the order of the line, those that touch as one. */
+function merged(cuts: Cut[]): Cut[] {
+    const found: Cut[] = [];
+    for (const next of cuts.sort((a, b) => a.start - b.start)) {
+        const last = found.at(-1);
+        if (last && next.start <= last.end) {
+            last.end = Math.max(last.end, next.end);
+            last.breaks ||= next.breaks;
+            last.blankRows ??= next.blankRows;
+        } else if (next.breaks || next.start < next.end) {
+            found.push(next);
+        }
+    }
+    return found;
+}
+
+function matchesAt(pattern: RegExp, line: string, at: number): boolean {
+    pattern.lastIndex = at;
+    return pattern.test(line);
+}
+
+/**
+ * The spaces of a value such as `skills= a, b, c`, where each name gets its own row: the one after
+ * the `=`, and the one after each `,`. None in a value without the space after the `=`.
+ */
+function spacesOfList(line: string, start: number, end: number): number[] {
+    if (!matchesAt(SPACED_VALUE, line, start) || !LAST_WORD.test(line.substring(start, end))) {
+        return [];
+    }
+    const spaces = [line.indexOf('= ', start) + 1];
+    for (
+        let at = line.indexOf(', ', start);
+        at !== -1 && at < end;
+        at = line.indexOf(', ', at + 1)
+    ) {
+        spaces.push(at + 1);
+    }
+    return spaces;
+}
+
+function isBlank(char: string): boolean {
+    return char.trim() === '';
+}
+
+function blanksBefore(line: string, at: number): number {
+    let start = at;
+    while (start > 0 && isBlank(line[start - 1])) {
+        start--;
+    }
+    return start;
+}
+
+function blanksAfter(line: string, at: number): number {
+    let end = at;
+    while (end < line.length && isBlank(line[end])) {
+        end++;
+    }
+    return end;
+}
+
+function semicolonsBefore(line: string, at: number): number {
+    let start = at;
+    while (line[start - 1] === ';') {
+        start--;
+    }
+    return start;
+}
+
+/** The rows of the line between its cuts, with the depth that its parts give each. */
+function splitAt(line: string, cuts: Cut[], parts: LinePart[]): LineRow[] {
+    const rows: LineRow[] = [];
+    let text = '';
+    let from = 0;
+    let part = 0;
+    let depth = 0;
+    const endRow = (end: number) => {
+        // A list is one indent deeper than its attribute, and attributes two deeper than their
+        // object. What a row closes counts for it, what it opens for the next.
+        let lists = 0;
+        let braces = 0;
+        for (; part < parts.length && parts[part].at < end; part++) {
+            const { char } = parts[part];
+            lists += Number(char === '[') - Number(char === ']');
+            braces += Number(char === '{') - Number(char === '}');
+        }
+        rows.push({ text: text.trimEnd(), depth: depth + Math.min(lists, 0) });
+        depth += lists + 2 * braces;
+        text = '';
+    };
+    for (const { start, end, breaks, blankRows = 0 } of cuts) {
+        text += line.substring(from, start);
+        from = end;
+        if (breaks) {
+            endRow(end);
+            for (let i = 0; i < blankRows; i++) {
+                rows.push({ text: '', depth });
+            }
+        }
+    }
+    text += line.substring(from);
+    endRow(line.length);
+    return rows;
+}

@@ -204,6 +204,72 @@ export function readMechanicLine(
     return { ...list.about, ...list.reader.here(offset) };
 }
 
+/** A character that gives a Mechanic line its shape. */
+export interface LinePart {
+    /** A bracket, the `;` after an attribute, or the dash of an entry of a list in a value. */
+    char: '{' | '}' | '[' | ']' | ';' | '-';
+    at: number;
+    /** What it is of: the attributes of an object, a list in a value, or else a text. */
+    of: 'attributes' | 'list' | 'text';
+}
+
+/**
+ * The parts of a Mechanic line, on one row and without the dash before it, in its order. The
+ * braces after any word hold attributes here, whether or not the word names an object. A bracket in
+ * a text in quotes, or with no partner in the braces, brackets or line around it, is none: it is a
+ * part of a text. One that an unfinished line does not close yet is one.
+ */
+export function partsOfLine(line: string, nodes: NodesInUse, lines?: ObjectTypeId): LinePart[] {
+    const parts: LinePart[] = [];
+    const reader = new Reader(withoutLoneSigns(line), 0, nodes, lines, {
+        part: (part) => parts.push(part),
+    });
+    reader.readTo(line.length);
+    return parts;
+}
+
+/** The line with a letter in place of each quote and bracket that has no partner. */
+function withoutLoneSigns(line: string): string {
+    const lone: number[] = [];
+    const open: { closer: string; at: number }[] = [];
+    const waiting = new Map([
+        ['}', 0],
+        [']', 0],
+    ]);
+    for (let at = 0; at < line.length; at++) {
+        const char = line[at];
+        const count = waiting.get(char);
+        if (char === '"') {
+            const end = line.indexOf('"', at + 1);
+            if (end === -1) {
+                lone.push(at);
+            } else {
+                at = end;
+            }
+        } else if (char === '{' || char === '[') {
+            const closer = char === '{' ? '}' : ']';
+            open.push({ closer, at });
+            waiting.set(closer, waiting.get(closer)! + 1);
+        } else if (count === 0) {
+            lone.push(at);
+        } else if (count !== undefined) {
+            // The brackets opened since its partner have none.
+            let last = open.pop()!;
+            for (; last.closer !== char; last = open.pop()!) {
+                lone.push(last.at);
+                waiting.set(last.closer, waiting.get(last.closer)! - 1);
+            }
+            waiting.set(char, count - 1);
+        }
+    }
+    if (lone.length === 0) {
+        return line;
+    }
+    const chars = line.split('');
+    lone.forEach((at) => (chars[at] = 'x'));
+    return chars.join('');
+}
+
 /** A key, where its row starts, and where it ends in its row. */
 interface KeyOfRow {
     name: string;
@@ -487,6 +553,11 @@ interface Listeners {
     braces?: (object: ObjectAttributes) => void;
     /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
     valueWord?: (word: ValueWord) => void;
+    /**
+     * Each part of the line. With it, the braces after any word of a value are read as those of an
+     * object, whether or not the word names one.
+     */
+    part?: (part: LinePart) => void;
 }
 
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
@@ -558,6 +629,9 @@ class Reader {
             case 'skip':
                 if (char === frame.closer) {
                     this.stack.pop();
+                    if (char !== '"') {
+                        this.tellPart(char as LinePart['char'], 'text');
+                    }
                     return;
                 }
                 if (isSpace(char) || char === ',') {
@@ -581,8 +655,15 @@ class Reader {
         const closer = { '{': '}', '[': ']', '"': '"' }[char];
         if (closer) {
             this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1 });
+            if (char !== '"') {
+                this.tellPart(char as LinePart['char'], 'text');
+            }
         }
         return closer !== undefined;
+    }
+
+    private tellPart(char: LinePart['char'], of: LinePart['of']) {
+        this.listeners.part?.({ char, at: this.at, of });
     }
 
     private readList(frame: ListFrame, char: string, end: number) {
@@ -601,6 +682,7 @@ class Reader {
             const object = this.objectOf(word, frame);
             this.endWord();
             this.stack.push({ kind: 'args', object, written: [] });
+            this.tellPart(char, 'attributes');
         } else if (STOPS.has(char)) {
             this.endWord();
             this.readList(frame, char, end);
@@ -620,6 +702,7 @@ class Reader {
             frame.expectName = true;
         } else if (char === ']' && frame.nested) {
             this.stack.pop();
+            this.tellPart(char, 'list');
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
         }
@@ -627,7 +710,9 @@ class Reader {
 
     /** Starts a new entry of the list, at a `-`. */
     private startEntry(frame: ListFrame) {
-        if (!frame.nested) {
+        if (frame.nested) {
+            this.tellPart('-', 'list');
+        } else {
             this.entryIndent = this.at - rowStart(this.text, this.at);
         }
         frame.objects = [];
@@ -637,11 +722,13 @@ class Reader {
     private readArgs(frame: ArgsFrame, char: string) {
         if (char === '}') {
             this.stack.pop();
+            this.tellPart(char, 'attributes');
             if (frame.object) {
                 this.listeners.braces?.({ object: frame.object, attributes: frame.written });
             }
         } else if (char === ';') {
             frame.attribute = undefined;
+            this.tellPart(char, 'attributes');
         } else if (char === '=') {
             frame.attribute ??= this.attributeOf(frame, '', this.at);
             frame.valueStart = this.at + 1;
@@ -720,7 +807,7 @@ class Reader {
      * its name; says whether it opened one.
      */
     private openInValue(frame: ValueFrame, char: string): boolean {
-        if (char === '[' && !frame.started) {
+        if (char === '[' && (!frame.started || this.startsLaterList())) {
             const args = this.stack[this.stack.length - 2] as ArgsFrame;
             const attribute = args.attribute?.attribute;
             this.stack.push({
@@ -731,18 +818,30 @@ class Reader {
                 attribute,
                 objects: [],
             });
+            this.tellPart(char, 'list');
             return true;
         }
         if (char === '{' && frame.word) {
             const object = this.objectOf(frame.word);
+            const hasAttributes = object !== undefined || this.listeners.part !== undefined;
             this.stack.push(
-                object
+                hasAttributes
                     ? { kind: 'args', object, written: [] }
                     : { kind: 'skip', closer: '}', wordStart: this.at + 1 }
             );
+            this.tellPart(char, hasAttributes ? 'attributes' : 'text');
             return true;
         }
         return false;
+    }
+
+    /** Whether the parts of the line are asked for, and a `=` later in a value is before a `[`. */
+    private startsLaterList(): boolean {
+        let before = this.at - 1;
+        while (isSpace(this.text[before])) {
+            before--;
+        }
+        return this.listeners.part !== undefined && this.text[before] === '=';
     }
 
     /**

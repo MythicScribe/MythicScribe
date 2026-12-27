@@ -41,23 +41,25 @@ export interface Problem extends Fault {
 /** What a text says, in its order, and the first thing that keeps the server from loading it. */
 export interface Saying {
     text: string;
+    /** The YAML tokens of the text, with its blanks and comments, for a formatter to lay out. */
+    tokens: CST.Token[];
     parts: Part[];
     problem?: Problem;
 }
 
 /** Reads what a text says. With a `problem`, the parts are those that could still be read. */
 export function sayingOf(text: string): Saying {
-    const { documents, faults } = yamlOf(text);
+    const { tokens, documents, faults } = yamlOf(text);
     const found: Found = { text, parts: [], faults, anchors: new Set() };
     if (documents.length > 0) {
         addParts(documents[0].contents, found);
     }
     const { parts } = found;
     if (faults.length === 0) {
-        return { text, parts };
+        return { text, tokens, parts };
     }
     const first = faults.reduce((a, b) => (b.start < a.start ? b : a));
-    return { text, parts, problem: problemAt(text, first) };
+    return { text, tokens, parts, problem: problemAt(text, first) };
 }
 
 /**
@@ -83,14 +85,14 @@ export function differenceOf(before: Saying, after: Saying): Problem | undefined
 }
 
 /**
- * What `format` makes of the text of a config file, unless the server cannot load the file, or
+ * What `format` makes of a config file, from what its text says, unless the server cannot load the file, or
  * the result does not say the same: then nothing, and the log says why. It shows no message, as
  * many people format on save.
  */
 export function formattedSafely(
     text: string,
     uri: string,
-    format: (text: string) => string
+    format: (saying: Saying) => string
 ): string | undefined {
     const before = sayingOf(text);
     if (before.problem) {
@@ -98,7 +100,7 @@ export function formattedSafely(
         logNotFormatted(uri, row, `the server cannot load it (${reason})`);
         return undefined;
     }
-    const formatted = format(text);
+    const formatted = format(before);
     // Reading a text takes as long as formatting it: the same rows need no second reading.
     if (rowsOf(formatted).join('\n') === rowsOf(text).join('\n')) {
         return formatted;
@@ -129,12 +131,17 @@ const TAB_IN_INDENT = / *\t/y;
 
 const TAB_REASON = 'A tab where only spaces can be';
 
-/** The YAML documents of a text, and what keeps SnakeYAML from loading it. */
-function yamlOf(text: string): { documents: Document.Parsed[]; faults: Fault[] } {
+/** The YAML of a text, as tokens and as documents, and what keeps SnakeYAML from loading it. */
+function yamlOf(text: string): {
+    tokens: CST.Token[];
+    documents: Document.Parsed[];
+    faults: Fault[];
+} {
     const faults: Fault[] = [];
     // SnakeYAML takes a key written twice.
     const composer = new Composer({ schema: 'failsafe', uniqueKeys: false });
-    const documents = [...composer.compose(tokensOf(text, faults))] as Document.Parsed[];
+    const tokens = [...tokensOf(text, faults)];
+    const documents = [...composer.compose(tokens)] as Document.Parsed[];
     for (const { errors, warnings } of documents) {
         // SnakeYAML takes a comment with no blank before it, after a bracket or a closing quote.
         const kept = errors.filter(
@@ -152,7 +159,7 @@ function yamlOf(text: string): { documents: Document.Parsed[]; faults: Fault[] }
     if (unreadable !== -1) {
         faults.push({ start: unreadable, reason: 'A character that YAML does not allow' });
     }
-    return { documents, faults };
+    return { tokens, documents, faults };
 }
 
 /**
