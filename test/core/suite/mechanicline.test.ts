@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
-import { shippedComposedEnums } from '../shippedDatasets';
+import { assertQuick } from '../quick';
+import { shippedComposedEnums, shippedSigns } from '../shippedDatasets';
 import { useDatasets } from '../useDatasets';
 import { type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
@@ -9,6 +10,7 @@ import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import {
+    fileTextOf,
     keysOfLines,
     linesOfKeys,
     MechanicLineHere,
@@ -49,6 +51,21 @@ function read(textWithCursor: string): string {
         default:
             return here.on;
     }
+}
+
+/**
+ * Every object of the Mechanic lines of a text, in its order, as `condition:day`. Each has its own
+ * name at its place in the text.
+ */
+function objectsIn(text: string): string[] {
+    const lineKeys = (lines: ObjectTypeId) =>
+        Object.keys(linesOfKey).filter((key) => linesOfKey[key] === lines);
+    return fileTextOf(text, { lineKeys }, new NodeStore()).objects.map(
+        ({ type, name, start, end }) => {
+            assert.strictEqual(text.substring(start, end), name);
+            return `${type}:${name}`;
+        }
+    );
 }
 
 /**
@@ -232,6 +249,95 @@ suite('Reading a mechanic line', () => {
                 'mechanic:skill',
                 'targeter:PIR',
             ]);
+        });
+    });
+
+    suite('Conditions in a group after a sign', () => {
+        test('are conditions, whatever the sign, and the sign alone is no object', () => {
+            const signs = shippedSigns('condition');
+            assert.ok(signs.length > 0);
+            for (const sign of signs) {
+                for (const group of ['(day && night)', '( day||night )', '((day) && (night))']) {
+                    assert.deepStrictEqual(
+                        objectsIn(`Skills:\n- damage{a=1} @Self ${sign}${group}`),
+                        ['mechanic:damage', 'targeter:Self', 'condition:day', 'condition:night'],
+                        sign + group
+                    );
+                }
+            }
+            assert.deepStrictEqual(objectsIn('Skills:\n- damage ?~(day)'), [
+                'mechanic:damage',
+                'condition:day',
+            ]);
+        });
+
+        test('after the closing bracket, the line goes on', () => {
+            assert.deepStrictEqual(
+                objectsIn('Skills:\n- damage ?(day{x=1} && (night || day)) @Self junk ?incombat'),
+                [
+                    'mechanic:damage',
+                    'condition:day',
+                    'condition:night',
+                    'condition:day',
+                    'targeter:Self',
+                    'condition:incombat',
+                ]
+            );
+            assert.strictEqual(read('Skills:\n- damage ?(day) ju|nk'), 'line');
+        });
+
+        test('have their attributes', () => {
+            assert.strictEqual(
+                read('Skills:\n- damage ?(incombat && health{inclu|sive=true})'),
+                'attribute condition:health.inclusive'
+            );
+        });
+
+        test('in an inline skill, up to the next entry', () => {
+            const entry = (group: string) =>
+                objectsIn(`Skills:\n- skill{foo=[ - damage{a=1} ?${group} - heal{a=1} ]} @Self`);
+            const expected = (...conditions: string[]) => [
+                'mechanic:skill',
+                'mechanic:damage',
+                ...conditions,
+                'mechanic:heal',
+                'targeter:Self',
+            ];
+            assert.deepStrictEqual(
+                entry('(day && night)'),
+                expected('condition:day', 'condition:night')
+            );
+            // One that is not closed ends with its entry.
+            assert.deepStrictEqual(entry('(day'), expected('condition:day'));
+        });
+
+        test('one that is not closed ends with its line', () => {
+            assert.deepStrictEqual(objectsIn('Skills:\n- damage ?(day &&\n- heal'), [
+                'mechanic:damage',
+                'condition:day',
+                'mechanic:heal',
+            ]);
+        });
+
+        test('start with no sign: `!night` is a name', () => {
+            assert.deepStrictEqual(objectsIn('Skills:\n- damage ?(!night || ?day)'), [
+                'mechanic:damage',
+                'condition:!night',
+                'condition:?day',
+            ]);
+        });
+
+        test('a group in a list of conditions holds conditions, and the signs count in it', () => {
+            assert.deepStrictEqual(
+                objectsIn('Conditions:\n- ( day && (night{x=1} || !day) ) true\n- (day @Self)'),
+                [
+                    'condition:day',
+                    'condition:night',
+                    'condition:!day',
+                    'condition:day',
+                    'targeter:Self',
+                ]
+            );
         });
     });
 
@@ -446,7 +552,149 @@ suite('Reading a mechanic line', () => {
     });
 });
 
+suite('The inline skill that a condition casts', () => {
+    // `strike` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
+    suiteSetup(() =>
+        useObjects({
+            ...shippedComposedEnums((name) => name === 'metaskill'),
+            conditionaction: {
+                values: { strike: { argument: { type: 'enum', enum: 'metaskill' } }, grow: {} },
+            } as unknown as NonNullable<Datasets['enums']>[string],
+        })
+    );
+    suiteTeardown(() => useDatasets());
+
+    test('is read after the actions that the Datasets say take a metaskill', () => {
+        assert.strictEqual(
+            read('Conditions:\n- incombat strike [ - dam|age{a=1} ]'),
+            'object mechanic:damage'
+        );
+        assert.strictEqual(read('Conditions:\n- incombat grow [ - dam|age ]'), 'line');
+        assert.strictEqual(read('Conditions:\n- incombat cast [ - dam|age ]'), 'line');
+    });
+
+    test('its lines are mechanics, and those after it conditions again', () => {
+        const at = (rest: string) =>
+            hereAt(`Conditions:\n- ( incombat strike [ - damage{a=1} ${rest}`);
+        assert.deepStrictEqual([at('|')?.lines, at('|')?.list?.isCast], ['mechanic', true]);
+        assert.strictEqual(at('<#> - da|mage ]')?.lines, 'mechanic');
+        assert.deepStrictEqual([at('] |')?.lines, at('] |')?.list], ['condition', undefined]);
+        assert.strictEqual(at('] && hea|lth{h=1} )')?.object?.type, 'condition');
+    });
+
+    test('one that is not closed ends with its line', () => {
+        assert.strictEqual(
+            read('Conditions:\n- incombat strike [\n    - damage\n- heal|th'),
+            'object condition:health'
+        );
+    });
+
+    test('is read while the parentheses that join the conditions are not written yet', () => {
+        const line = 'Conditions:\n- incombat && health strike [ - damage ]';
+        assert.strictEqual(read(line.replace('dam', 'dam|')), 'object mechanic:damage');
+        assert.deepStrictEqual(objectsIn(line), ['condition:incombat']);
+    });
+
+    test('takes no longer when one row has many entries or many words', () => {
+        const entries = ' - damage{a=1}'.repeat(15_000);
+        assertQuick(() => objectsIn(`Conditions:\n- incombat strike [${entries} ]`));
+        assertQuick(() => objectsIn(`Conditions:\n- incombat${' strike ['.repeat(15_000)}`));
+    });
+});
+
 // Only the Schema of a file type says which keys hold lines; the extension runs on its data here.
+suite('An entry of an inline skill after `<#>`', () => {
+    suiteSetup(() => useObjects(shippedComposedEnums((name) => name === 'metaskill')));
+    suiteTeardown(() => useDatasets());
+
+    /** The objects of the inline skill of an `aura` with these rows in its brackets. */
+    const objectsOf = (...rows: string[]) => {
+        const text = `a:\n  Skills:\n  - aura{ontick=[${rows.join('\n    ')}]}`;
+        const objects = objectsIn(text);
+        assert.strictEqual(objects.shift(), 'mechanic:aura');
+        return objects.map((name) => name.replace('mechanic:', ''));
+    };
+
+    test('has no objects, first, in the middle and last', () => {
+        for (const out of ['<#> - x{a=1}', '<#>- x{a=1}', '<#>   -x{a=1} @Self']) {
+            assert.deepStrictEqual(objectsOf(` ${out} - y{b=2} - z `), ['y', 'z'], out);
+            assert.deepStrictEqual(objectsOf(` - y{b=2} ${out} - z `), ['y', 'z'], out);
+            assert.deepStrictEqual(objectsOf(` - y{b=2} - z ${out} `), ['y', 'z'], out);
+            assert.deepStrictEqual(objectsOf(` ${out} ${out} - z ${out}`), ['z'], out);
+        }
+    });
+
+    test('has none over several rows', () => {
+        for (const out of [['<#> - x{a=1}'], ['<#>', '- x{a=1;', '  b=2}', '  @Self']]) {
+            assert.deepStrictEqual(objectsOf('', ...out, '- y{b=2}', '- z', ''), ['y', 'z']);
+            assert.deepStrictEqual(objectsOf('', '- y{b=2}', ...out, '- z', ''), ['y', 'z']);
+            assert.deepStrictEqual(objectsOf('', '- y{b=2}', '- z', ...out, ''), ['y', 'z']);
+        }
+    });
+
+    test('goes on after a dash in its braces or in quotes', () => {
+        for (const out of ['x{a=b - c}', 'x{s=[ - v - w{b=1} ]} @Self', 'x "b - c"', "x:'b-c'"]) {
+            assert.deepStrictEqual(objectsOf(` - y <#> - ${out} - z `), ['y', 'z'], out);
+        }
+    });
+
+    test('ends at any other dash, and where the brackets of the skill close', () => {
+        assert.deepStrictEqual(objectsOf(' <#> - skill:My-Skill @Self - z '), [
+            'targeter:Self',
+            'z',
+        ]);
+        const text = 'a:\n  Skills:\n  - aura{ontick=[ <#> - x{a=[b} ]} @Self\n  - y';
+        assert.deepStrictEqual(objectsIn(text), ['mechanic:aura', 'targeter:Self', 'mechanic:y']);
+    });
+
+    test('ends with its line where the skill does not close', () => {
+        for (const next of ['\n  - y', '\n  Conditions:\n  - y']) {
+            const objects = objectsIn(`a:\n  Skills:\n  - aura{ontick=[ <#> - x{a=1${next}`);
+            assert.strictEqual(objects.length, 2);
+            assert.match(objects[1], /:y$/);
+        }
+        assert.deepStrictEqual(objectsIn('a:\n  Skills:\n  - aura{ontick=[ <#>\n  - y'), [
+            'mechanic:aura',
+            'mechanic:y',
+        ]);
+    });
+
+    test('is read where MythicMobs reads it: a tab or a blank row is in the way', () => {
+        assert.deepStrictEqual(objectsOf(' <#>\t- x{a=1} - z '), ['x', 'z']);
+        assert.deepStrictEqual(objectsOf('', '<#> - x{a=1}', '', '- z', ''), ['x', 'z']);
+        // A blank row that is last, or before the `<#>`, does nothing.
+        assert.deepStrictEqual(objectsOf('', '- y', '', '<#> - x{a=1}', '', ''), ['y']);
+    });
+
+    test('is one in an inline skill alone', () => {
+        const conditions = 'a:\n  Skills:\n  - skill{conditions=[ <#> - x{a=1} - y ]}';
+        assert.deepStrictEqual(objectsIn(conditions), [
+            'mechanic:skill',
+            'condition:x',
+            'condition:y',
+        ]);
+        assert.deepStrictEqual(objectsIn('a:\n  Skills:\n  - y <#> x{a=1}'), [
+            'mechanic:y',
+            'mechanic:x',
+        ]);
+    });
+
+    test('takes no longer when one row has many', () => {
+        assertQuick(() =>
+            assert.deepStrictEqual(objectsOf(`${' <#> - x{a=1}'.repeat(15_000)} - y `), ['y'])
+        );
+    });
+
+    test('gives the cursor nothing', () => {
+        const line = 'Skills:\n- aura{ontick=[ - y <#> - damage{amount=1} @Self - damage{a=1} ]}';
+        for (const at of ['dam|', 'dam|age{am', 'damage{am|ount=', '@Se|']) {
+            const here = hereAt(line.replace(splitCursor(at).text, at));
+            assert.deepStrictEqual(here, { key: 'Skills', lines: 'mechanic', on: 'line' }, at);
+        }
+        assert.strictEqual(read(line.replace('{a=1}', '{a|=1}')), 'attribute mechanic:damage.a');
+    });
+});
+
 suite('The keys that hold lines', () => {
     suiteSetup(() => useDatasets({}, { shipped: ['objectTypes'] }));
     suiteTeardown(() => useDatasets());

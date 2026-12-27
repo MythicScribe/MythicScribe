@@ -7,27 +7,52 @@ import { type ObjectTypeId, type Sign, signOf } from '@core/datasets/objectTypes
 import { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { FileTypeInfo } from '@core/fileType';
-import { keyOfLine } from '@core/schemas/schemaElement';
+import { KeyNames } from '@core/schemas/keyNames';
+import { findKeys, keyOfLine, type SchemaKey, spellingsIn } from '@core/schemas/schemaElement';
 import {
     blankComments,
+    blankPlaces,
+    blanksReadBefore,
+    endOfSpaces,
     isCommentRow,
+    lineStarts,
     type NodePlace,
     nodePlaces,
     rowEnd,
+    rowsOf,
     rowStart,
     startsComment,
+    type TextPlace,
     trimmedWord,
     unquoted,
     type Word,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
+import {
+    type BadStyle,
+    blanksBeforeBraces,
+    dashWithNoBlank,
+    keyInAnotherCase,
+    type PlacedBadStyle,
+} from '@core/badStyle';
+import {
+    countsParentheses,
+    droppedFor,
+    type DroppedText,
+    type Parenthesis,
+    WordsOfLine,
+} from '@core/droppedText';
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if
- * they are not mechanic lines.
+ * they are not mechanic lines, or the section has the key in another case too and that one is read.
+ * `spellings`: see `KeyNames.find`.
  */
-export type LinesOfKey = (key: string) => ObjectTypeId | undefined;
+export type LinesOfKey = (
+    key: string,
+    spellings?: () => readonly string[]
+) => ObjectTypeId | undefined;
 
 /** A mechanic, targeter, trigger, condition and so on, that a line names. */
 export interface LineObject {
@@ -35,8 +60,10 @@ export interface LineObject {
     name: string;
     /** Unknown for the first word of an entry under a key that holds no mechanic lines. */
     type?: ObjectTypeId;
-    /** What starts it, such as `@`: none for the first word of an entry. */
+    /** What starts it, such as `@`: none for the first word of an entry, or in a group. */
     sign?: Sign;
+    /** The sign of the group that it is in, such as `?` in `?(day && night)`. */
+    groupSign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
     /** The metaskill that a `skill:Name` or `meta:Name` names, as `Name`, Lambda Mechanic or not. */
@@ -63,6 +90,8 @@ interface LineAttribute {
 /** An attribute written in the braces of an object, with its value. */
 interface WrittenAttribute {
     name: string;
+    /** Where the name starts in the text. */
+    nameStart: number;
     /** What the dataset says about it, if it knows the object and the name. */
     attribute?: MythicAttribute;
     /** As MythicMobs reads it: without the blanks around it, and the quotes if it has them. */
@@ -81,24 +110,63 @@ export interface ObjectAttributes {
 /**
  * The value of an attribute of the object, by any of its names: as written, or else its default
  * value in the Datasets. An object that no Dataset knows has the attributes written by the name,
- * whatever the capital letters.
+ * whatever the capital letters. Of a name written twice, the last value, as MythicMobs keeps one
+ * for each name; of two Aliases, that of the one written first, as no Dataset says which it takes.
  */
 export function attributeValueOf(
     { object, attributes }: ObjectAttributes,
     name: string
 ): string | undefined {
     const known = object.mechanic?.getAttributeByName(name);
-    const written = attributes.find((attribute) =>
-        known ? attribute.attribute === known : attribute.name.toLowerCase() === name.toLowerCase()
+    const first = attributes.find((attribute) =>
+        known ? attribute.attribute === known : isSameName(attribute.name, name)
     );
+    const written =
+        first && attributes.filter((attribute) => isSameName(attribute.name, first.name)).at(-1);
     return written?.value ?? known?.default_value ?? undefined;
+}
+
+/** An attribute that its object has more than once, by its name or by another Alias. */
+interface RepeatedAttribute extends WrittenAttribute {
+    /** The Alias before it that is the same attribute: none where its own name comes again later. */
+    aliasBefore?: string;
+}
+
+/**
+ * The attributes that the object has more than once, in its order. MythicMobs keeps one value for
+ * each name, in any case, the last: each before it is one of these. Of the names it keeps, it uses
+ * one Alias of an attribute alone: each after the first is one, if the Datasets know the attribute.
+ * A name that two attributes have tells of neither, as each can take a name of its own.
+ */
+export function repeatedAttributes({ object, attributes }: ObjectAttributes): RepeatedAttribute[] {
+    const last = new Map(attributes.map(({ name }, index) => [name.toLowerCase(), index]));
+    const aliases = new Map<MythicAttribute, string[]>();
+    const isOfOne = (name: string) => object.mechanic?.attributesNamed(name).length === 1;
+    return attributes.flatMap((written, index) => {
+        const { name, attribute } = written;
+        if (last.get(name.toLowerCase()) !== index) {
+            return [written];
+        }
+        if (!attribute) {
+            return [];
+        }
+        const before = aliases.get(attribute) ?? [];
+        aliases.set(attribute, [...before, name]);
+        const aliasBefore = before.length > 0 && isOfOne(name) ? before.find(isOfOne) : undefined;
+        return aliasBefore === undefined ? [] : [{ ...written, aliasBefore }];
+    });
+}
+
+/** Whether two names of attributes are one to MythicMobs: whatever their capital letters. */
+function isSameName(name: string, other: string): boolean {
+    return name.toLowerCase() === other.toLowerCase();
 }
 
 /** What is at a place of a mechanic line. */
 export interface MechanicLineHere {
     /** The key above the line, if there is one. */
     key?: string;
-    /** What the key above holds. */
+    /** What the key above holds; mechanics in the inline skill that a condition casts. */
     lines?: ObjectTypeId;
     /**
      * What the cursor is on: the name of an object (also where a name can start), the name
@@ -118,14 +186,19 @@ export interface MechanicLineHere {
     valueWordStart?: number;
     /**
      * In a list in a value, such as `conditions=[ - ... ]`: what its entries are, if they are
-     * objects, and the attribute, if the dataset knows it. See `Reader.listType`.
+     * objects, and the attribute, if the dataset knows it. See `Reader.listType`. Also in the inline
+     * skill that a condition casts, which `isCast` says.
      */
-    list?: { type?: ObjectTypeId; attribute?: MythicAttribute };
+    list?: { type?: ObjectTypeId; attribute?: MythicAttribute; isCast?: true };
     /**
      * Outside braces: the objects that the entry the cursor is in names before the word at the
      * cursor, such as the mechanic, the targeter and the conditions.
      */
     objects?: LineObject[];
+    /** In a group, such as `?(day && night)`, but not in the braces there: the sign of the group. */
+    groupSign?: Sign;
+    /** Outside braces: whether a `(` before it is not closed yet, where conditions can be joined. */
+    isInParentheses?: true;
 }
 
 /** The prefixes of a mechanic name that calls a metaskill, in lower case. */
@@ -171,7 +244,8 @@ export function keysOfLines(
 
 /**
  * What the lines under a key are in a file of the type, by the Datasets in use now: ask it again for
- * each reading. Of a key that holds lines of two Object types, the first. See `keysOfLines`.
+ * each reading. Of a key that holds lines of two Object types, the first. See `keysOfLines`. The key
+ * is in any case, as `schemas/keyNames.ts` says.
  */
 export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): LinesOfKey {
     const linesByKey = new Map<string, ObjectTypeId>();
@@ -182,7 +256,11 @@ export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): Lines
             }
         }
     }
-    return (key) => linesByKey.get(key);
+    const names = new KeyNames(linesByKey.keys());
+    return (key, spellings) => {
+        const found = names.find(key, spellings);
+        return found?.read === key ? linesByKey.get(found.name) : undefined;
+    };
 }
 
 /**
@@ -201,7 +279,118 @@ export function readMechanicLine(
     }
     const list = openList(text, start, linesOf, nodes);
     list.reader.readTo(endOfWord(text, offset));
-    return { ...list.about, ...list.reader.here(offset) };
+    return {
+        ...list.about,
+        ...list.reader.here(offset),
+        ...(list.reader.isInCastSkill && { lines: 'mechanic' as const }),
+    };
+}
+
+/**
+ * A bracket, the `=` after the name of an attribute, the `;` after its value, or the dash of an
+ * entry of a list in a value.
+ */
+type PartChar = '{' | '}' | '[' | ']' | '=' | ';' | '-';
+
+const PART_CHARS: ReadonlySet<string> = new Set<PartChar>(['{', '}', '[', ']', '=', ';', '-']);
+const isPartChar = (char: string): char is PartChar => PART_CHARS.has(char);
+
+/** A character that gives a Mechanic line its shape. */
+export interface LinePart {
+    char: PartChar;
+    at: number;
+    /**
+     * What it is of: the attributes of an object, a list in a value, or else a text. The brackets of
+     * the inline skill that a condition casts are of a `cast`, and its dashes of a `list`.
+     */
+    of: 'attributes' | 'list' | 'cast' | 'text';
+}
+
+/**
+ * The parts of a Mechanic line, on one row and without the dash before it, in its order. The
+ * braces after any word hold attributes here, whether or not the word names an object. A bracket in
+ * a text in quotes (`quotedTexts`), or with no partner in the braces, brackets or line around it, is
+ * none: it is a part of a text. One that an unfinished line does not close yet is one. The dash of an
+ * entry that a `<#>` comments out is where the `<#>` starts: the two stay together.
+ */
+export function partsOfLine(line: string, nodes: NodesInUse, lines?: ObjectTypeId): LinePart[] {
+    const parts: LinePart[] = [];
+    const listeners: Listeners = { part: (part) => parts.push(part) };
+    const shape = withoutLoneSigns(textsHidden(line));
+    const reader = new Reader(shape, 0, nodes, lines, listeners, true);
+    reader.readTo(line.length);
+    return parts;
+}
+
+/** What a text in quotes starts and ends with. */
+const QUOTE = /["'`]/g;
+
+/**
+ * The texts in quotes of a Mechanic line, with their quotes, in its order: from a `"`, a `'` or a
+ * backtick to the next one of its kind. One with no other after it, as in `don't`, is a letter. This
+ * is for the shape of the line: what `readMechanicLine` and `fileTextOf` say knows `"` alone.
+ */
+export function quotedTexts(line: string): TextPlace[] {
+    const texts: TextPlace[] = [];
+    let end = 0;
+    for (const { 0: quote, index: start } of line.matchAll(QUOTE)) {
+        const closing = start < end ? -1 : line.indexOf(quote, start + 1);
+        if (closing !== -1) {
+            end = closing + 1;
+            texts.push({ start, end });
+        }
+    }
+    return texts;
+}
+
+/** The line, as long as it is, with letters in place of what its texts in quotes hold. */
+export function textsHidden(line: string): string {
+    let hidden = '';
+    let from = 0;
+    for (const { start, end } of quotedTexts(line)) {
+        hidden += line.substring(from, start + 1) + 'x'.repeat(end - start - 2);
+        from = end - 1;
+    }
+    return hidden + line.substring(from);
+}
+
+/** A line whose texts are hidden, with a letter in place of each `"` and bracket with no partner. */
+function withoutLoneSigns(line: string): string {
+    const lone: number[] = [];
+    // Each text has two, and only the last one can have no other after it.
+    if (line.split('"').length % 2 === 0) {
+        lone.push(line.lastIndexOf('"'));
+    }
+    const open: { closer: string; at: number }[] = [];
+    const waiting = new Map([
+        ['}', 0],
+        [']', 0],
+    ]);
+    for (let at = 0; at < line.length; at++) {
+        const char = line[at];
+        const count = waiting.get(char);
+        if (char === '{' || char === '[') {
+            const closer = char === '{' ? '}' : ']';
+            open.push({ closer, at });
+            waiting.set(closer, waiting.get(closer)! + 1);
+        } else if (count === 0) {
+            lone.push(at);
+        } else if (count !== undefined) {
+            // The brackets opened since its partner have none.
+            let last = open.pop()!;
+            for (; last.closer !== char; last = open.pop()!) {
+                lone.push(last.at);
+                waiting.set(last.closer, waiting.get(last.closer)! - 1);
+            }
+            waiting.set(char, count - 1);
+        }
+    }
+    if (lone.length === 0) {
+        return line;
+    }
+    const chars = line.split('');
+    lone.forEach((at) => (chars[at] = 'x'));
+    return chars.join('');
 }
 
 /** A key, where its row starts, and where it ends in its row. */
@@ -225,6 +414,8 @@ function rowOf(text: string, start: number): Row {
 interface ListStart {
     from: number;
     key?: string;
+    /** Where the row of the key starts. */
+    keyRow?: number;
     /** The key is on the row of the offset, which holds the list after it. */
     onRow: boolean;
 }
@@ -241,7 +432,12 @@ function listStart(text: string, offset: number, row: Row): ListStart | undefine
             : { from: row.start + row.key.end + 1, key: row.key.name, onRow: true };
     }
     const key = keyAbove(text, row.start);
-    return { from: key ? rowEnd(text, key.at) : 0, key: key?.name, onRow: false };
+    return {
+        from: key ? rowEnd(text, key.at) : 0,
+        key: key?.name,
+        keyRow: key?.at,
+        onRow: false,
+    };
 }
 
 /** A list of lines to read, and what `readMechanicLine` says of all of it. */
@@ -260,15 +456,19 @@ function openList(
     if (start.onRow) {
         return { reader: new Reader(text, start.from, nodes), about: { key: start.key } };
     }
-    const lines = start.key === undefined ? undefined : linesOf(start.key);
+    const spellings = () => {
+        const before = text.substring(0, start.keyRow);
+        return spellingsIn(text)(rowsOf(before).length - 1);
+    };
+    const lines = start.key === undefined ? undefined : linesOf(start.key, spellings);
     return {
         reader: new Reader(text, start.from, nodes, lines),
         about: { key: start.key, lines },
     };
 }
 
-/** What a file type gives the reading of its text: its keys of Mechanic lines. */
-type LinesFileType = Pick<FileTypeInfo, 'lineKeys'>;
+/** What a file type gives the reading of its text: its Schema, and its keys of Mechanic lines. */
+type LinesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
 
 /** A list of Mechanic lines: the rows under a key that holds them, up to the next key. */
 interface ListOfLines {
@@ -302,15 +502,19 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
     readonly nodes: NodesInUse;
     /**
      * With each comment blanked (`blankComments`), which the rest is read from: an inline comment
-     * before a value that goes on to another row hides that row's objects.
+     * before a value that goes on to another row hides that row's objects. So is each entry of an
+     * inline skill that a `<#>` comments out.
      */
     readonly blanked: string;
     /** Each Node of the text (`nodePlaces`). */
     readonly nodePlaces: readonly NodePlace[];
+    /** Each key of the text (`findKeys`), with its element in the Schema of the file type. */
+    readonly keys: readonly SchemaKey[];
     /**
      * Every name that its Mechanic lines give an Object type, in the order of the text: the first
      * word of each entry, each word after a sign, such as `@targeter`, and the same in the lists of
-     * a value.
+     * a value. The conditions after a `&&` or `||` in no parentheses, which MythicMobs drops, are
+     * none (`droppedText.ts`).
      */
     readonly objects: readonly LineObject[];
     /**
@@ -329,6 +533,16 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * `Foo{...}`, is none.
      */
     readonly valueWords: readonly ValueWord[];
+    /**
+     * What makes MythicMobs drop a part of a Mechanic line or of a line of conditions, those of the
+     * lists of a value too, in the order of the text.
+     */
+    readonly droppedTexts: readonly DroppedText[];
+    /**
+     * What its keys, its Mechanic lines and its lines of conditions write in bad style, in the order
+     * of the text.
+     */
+    readonly badStyles: readonly PlacedBadStyle[];
 }
 
 /**
@@ -348,48 +562,66 @@ export function fileTextOf<T extends LinesFileType>(
         nodes,
         blanked,
         nodePlaces: nodePlaces(text),
+        keys: findKeys(blanked, fileType.schema ?? {}, { nodes }),
         objects: [] as LineObject[],
         attributes: [] as ObjectAttributes[],
         listsOfLines: [] as ListOfLines[],
         valueWords: [] as ValueWord[],
+        droppedTexts: [] as DroppedText[],
+        badStyles: [] as PlacedBadStyle[],
     };
     const linesOf = linesOfKeys(fileType);
-    const ofValues: Listeners = { valueWord: (word) => file.valueWords.push(word) };
-    const ofLines: Listeners = {
+    const starts = lineStarts(blanked);
+    const spellings = spellingsIn(blanked);
+    const keysByRow = new Map(file.keys.map((key) => [key.line, key]));
+    const startOf = ({ line, start }: SchemaKey) => starts[line] + start;
+    const keysAbove = ({ section }: SchemaKey): number[] => {
+        const above = section === undefined ? undefined : keysByRow.get(section);
+        return above ? [...keysAbove(above), startOf(above)] : [];
+    };
+    const commentedOut: TextPlace[] = [];
+    const ofValues: Listeners = {
+        valueWord: (word) => file.valueWords.push(word),
+        commentedOut: (place) => commentedOut.push(place),
+    };
+    /** What the lines under a key tell. */
+    const ofLines = (key?: SchemaKey): Listeners => ({
         ...ofValues,
         object: (object) => file.objects.push(object),
         braces: (object) => file.attributes.push(object),
-    };
-    const read = (from: number, to: number, lines?: ObjectTypeId) => {
-        const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines : ofValues);
+        dropped: (dropped) => file.droppedTexts.push(dropped),
+        badStyle: (badStyle) => {
+            const under = key ? [...keysAbove(key), startOf(key)] : [];
+            file.badStyles.push({ ...badStyle, under });
+        },
+    });
+    const read = (from: number, to: number, lines?: ObjectTypeId, key?: SchemaKey) => {
+        const listeners = lines ? ofLines(key) : ofValues;
+        const reader = new Reader(blanked, from, nodes, lines, listeners, false, text);
         reader.readTo(to);
         reader.finish();
     };
-    const keys = allKeys(blanked);
-    read(0, keys[0]?.at ?? blanked.length);
-    keys.forEach((key, index) => {
-        const endOfRow = rowEnd(blanked, key.at);
-        read(key.at + key.end + 1, endOfRow);
-        const lines = linesOf(key.name);
-        const end = keys[index + 1]?.at ?? blanked.length;
+    const rowOfKey = (key: SchemaKey | undefined) => (key ? starts[key.line] : blanked.length);
+    read(0, rowOfKey(file.keys[0]));
+    file.keys.forEach((key, index) => {
+        const row = rowOfKey(key);
+        const endOfRow = rowEnd(blanked, row);
+        if (key.right !== undefined) {
+            const [start, end] = [startOf(key), row + key.end];
+            const quote = blanked.substring(start, start + 1).replace(/[^"']/, '');
+            const badStyle = keyInAnotherCase(start, end, key.right, quote);
+            file.badStyles.push({ ...badStyle, under: keysAbove(key) });
+        }
+        read(row + key.end + 1, endOfRow);
+        const lines = linesOf(key.name, () => spellings(key.line));
+        const end = rowOfKey(file.keys[index + 1]);
         if (lines) {
             file.listsOfLines.push({ lines, start: endOfRow, end });
         }
-        read(endOfRow, end, lines);
+        read(endOfRow, end, lines, key);
     });
+    file.blanked = blankPlaces(blanked, commentedOut);
     return file;
-}
-
-/** Each key of the text, in order. */
-function allKeys(text: string): KeyOfRow[] {
-    const keys: KeyOfRow[] = [];
-    for (let start = 0; start < text.length; start = rowEnd(text, start) + 1) {
-        const key = keyOfLine(text.substring(start, rowEnd(text, start)));
-        if (key) {
-            keys.push({ name: key.name, at: start, end: key.end });
-        }
-    }
-    return keys;
 }
 
 /** The nearest key in a row above the row that starts at `below`, read up from that row. */
@@ -420,6 +652,24 @@ function endOfWord(text: string, offset: number): number {
     return end;
 }
 
+/** What comments out an entry of an inline skill, before its dash. */
+export const COMMENTS_OUT = '<#>';
+
+/** A text in `'` in one word, whose dashes MythicMobs does not see, as in `skill:'My-Skill'`. */
+const QUOTED_IN_WORD = /'[^'\s]*'/y;
+
+/** Whether a metaskill of any name is a value of the Enum: an inline skill goes there too. */
+export function takesAnyMetaskill(enumName: string | undefined): boolean {
+    return (
+        enumName !== undefined && drawsFromEveryNodeOf(datasetsInUse().enums, enumName, 'metaskill')
+    );
+}
+
+/** Whether an object can have an action after it: a condition in a list of them or in a group. */
+function canHaveAction({ type, sign }: LineObject): boolean {
+    return type === 'condition' && !sign;
+}
+
 /** Whether a word is the priority of an entry of AI goals or AI targets: a number before its name. */
 function isPriority(word: string, list: ListFrame): boolean {
     return (
@@ -430,7 +680,15 @@ function isPriority(word: string, list: ListFrame): boolean {
     );
 }
 
-/** A list of entries: the lines under a key, or a list in a value. */
+/** What is read after a condition and its braces, or after a group, up to the next condition. */
+interface AfterCondition {
+    /** How many words have started, as MythicMobs splits them: each space starts one. */
+    words: number;
+    /** The action, the first word or the second one, and the Enum that its argument is a value of. */
+    action?: { word: number; argumentEnum?: string };
+}
+
+/** A list of entries: the lines under a key, a list in a value, or the skill that a condition casts. */
 interface ListFrame {
     kind: 'list';
     /** What the first word of an entry is. */
@@ -444,6 +702,29 @@ interface ListFrame {
     word?: Word;
     /** The objects of the entry that is read, up to its word. */
     objects: LineObject[];
+    /** The group that the word is in, up to its last `)`. */
+    group?: Group;
+    /** How many `(` of the entry are not closed yet, outside braces. */
+    open?: number;
+    /** What is read after the last condition. */
+    after?: AfterCondition;
+    /** Whether it is the inline skill that a condition casts, as in `day cast [ - heal ]`. */
+    isCast?: true;
+    /**
+     * The words of the entry that is read, for `Listeners.dropped`: with no such listener there are
+     * none, and what follows a `&&` that MythicMobs drops is read as any other word.
+     */
+    words?: WordsOfLine;
+}
+
+/**
+ * A group of conditions after a sign, such as `?(day && (night || raining))`. Its names are of the
+ * sign's Object type, and start with no sign: MythicMobs reads one before the group alone.
+ */
+interface Group {
+    sign: Sign;
+    /** How many of its `(` are not closed yet. */
+    open: number;
 }
 
 /** The braces of an object. */
@@ -475,6 +756,8 @@ interface SkipFrame {
     closer: string;
     /** Where the word that is being skipped starts: after what opens it, a blank or a `,`. */
     wordStart: number;
+    /** Where the braces start, if they are in no word of a list, as in `damage {a=1}`. */
+    looseBraces?: number;
 }
 
 type Frame = ListFrame | ArgsFrame | ValueFrame | SkipFrame;
@@ -487,6 +770,14 @@ interface Listeners {
     braces?: (object: ObjectAttributes) => void;
     /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
     valueWord?: (word: ValueWord) => void;
+    /** Each part of the line. The dash of an entry commented out is at the `<#>` before it. */
+    part?: (part: LinePart) => void;
+    /** What makes MythicMobs drop a part of an entry, once the entry under the key ends. */
+    dropped?: (dropped: DroppedText) => void;
+    /** Each spelling of an entry that MythicMobs reads, but that is bad practice. */
+    badStyle?: (badStyle: BadStyle) => void;
+    /** Each entry of an inline skill that a `<#>` comments out, from there: of it, only parts are told. */
+    commentedOut?: (place: TextPlace) => void;
 }
 
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
@@ -495,6 +786,12 @@ class Reader {
     private at: number;
     /** Where the dash of the entry that is read stands. */
     private entryIndent = Infinity;
+    /** The parentheses of the entry under the key that is read, for `Listeners.dropped`. */
+    private parentheses: Parenthesis[] = [];
+    /** What else MythicMobs drops of the entry, for the same. */
+    private dropped: DroppedText[] = [];
+    /** The entry that a `<#>` comments out, while it is read: where it ends, and its list. */
+    private commentedOut?: { end: number; list: ListFrame };
 
     constructor(
         private readonly text: string,
@@ -502,22 +799,40 @@ class Reader {
         /** The Nodes in use, whose Lambda Mechanics a line can name. */
         private readonly nodes: NodesInUse,
         private readonly lines?: ObjectTypeId,
-        private readonly listeners: Listeners = {}
+        private readonly listeners: Listeners = {},
+        /**
+         * Reads the line for its shape: in a value, the braces after any word are those of an
+         * object, whether or not the word names one, and a `[` after a later `=` opens a list. The
+         * line has no dash, so its first word is the name.
+         */
+        private readonly forShape = false,
+        /** The text with its comments, where `text` has them blanked: their rows are not blank. */
+        private readonly written = text
     ) {
         this.stack = [this.rootFrame()];
         this.at = start;
     }
 
     private rootFrame(): ListFrame {
-        return { kind: 'list', type: this.lines, expectName: false, nested: false, objects: [] };
+        const { lines: type, forShape: expectName } = this;
+        return { kind: 'list', type, expectName, nested: false, objects: [] };
     }
 
     private get top(): Frame {
         return this.stack[this.stack.length - 1];
     }
 
+    /** What to tell of the objects that are read: nothing of those in an entry commented out. */
+    private get ofObjects(): Omit<Listeners, 'part'> {
+        return this.commentedOut ? {} : this.listeners;
+    }
+
     readTo(end: number) {
         for (; this.at < end; this.at++) {
+            if (this.commentedOut && this.at >= this.commentedOut.end) {
+                this.stack.length = this.stack.indexOf(this.commentedOut.list) + 1;
+                this.commentedOut = undefined;
+            }
             const char = this.text[this.at];
             if (char === '\n') {
                 this.newRow(end);
@@ -544,20 +859,110 @@ class Reader {
             this.at = nextEnd - 1;
             return;
         }
-        const row = this.text.substring(next, Math.min(nextEnd, end));
-        const content = row.trimStart();
-        const indent = row.length - content.length;
-        if (/^-(\s|$)/.test(content) && indent <= this.entryIndent) {
+        if (this.isNewEntry(this.text.substring(next, Math.min(nextEnd, end)))) {
+            this.endEntry();
             this.stack = [this.rootFrame()];
         }
     }
 
+    /** Whether a row starts an entry under the key, and not one of a list in a value. */
+    private isNewEntry(row: string): boolean {
+        const content = row.trimStart();
+        return /^-(\s|$)/.test(content) && row.length - content.length <= this.entryIndent;
+    }
+
+    /**
+     * Reads the start of an entry that a `<#>` comments out, up to its dash, if one is here. Its own
+     * frame holds what is in it, for its shape, and goes with it: the entry before it may go on.
+     */
+    private startCommentedOut(list: ListFrame): boolean {
+        const { text, at: start } = this;
+        if (!text.startsWith(COMMENTS_OUT, start)) {
+            return false;
+        }
+        const dash = endOfSpaces(text, start + COMMENTS_OUT.length);
+        const end = text[dash] === '-' ? this.endOfCommentedOut(start, dash) : undefined;
+        if (end === undefined) {
+            return false;
+        }
+        this.endWord();
+        this.tellPart('-', 'list');
+        this.listeners.commentedOut?.({ start, end });
+        this.stack.push({
+            kind: 'list',
+            type: list.type,
+            expectName: true,
+            nested: true,
+            objects: [],
+        });
+        this.commentedOut = { end, list };
+        this.at = dash;
+        return true;
+    }
+
+    /**
+     * Where the entry of an inline skill that is commented out ends: at the next `-` or `<#>` outside
+     * braces and quotes, at the `]` of the list, or with a line that is not finished. Undefined where
+     * MythicMobs does not comment it out: YAML keeps the break of a blank row, which stops it, unless
+     * that row is the last of the list.
+     */
+    private endOfCommentedOut(start: number, dash: number): number | undefined {
+        const { text } = this;
+        const rowBreak = text.substring(start, dash).indexOf('\n');
+        if (rowBreak !== -1 && this.isNewEntry(text.substring(start + rowBreak + 1, dash + 2))) {
+            return undefined;
+        }
+        let braces = 0;
+        let isQuoted = false;
+        let next = dash + 1;
+        while (next < text.length) {
+            const at = next;
+            next = at + 1;
+            const char = text[at];
+            if (char === '\n') {
+                const rest = endOfSpaces(text, at);
+                if (text[rest] === '\r' || text[rest] === '\n') {
+                    const isLast = text[endOfSpaces(text, rest)] === ']';
+                    return isLast && braces === 0 && !isQuoted ? at : undefined;
+                }
+                const row = text.substring(at + 1, rowEnd(text, at + 1));
+                if (this.isNewEntry(row) || keyOfLine(row)) {
+                    return at;
+                }
+            } else if (char === '"') {
+                isQuoted = !isQuoted;
+            } else if (isQuoted) {
+                continue;
+            } else if (char === '{') {
+                braces++;
+            } else if (char === '}') {
+                braces = Math.max(0, braces - 1);
+            } else if (braces === 0) {
+                if (char === '-' || char === ']' || text.startsWith(COMMENTS_OUT, at)) {
+                    return at;
+                }
+                QUOTED_IN_WORD.lastIndex = at;
+                if (QUOTED_IN_WORD.test(text)) {
+                    next = QUOTED_IN_WORD.lastIndex;
+                }
+            }
+        }
+        return text.length;
+    }
+
     private read(char: string, end: number) {
         const frame = this.top;
+        if (this.listeners.dropped && (char === '(' || char === ')')) {
+            this.keepParenthesis(char);
+        }
         switch (frame.kind) {
             case 'skip':
                 if (char === frame.closer) {
                     this.stack.pop();
+                    this.tellPart(char, 'text');
+                    if (frame.looseBraces !== undefined && this.top.kind === 'list') {
+                        this.top.words?.addLooseBraces(frame.looseBraces, this.at + 1);
+                    }
                     return;
                 }
                 if (isSpace(char) || char === ',') {
@@ -576,18 +981,40 @@ class Reader {
         }
     }
 
+    /** Keeps the parenthesis that is read, for each entry that it is in. */
+    private keepParenthesis(char: Parenthesis['char']) {
+        const parenthesis: Parenthesis = { char, at: this.at, lost: [] };
+        this.parentheses.push(parenthesis);
+        for (const frame of this.stack) {
+            // One of an entry commented out counts for the lines around its list alone.
+            if (frame.kind === 'list' && frame !== this.commentedOut?.list) {
+                frame.words?.addParenthesis(parenthesis, frame !== this.top);
+            }
+        }
+    }
+
     /** Opens a skipped part, if the character opens one. */
-    private skipOpened(char: string): boolean {
+    private skipOpened(char: string, looseBraces?: number): boolean {
         const closer = { '{': '}', '[': ']', '"': '"' }[char];
         if (closer) {
-            this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1 });
+            this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1, looseBraces });
+            this.tellPart(char, 'text');
         }
         return closer !== undefined;
+    }
+
+    /** Tells the character that is read, unless it is no part, as a quote. */
+    private tellPart(char: string, of: LinePart['of']) {
+        if (isPartChar(char)) {
+            this.listeners.part?.({ char, at: this.at, of });
+        }
     }
 
     private readList(frame: ListFrame, char: string, end: number) {
         if (isSpace(char)) {
             this.endWord();
+        } else if (char === '<' && this.canCommentOut(frame) && this.startCommentedOut(frame)) {
+            return;
         } else if (frame.word) {
             this.readListWord(frame, frame.word, char, end);
         } else {
@@ -595,14 +1022,24 @@ class Reader {
         }
     }
 
+    /** Whether a `<#>` can comment out an entry of the list: of an inline skill alone. */
+    private canCommentOut(frame: ListFrame): boolean {
+        return frame.nested && frame.type === 'mechanic' && !this.commentedOut;
+    }
+
     /** Goes on with the word that is being read in a list. */
     private readListWord(frame: ListFrame, word: Word, char: string, end: number) {
-        if (char === '{') {
+        if (char === '{' && !frame.words?.isCut) {
             const object = this.objectOf(word, frame);
             this.endWord();
             this.stack.push({ kind: 'args', object, written: [] });
+            this.tellPart(char, 'attributes');
         } else if (STOPS.has(char)) {
+            const sign = this.groupSignOf(word, frame);
             this.endWord();
+            if (sign) {
+                frame.group = { sign, open: 0 };
+            }
             this.readList(frame, char, end);
         } else {
             word.text += char;
@@ -614,37 +1051,189 @@ class Reader {
         const next = this.text[this.at + 1];
         if (char === '-' && (this.at + 1 >= end || isSpace(next))) {
             this.startEntry(frame);
-        } else if (startsComment(this.text, this.at)) {
+            return;
+        }
+        if (char === '-' && this.isBeforeKnownName(frame)) {
+            this.startEntry(frame);
+            this.ofObjects.badStyle?.(dashWithNoBlank(this.at));
+            return;
+        }
+        if (startsComment(this.text, this.at)) {
             this.at = rowEnd(this.text, this.at) - 1;
-        } else if (char === '(' || char === '|' || char === '&') {
-            frame.expectName = true;
+            return;
+        }
+        const spaced = char === '{' ? this.conditionBefore(frame) : undefined;
+        if (spaced) {
+            this.ofObjects.badStyle?.(blanksBeforeBraces(spaced.end, this.at));
+            this.stack.push({ kind: 'args', object: spaced, written: [] });
+            this.tellPart(char, 'attributes');
+            return;
+        }
+        const blanks = blanksReadBefore(this.written, this.at);
+        frame.words?.addWord(this.at, blanks);
+        if (frame.after) {
+            frame.after.words += blanks.split(' ').length - 1;
+        }
+        if (char === '(' || char === '|' || char === '&') {
+            // On a Mechanic line, a word after one of these names something in a group alone.
+            frame.expectName ||= frame.group !== undefined || frame.type !== 'mechanic';
+            frame.after = undefined;
+            if (char === '(') {
+                frame.open = (frame.open ?? 0) + 1;
+                if (frame.group) {
+                    frame.group.open++;
+                }
+            }
+        } else if (char === ')') {
+            this.closeInList(frame);
         } else if (char === ']' && frame.nested) {
+            frame.words?.end(this.at);
             this.stack.pop();
+            this.tellPart(char, frame.isCast ? 'cast' : 'list');
+        } else if (char === '{') {
+            this.skipOpened(char, this.at);
+        } else if (char === '[' && blanks.endsWith(' ') && this.isCastBefore(frame)) {
+            this.stack.push({
+                kind: 'list',
+                type: 'mechanic',
+                expectName: false,
+                nested: true,
+                objects: [],
+                isCast: true,
+            });
+            this.tellPart(char, 'cast');
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
         }
     }
 
+    /**
+     * Whether the dash that is read starts an entry of an inline list with no blank after it, as in
+     * `[ -message{m=a} ]`. To MythicMobs any dash there does: here only one that starts a word, before
+     * a name that the Datasets or a Lambda Mechanic know, or a metaskill. Else it is part of the word,
+     * as in `-5`.
+     */
+    private isBeforeKnownName({ nested, type }: ListFrame): boolean {
+        const { text, at } = this;
+        // After an entry that a `<#>` comments out, a dash can be in the middle of a word.
+        if (!nested || type === undefined || !(isSpace(text[at - 1]) || STOPS.has(text[at - 1]))) {
+            return false;
+        }
+        const name = text.substring(at + 1, endOfWord(text, at + 1));
+        return (
+            this.mechanicOf(name, type).mechanic !== undefined ||
+            (type === 'mechanic' && metaskillOf(name) !== undefined) ||
+            (datasetsInUse().registries.of(type)?.disabledPluginsOf(name) ?? []).length > 0
+        );
+    }
+
+    /**
+     * The condition whose attributes are in the braces that are read, with blanks alone before them,
+     * as in `distance {d=5}`: in a list of conditions or in a group, not after a sign. The blanks are
+     * spaces to MythicMobs: a tab, or the break of a blank row, is a part of the name.
+     */
+    private conditionBefore({ objects }: ListFrame): LineObject | undefined {
+        const last = objects.at(-1);
+        return last && canHaveAction(last) && endOfSpaces(this.text, last.end) === this.at
+            ? last
+            : undefined;
+    }
+
+    /**
+     * Whether an action that casts any metaskill is just before the word that starts here, where a
+     * `[` then opens an inline skill. Not in a list in a value: MythicMobs cuts that one at the
+     * dashes of the skill.
+     */
+    private isCastBefore({ nested, after }: ListFrame): boolean {
+        return (
+            !nested &&
+            after?.action !== undefined &&
+            after.action.word === after.words - 1 &&
+            takesAnyMetaskill(after.action.argumentEnum)
+        );
+    }
+
+    /** Reads a word after a condition that names none: the value of the condition, or its action. */
+    private readAfterCondition(after: AfterCondition, { text, start }: Word) {
+        const { conditionActions } = datasetsInUse();
+        const next = this.text.charAt(start + text.length);
+        if (
+            !after.action &&
+            (after.words === 1 || after.words === 2) &&
+            blanksReadBefore(this.written, start).endsWith(' ') &&
+            (next === '' || isSpace(next)) &&
+            conditionActions.has(text)
+        ) {
+            const argumentEnum = conditionActions.argumentEnum(text);
+            after.action = { word: after.words, argumentEnum };
+        }
+    }
+
+    /** Closes a `(`: a group after a sign ends once none is open. An action can follow any other. */
+    private closeInList(frame: ListFrame) {
+        const { group } = frame;
+        frame.open = Math.max(0, (frame.open ?? 0) - 1);
+        if (group) {
+            frame.expectName = false;
+            group.open--;
+            if (group.open === 0) {
+                frame.group = undefined;
+            }
+        }
+        frame.after = frame.group || frame.type === 'condition' ? { words: 0 } : undefined;
+    }
+
     /** Starts a new entry of the list, at a `-`. */
     private startEntry(frame: ListFrame) {
-        if (!frame.nested) {
+        if (frame.nested) {
+            this.tellPart('-', 'list');
+            frame.words?.end(this.at);
+        } else {
+            this.endEntry();
             this.entryIndent = this.at - rowStart(this.text, this.at);
         }
         frame.objects = [];
+        frame.group = undefined;
+        frame.open = undefined;
+        frame.after = undefined;
         frame.expectName = true;
+        if (this.ofObjects.dropped && countsParentheses(frame.type)) {
+            const signs = datasetsInUse().objectTypes.signsInEntry(frame.type);
+            frame.words = new WordsOfLine(this.text, frame.type, signs, (dropped) =>
+                this.dropped.push(dropped)
+            );
+        }
+    }
+
+    /** Ends the entry under the key, with those of the lists in it, and tells what it drops. */
+    private endEntry() {
+        for (const frame of [...this.stack].reverse()) {
+            if (frame.kind === 'list') {
+                frame.words?.end(this.at);
+                frame.words = undefined;
+            }
+        }
+        [...this.dropped, ...droppedFor(this.parentheses)]
+            .sort((a, b) => a.start - b.start)
+            .forEach((dropped) => this.listeners.dropped?.(dropped));
+        this.dropped = [];
+        this.parentheses = [];
     }
 
     private readArgs(frame: ArgsFrame, char: string) {
         if (char === '}') {
             this.stack.pop();
+            this.tellPart(char, 'attributes');
             if (frame.object) {
-                this.listeners.braces?.({ object: frame.object, attributes: frame.written });
+                this.ofObjects.braces?.({ object: frame.object, attributes: frame.written });
             }
         } else if (char === ';') {
             frame.attribute = undefined;
+            this.tellPart(char, 'attributes');
         } else if (char === '=') {
             frame.attribute ??= this.attributeOf(frame, '', this.at);
             frame.valueStart = this.at + 1;
+            this.tellPart(char, 'attributes');
             this.stack.push({
                 kind: 'value',
                 attribute: frame.attribute.attribute,
@@ -720,7 +1309,7 @@ class Reader {
      * its name; says whether it opened one.
      */
     private openInValue(frame: ValueFrame, char: string): boolean {
-        if (char === '[' && !frame.started) {
+        if (char === '[' && (!frame.started || this.startsLaterList())) {
             const args = this.stack[this.stack.length - 2] as ArgsFrame;
             const attribute = args.attribute?.attribute;
             this.stack.push({
@@ -731,18 +1320,33 @@ class Reader {
                 attribute,
                 objects: [],
             });
+            this.tellPart(char, 'list');
             return true;
         }
         if (char === '{' && frame.word) {
             const object = this.objectOf(frame.word);
+            const hasAttributes = object !== undefined || this.forShape;
             this.stack.push(
-                object
+                hasAttributes
                     ? { kind: 'args', object, written: [] }
                     : { kind: 'skip', closer: '}', wordStart: this.at + 1 }
             );
+            this.tellPart(char, hasAttributes ? 'attributes' : 'text');
             return true;
         }
         return false;
+    }
+
+    /** Whether the line is read for its shape, and a `=` later in a value is before a `[`. */
+    private startsLaterList(): boolean {
+        if (!this.forShape) {
+            return false;
+        }
+        let before = this.at - 1;
+        while (isSpace(this.text[before])) {
+            before--;
+        }
+        return this.text[before] === '=';
     }
 
     /**
@@ -760,13 +1364,13 @@ class Reader {
         const blank = word.text.search(/\s/);
         const after = this.text.charAt(this.at);
         if (blank !== -1) {
-            this.listeners.valueWord?.({
+            this.ofObjects.valueWord?.({
                 ...word,
                 text: word.text.substring(0, blank),
                 attribute: frame.attribute,
             });
         } else if (isSpace(after) || (after !== '' && ',;}'.includes(after))) {
-            this.listeners.valueWord?.({ ...word, attribute: frame.attribute });
+            this.ofObjects.valueWord?.({ ...word, attribute: frame.attribute });
         }
     }
 
@@ -784,6 +1388,7 @@ class Reader {
         const value = written.startsWith('"') ? unquoted(written) : written;
         args.written.push({
             name: attribute.name,
+            nameStart: attribute.start,
             attribute: attribute.attribute,
             value,
             start,
@@ -806,25 +1411,29 @@ class Reader {
         }
         // An inline skill is an anonymous metaskill: it goes where any metaskill does, not where
         // only some do, such as a spell.
-        return attribute.enumName &&
-            drawsFromEveryNodeOf(datasetsInUse().enums, attribute.enumName, 'metaskill')
-            ? 'mechanic'
-            : undefined;
+        return takesAnyMetaskill(attribute.enumName) ? 'mechanic' : undefined;
     }
 
     /** Ends the word at the end of the reading, which no space or line break ends. */
     finish() {
         this.endWord();
+        this.endEntry();
     }
 
     private endWord() {
         const frame = this.top;
         if (frame.kind === 'list' && frame.word) {
+            if (frame.nested) {
+                frame.words?.addWordOfList(frame.word);
+            }
             const object = this.objectOf(frame.word, frame);
             if (object) {
                 frame.objects.push(object);
                 frame.expectName = false;
-                this.listeners.object?.(object);
+                frame.after = canHaveAction(object) ? { words: 0 } : undefined;
+                this.ofObjects.object?.(object);
+            } else if (frame.after) {
+                this.readAfterCondition(frame.after, frame.word);
             }
             frame.word = undefined;
         } else if (frame.kind === 'value') {
@@ -836,9 +1445,22 @@ class Reader {
      * The object that a word names, by the sign it starts with: in a list, one of those that count
      * in its entries, in a value one of those that count there. In a list, a word without one names
      * an object of the list's type where a name is expected, or before braces. The number that
-     * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority.
+     * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority. The
+     * sign of a group names none, nor does a word that MythicMobs drops after a `&&` or a `||`.
      */
     private objectOf(word: Word, list?: ListFrame): LineObject | undefined {
+        if (list?.words?.isCut) {
+            return undefined;
+        }
+        if (list?.group) {
+            const { sign } = list.group;
+            return this.startsEntry(word, list)
+                ? { ...this.objectNamed(word.text, word.start, sign.type), groupSign: sign }
+                : undefined;
+        }
+        if (list && this.groupSignOf(word, list)) {
+            return undefined;
+        }
         const { objectTypes } = datasetsInUse();
         const sign = signOf(
             word.text,
@@ -851,6 +1473,19 @@ class Reader {
         }
         const name = word.text.substring(sign.sign.length);
         return { ...this.objectNamed(name, word.start + sign.sign.length, sign.type), sign };
+    }
+
+    /**
+     * The sign that a word is, if a group follows it, as the `?` of `?(day && night)`: one of a
+     * condition, as MythicMobs has no group of another Object type.
+     */
+    private groupSignOf(word: Word, list: ListFrame): Sign | undefined {
+        if (list.group || this.text[word.start + word.text.length] !== '(') {
+            return undefined;
+        }
+        return datasetsInUse()
+            .objectTypes.signsInEntry(list.type)
+            .find(({ sign, type }) => type === 'condition' && sign === word.text);
     }
 
     /** Whether a word without a sign is the name of an object in its list. */
@@ -882,16 +1517,33 @@ class Reader {
         return { mechanic: registry?.mechanicNamed('skill', this.nodes), metaskill };
     }
 
+    /** Whether the reading stopped in the inline skill that a condition casts. */
+    get isInCastSkill(): boolean {
+        return this.stack.some((frame) => frame.kind === 'list' && frame.isCast);
+    }
+
     /** What the cursor is on, once the line is read up to the end of the word at it. */
     here(offset: number): Omit<MechanicLineHere, 'key' | 'lines'> {
         const frame = this.top;
+        if (this.commentedOut) {
+            return { on: 'line' };
+        }
         if (frame.kind === 'list') {
             const object = frame.word
                 ? frame.word.start <= offset && this.objectOf(frame.word, frame)
-                : frame.expectName && this.objectNamed('', offset, frame.type);
+                : frame.expectName &&
+                  this.objectNamed('', offset, frame.group?.sign.type ?? frame.type);
             const about = {
                 objects: [...frame.objects],
-                ...(frame.nested && { list: { type: frame.type, attribute: frame.attribute } }),
+                ...(frame.group && { groupSign: frame.group.sign }),
+                ...(frame.open && { isInParentheses: true as const }),
+                ...(frame.nested && {
+                    list: {
+                        type: frame.type,
+                        attribute: frame.attribute,
+                        ...(frame.isCast && { isCast: frame.isCast }),
+                    },
+                }),
             };
             return object ? { on: 'object', object, ...about } : { on: 'line', ...about };
         }

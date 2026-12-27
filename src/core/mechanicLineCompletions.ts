@@ -24,12 +24,15 @@ import {
     metaskillPrefixOf,
     readMechanicLine,
     type MechanicLineHere,
+    takesAnyMetaskill,
 } from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
+import { KeyNames } from '@core/schemas/keyNames';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
     endOfValue,
+    hasNoBlank,
     isInComment,
     rangesOf,
     rowAt,
@@ -38,7 +41,6 @@ import {
     symbolBefore,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
-import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
 
 /** A request for completions at an offset of a text. */
 class Request {
@@ -92,9 +94,13 @@ interface Part {
     offer(request: Request): CompletionItem[] | undefined;
 }
 
-/** The completions of the objects of a type, the Lambda Mechanics in use included. */
+/**
+ * The completions of the objects of a type, the Lambda Mechanics in use included, but for one of a
+ * metaskill with a blank in its name, which ends at the blank there.
+ */
 function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
-    return datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
+    const items = datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
+    return items.filter(({ label }) => !metaskillPrefixOf(label) || hasNoBlank(label));
 }
 
 /**
@@ -192,7 +198,11 @@ function signsHere({ lines, list }: MechanicLineHere): Sign[] {
  * the Schema of the file: none when it runs on no Trigger.
  */
 function triggerTypesHere({ here, fileType }: Request): string[] | undefined {
-    return here?.key === undefined ? undefined : fileType?.triggerTypes.get(here.key);
+    if (here?.key === undefined || !fileType) {
+        return undefined;
+    }
+    const found = new KeyNames(fileType.triggerTypes.keys()).find(here.key);
+    return found && fileType.triggerTypes.get(found.name);
 }
 
 /**
@@ -205,7 +215,7 @@ const nextOfLine: Part = {
     triggers: [' '],
     offer(request) {
         const here = request.here;
-        if (!here?.lines || request.charsBefore(1) !== ' ') {
+        if (!here?.lines || here.groupSign || request.charsBefore(1) !== ' ') {
             return undefined;
         }
         const objects = here.on === 'line' ? (here.objects ?? []) : [];
@@ -213,7 +223,7 @@ const nextOfLine: Part = {
             return undefined;
         }
         const { objectTypes } = datasetsInUse();
-        const following = objects.flatMap(({ sign }) => sign?.type ?? []);
+        const following = objects.flatMap(({ sign, groupSign }) => (sign ?? groupSign)?.type ?? []);
         const isOffered = (type: ObjectTypeId) =>
             (!objectTypes.isOnce(type) ||
                 following.every((other) => objectTypes.isOnce(other) && other !== type)) &&
@@ -239,15 +249,21 @@ const nextOfLine: Part = {
     },
 };
 
-/** The metaskills of the Nodes in use, each with the snippet text after its name. */
+/**
+ * The metaskills of the Nodes in use, each with the snippet text after its name. One with a blank
+ * in its name is left out: MythicMobs would read the first word alone.
+ */
 function metaskills(after: string, nodes: NodesInUse): CompletionItem[] {
-    return [...nodes.namedNodesOf('metaskill').keys()].map((name) => snippet(name, name + after));
+    return [...nodes.namedNodesOf('metaskill').keys()]
+        .filter(hasNoBlank)
+        .map((name) => snippet(name, name + after));
 }
 
 /**
  * The grammar of a line of conditions, such as `- incombat true && ( onground || inwater )`:
  * after the dash, a bracket or an operator, a condition or a bracket; after a condition, an
- * action or an operator; after an action, an operator, or the metaskill that it takes.
+ * action or an operator; after an action, an operator, or the metaskill that it takes. An operator
+ * goes in brackets alone: outside of them, MythicMobs drops it and all that follows.
  */
 const conditionsOfLine: Part = {
     triggers: ['-', ' ', '(', '|', '&', ')'],
@@ -259,27 +275,55 @@ const conditionsOfLine: Part = {
         if (charsBefore.length === 0 || charsBefore[1] === '{') {
             return undefined;
         }
-        const word = lastWord(request.before);
-        const { conditionActions, enums } = datasetsInUse();
-        if (conditionActions.has(word)) {
-            const argument = conditionActions.argumentEnum(word);
-            const castsMetaskill = !!argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
-            return castsMetaskill ? metaskills(' $0', request.nodes) : operators();
-        }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
             return [...brackets(request.row), ...objectsOf('condition', request.nodes)];
         }
-        if ([') ', '} '].includes(charsBefore) || endsWithCondition(request.before)) {
-            return [
-                ...datasetsInUse()
-                    .conditionActions.names()
-                    .map((action) => snippet(action, `${action} $0`)),
-                ...operators(),
-            ];
-        }
-        return undefined;
+        return afterCondition(request);
     },
 };
+
+/**
+ * The same grammar in a group after a sign on another line, such as `?(incombat && onground)`: also
+ * right after a bracket, and over what is written of the name of a condition.
+ */
+const conditionsOfGroup: Part = {
+    triggers: [' ', '('],
+    offer(request) {
+        const { here, offset, nodes } = request;
+        if (!here?.groupSign || !here.lines || here.lines === 'condition') {
+            return undefined;
+        }
+        if (here.on !== 'object' || !here.object) {
+            return afterCondition(request);
+        }
+        const conditions = objectsOf(here.groupSign.type, nodes);
+        return here.object.start < offset
+            ? overName(conditions, request, here.object.start)
+            : [...brackets(request.row), ...conditions];
+    },
+};
+
+/**
+ * After a condition and a space, the actions, and in open brackets the operators; after an action,
+ * these, or the metaskill that it takes.
+ */
+function afterCondition({ before, here, nodes }: Request): CompletionItem[] | undefined {
+    const word = lastWord(before);
+    const { conditionActions } = datasetsInUse();
+    const operators = here?.isInParentheses ? OPERATORS : [];
+    if (conditionActions.has(word)) {
+        return takesAnyMetaskill(conditionActions.argumentEnum(word))
+            ? metaskills(' $0', nodes)
+            : operators;
+    }
+    if (/[)}] $/.test(before) || endsWithCondition(before)) {
+        return [
+            ...conditionActions.names().map((action) => snippet(action, `${action} $0`)),
+            ...operators,
+        ];
+    }
+    return undefined;
+}
 
 /** The last word of a text, between blanks. */
 function lastWord(text: string): string {
@@ -305,9 +349,7 @@ function brackets(row: string): CompletionItem[] {
     return items;
 }
 
-function operators(): CompletionItem[] {
-    return [snippet('&&', '&& $0'), snippet('||', '|| $0')];
-}
+const OPERATORS = [snippet('&&', '&& $0'), snippet('||', '|| $0')];
 
 /**
  * Whether the cursor is after one of the symbols: just after it when it was typed, else before the
@@ -398,17 +440,19 @@ function canHoldObjects({ lines, list }: MechanicLineHere): boolean {
 
 /**
  * After `=[` on a mechanic line, the list that the attribute holds, such as an inline metaskill or
- * conditions, on rows of its own one level deeper by the editor's indent. The editor puts the rows
- * after the first at the indent of the row.
+ * conditions, on rows of its own one level deeper by the editor's indent, and after the `[` of
+ * `cast [` in a condition, an inline metaskill. The editor puts the rows after the first at the
+ * indent of the row.
  */
 const inlineList: Part = {
     triggers: ['['],
     offer(request) {
         const here = request.here;
+        const opensCast = here?.list?.isCast && request.charsBefore(1) === '[';
         if (
             !here ||
             !objectLines(here) ||
-            request.charsBefore(2) !== '=[' ||
+            !(request.charsBefore(2) === '=[' || opensCast) ||
             !canHoldObjects(here)
         ) {
             return undefined;
@@ -567,6 +611,7 @@ export function doubledSemicolonAt(
 const parts: Part[] = [
     objectsOfLine,
     conditionsOfLine,
+    conditionsOfGroup,
     nextOfLine,
     objectsOfSign,
     inlineList,

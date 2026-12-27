@@ -7,12 +7,15 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Question                                                                                      | Home                                                      |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Where do rows start and end, which text is a comment, where does a Node start?                | `textPlaces.ts`                                           |
+| Can a text name a Node, blanks and all, and can it where a blank ends the name?               | `isNodeName`, `hasNoBlank` in `textPlaces.ts`             |
 | Which rows does a line comment cover, and where does the quick fix write it?                  | `textPlaces.ts`                                           |
+| Which blanks beside a place are a space to MythicMobs, as YAML reads them?                    | `endOfSpaces`, `blanksReadBefore` in `textPlaces.ts`      |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |
 | What does a scalar say without its quotes (`''` is `'`), or a stretch without its blanks?     | `unquoted`, `trimmedWord` in `textPlaces.ts`              |
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                                |
 | Which values are written under the Options of a text, on the key's row or in its list?        | `findOptionValues` in `schemas/schemaElement.ts`          |
 | Which keys does a section of a file repeat, whatever the Schema?                              | `findRepeatedKeys` in `schemas/schemaElement.ts`          |
+| Which name is a key in any case, and which of two spellings in a section is read?             | `KeyNames` in `schemas/keyNames.ts`                       |
 | What can be written here?                                                                     | `completionsAt` in `completions.ts`                       |
 | What is at this offset? (a key, a Mechanic, an attribute, a Link and its Nodes, Tool hooks)   | `whatIsAt` in `whatIsAt.ts`                               |
 | What does the hover here say?                                                                 | `hoverAt` in `hover.ts`                                   |
@@ -29,7 +32,10 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What does a file's text hold, read once? (blanked, its Nodes, its Mechanic lines' objects)    | `FileText`, made by `fileTextOf` in `mechanicLine.ts`     |
 | Which attributes, with which values, do the Mechanic lines of a text write?                   | `attributes` of `fileTextOf` in `mechanicLine.ts`         |
 | Which value has an attribute of an object, by any Alias, as written or by default?            | `attributeValueOf` in `mechanicLine.ts`                   |
+| Which attributes does an object have twice, by one name or by two Aliases?                    | `repeatedAttributes` in `mechanicLine.ts`                 |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
+| Which entry of an inline skill does a `<#>` comment out, and where does it end?               | `Reader.startCommentedOut` in `mechanicLine.ts`           |
+| Where does a condition cast an inline skill, as in `- day cast [ - heal ]`?                   | `Reader.isCastBefore` in `mechanicLine.ts`                |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |
 | Which Enum names which kinds of Node, after which prefix? (its Composed Enum's `nodes` parts) | `nodeSourcesOf` in `datasets/composedEnums.ts`            |
@@ -41,6 +47,8 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which segments of a written placeholder name a Node? (also one that no file defines)          | `datasets/ScribePlaceholder.ts`                           |
 | What is in this file: its Nodes, Links, findings and marks?                                   | `mythicnodes/readNodes.ts`                                |
 | What does a Finding of a name that no Dataset knows say, and which name does it suggest?      | `unknownNames.ts`                                         |
+| What does MythicMobs drop of a line with no error, and what does its Finding say?             | `droppedText.ts`, for `droppedTexts` of `fileTextOf`      |
+| Which spellings are bad practice though MythicMobs takes them, and what is right instead?     | `badStyle.ts`, for `badStyles` of `fileTextOf`            |
 | What is known of every document, and when is it replaced or forgotten?                        | `mythicnodes/nodeStore.ts`                                |
 | When are the Links of other documents checked again? (a name, its spelling, a `where` Option) | `namesChangedBy` in `mythicnodes/nodeStore.ts`            |
 | Which other documents does an edit or forget read again? (a Lambda Mechanic that changed)     | `changeDocument` in `mythicnodes/nodeStore.ts`            |
@@ -70,6 +78,12 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which links of Tool hooks does the hover on a value show?                                     | `toolHookLinksAt` in `toolHooks.ts`                       |
 | Which Marks do the Tool hooks of form `mark` put in a file? (by row or by Node, `{i}`)        | `toolHookMarks` in `toolHooks.ts`                         |
 | Which file does a tool's icon give, if its `data:` URI decodes to a PNG or an SVG?            | `externalToolIconFile` in `datasets/externalTools.ts`     |
+| Can the server load this file, and does another text of it say the same?                      | `readYaml` and `differenceOf` in `whatFileSays.ts`        |
+| What does the formatter make of this file?                                                    | `formattedText` in `formatter.ts`                         |
+| How is a collection in `[ ]` or `{ }` laid out, comments included?                            | `FlowRows` in `flowRows.ts`                               |
+| Where does a Mechanic line break into rows, and how deep is each?                             | `rowsOfValue` in `mechanicLineLayout.ts`                  |
+| Where are the brackets, `=`, `;` and entries of a Mechanic line, but those in a text?         | `partsOfLine` in `mechanicLine.ts`                        |
+| Which stretches of a Mechanic line are texts in quotes, for its layout?                       | `quotedTexts` in `mechanicLine.ts`                        |
 | Is this version a Release's, and not a Nightly's or a Dev build's?                            | `isReleaseVersion` in `releaseVersion.ts`                 |
 
 ## Enums that draw from Nodes: `nodeSourcesOf`
@@ -114,6 +128,45 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 ## The values that a Tool hook matches: `toolHookValues` in `toolHooks.ts`
 
 `toolHookValues` in `toolHooks.ts` reads the values that a Tool hook can match, through `findOptionValues` and the `attributes` of the `FileText` it is given (`readNodes` hands on its own, `toolHookLinksAt` makes one at each hover): those of an Option or an attribute whose Enum is named, or that is a Text (the `text` of the Datasets), each with the Text kind of its Option or attribute (their `textKind`, which `convertOption` in `datasets/schemaConversion.ts` and `MythicAttribute` in `datasets/ScribeMechanic.ts` keep, and `readAttribute` and `checkOption` in `datasets/customDatasetParser.ts` check in a Custom dataset: text, a kind that the extension does not know kept as written), a list Option as one value of all its elements, one on each row or in brackets on the key's row (`[a, b]`, read by the `yaml` package); `matchingToolHooks` keeps those of each External tool in use whose `match` matches the value and that `isToolHookShown`, which asks `MythicScribe.toolHooks`, through `toolHookShown` in `settings.ts`, at each hover, by the key `<tool>.<hook>`, else the Tool hook's `shown`.
+
+## What MythicMobs drops of a line: `droppedText.ts`
+
+The Reader in `mechanicLine.ts` hands `WordsOfLine` where each word of an entry starts and where its parentheses are, those in braces and in quotes too, and `fileTextOf` gives what comes of it as its `droppedTexts`, each with its message, which `readNodes` makes the Findings of `dropped-text`.
+A parenthesis in an entry of an inline list counts in that entry and in each line around it, and is one Finding with the words that all of them lose. One in an entry that a `<#>` comments out counts for the lines around the list alone.
+Its partner is one in the same braces, in any order, or for a `(` outside braces, the `)` there that closes it: MythicMobs only counts them, so one of other braces makes it split the line again, but too late. Two such in the braces of one group drop the conditions between them (`loneOnesOf`): it splits the group at no `&&` or `||` there.
+Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
+`WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a blank row, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and what follows a `&&` or `||` in no parentheses (`dropRest`): the rest of a line of conditions, and on a Mechanic line the conditions with no sign up to the next word that says something to it, as `&& night` in `?day && night @self`.
+A blank is a space only as `blanksReadBefore` in `textPlaces.ts` says: YAML reads a row break as one, but the break of a blank row stays. A tab or such a break before braces is in the name, so MythicMobs knows no such mechanic, and the Finding says that.
+Of what `dropRest` drops, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), and `findConditionActionLinks` in `links.ts`, which finds the metaskill of a `cast` in the text, leaves out those in a `droppedTexts`; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
+
+## The inline skill that a condition casts: `mechanicLine.ts`
+
+After a condition action whose argument can be any metaskill (`argumentEnum` of `datasets/conditionActions.ts`, `takesAnyMetaskill`), a `[` after a space opens an inline skill, up to its `]`: a list of mechanics as in an attribute, in which `readMechanicLine` says `lines: 'mechanic'`, so every reader takes it for one.
+The action is the first word after the condition, or the second one, after a value, as to MythicMobs (`AfterCondition`): in `day true cast [ ... ]`, `true` is the action and `cast` its text. Each space starts a word, so there is an empty one between two spaces: `day cast  [ ... ]` casts nothing, nor does `day 5  cast [ ... ]`.
+A condition in a list in a value casts none (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
+
+## What MythicMobs takes but is bad practice: `badStyle.ts`
+
+`badStyle.ts` makes each `BadStyle`: the stretch of the text, what the Finding of the Check `style` says, and what is `right` in its place, with which the file says the same to MythicMobs.
+The Reader in `mechanicLine.ts` finds those of the lines, and reads them as MythicMobs does, so that `badStyles` of `fileTextOf` has just those that are read; `readNodes` makes the Findings, and [the formatter](#the-formatter-formatterts-flowrowsts-mechaniclinelayoutts-whatfilesaysts) writes what is right.
+
+- A `-` with no blank after it starts an entry of an inline list that holds objects (`isBeforeKnownName`). To MythicMobs any `-` there does: here only one at the start of a word, before a name that the Datasets know for the Object type of the list, one of a disabled plugin included, or a Lambda Mechanic, `skill:Name` or `meta:Name`. Any other is part of its word, as in `-5`.
+- Braces after a blank hold the attributes of the condition before them (`conditionBefore`), in a list of conditions and in a group. After a tab or a blank row they do not, as to MythicMobs those are in the name; nor on a Mechanic line, where they are a `dropped-text`.
+
+`partsOfLine` reads both in the same way, so the formatter gives such an entry its own row, also where it leaves the spelling as it is.
+
+The search of the Schema in `schemas/schemaElement.ts` finds the keys: see [the next section](#keys-in-any-case-keynamests).
+
+## Keys in any case: `keyNames.ts`
+
+MythicMobs finds a key by the name it asks for: the key spelled so, else the first of the section that differs only in case. `KeyNames` in `schemas/keyNames.ts` is that rule, and whatever finds a key by its name asks it:
+
+- The search of the Schema (`lookup` in `schemas/schemaElement.ts`), for the Options and Aliases that the Schema spells out. A `SchemaKey` has the documented spelling as its `right`, which `fileTextOf` makes a `style`; or, where another key of the section is read for the Option, that key as `readInstead`, which `readNodes` makes a `duplicate-key`, and no element, so that nothing under it is read.
+- The keys of Mechanic lines (`linesOfKeys` in `mechanicLine.ts`), and the types of the Triggers that they run on.
+- The top-level options of a Node that `readNodes` keeps, the variables of a mob and the `where` of a Composed Enum: it finds them in the `keys` of the `FileText`.
+
+A name that the user chooses is another name in another case: a Node, a key below `<name>`, a name that an Enum lists, and the variables of a mob, which are Options with `ofUser`.
+The Datasets do not say which files a plugin reads by the exact key alone, so every file is read in this way.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 
@@ -181,6 +234,7 @@ The Object types of the built-in Datasets and of every Custom dataset are built 
 A Custom dataset can add a type, and signs and followers to any; a sign that another type has, or of a character that no sign can have, is left out and logged.
 A Mechanic line counts the signs of the types that its own type's `followedBy` names; where the Datasets say nothing of what follows, every sign counts: in an entry of a type with no `followedBy`, and in a list of no known type.
 Completions offer none of them in the first; in the second, where it is a list in a value, they offer those that can follow the type of the line around it, and under a key that holds no lines, none.
+In a group after the sign of a condition, as `?(day && night)`, no sign counts: each name there is a condition (`Group` in `mechanicLine.ts`).
 
 ### What a Custom dataset merges into or replaces: `schemaDatasets.ts`, `wikiSources.ts`, `externalTools.ts`
 
@@ -289,6 +343,14 @@ The `detail` of a completion, and any documentation given as a plain string, are
 
 Providers register once, in `src/common/providers/registerProviders.ts`, and answer only for MythicMobs files.
 
-## The formatter: `src/common/formatter/`
+## The formatter: `formatter.ts`, `flowRows.ts`, `mechanicLineLayout.ts`, `whatFileSays.ts`
 
-The formatter keeps its own rules for keys and comments.
+`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment: that module takes the ` #` of `"Wave #1"` for one, as it reads a row and not the YAML around it, and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
+
+`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` in `mechanicLine.ts` gives: from a `"`, a `'` or a backtick to the next one of its kind, where the other readings of a Mechanic line know `"` alone. The formatter keeps such a text as written, its rows too, and `whatFileSays.ts` compares it letter for letter. The brackets of the inline skill that a condition casts are parts of a `cast`, and the space before its `[` stays: without it MythicMobs reads no skill, which `differenceOf` does not see.
+
+The formatter writes right what the Check `style` reports, at any level, by asking the `badStyles` of `fileTextOf`: not in a file with no file type, one that `isParsingOff` says not to read, or on a row where a line comment silences `style`. It does so in the text that it has laid out, where each key is as the reader of the rows finds it (`skills :` is `skills:` there), and lays that out again. `repaired` in `whatFileSays.ts` takes such a change only where its `isInPlace` says that the YAML has the same thing there as the rows, as a row of a text in quotes can look like a key: under the same keys (`under` of a `PlacedBadStyle`), a whole key, read for that name by `KeyNames` among all those of its section, or blanks in a value outside its texts in quotes. In a file with an alias it takes none, as the alias says a section again in another place. What it does not take stays as written, and the rest of the file is formatted. `differenceOf` lets each part of the formatted text be as in the file or as in what `repaired` gives.
+
+For `differenceOf`, a blank between two words is part of what a file says. Only a plain value may differ in its layout, outside its texts in quotes: in how many blanks there are, in those beside a bracket or a `;`, and in a `;` before a closing bracket (`withoutLayout`). That there is a blank between a word and a `{` is no layout: MythicMobs drops the braces of a mechanic after one. Nor is one after a `}`, but before an entry: without it MythicMobs drops what follows the braces. Nor is a tab, but one before an entry with no `<#>` before it: MythicMobs splits a line at spaces alone, and runs the entry after a `<#>` and a tab, so `mechanicLineLayout.ts` breaks no row there. A blank is a space, a tab or a row break, as in YAML: a no-break space is a letter. So a rule in `mechanicLineLayout.ts` may break a row only at such a blank, or beside a bracket or a `;`. The formatter adds no blank without a purpose: a collection in brackets that stays on one row keeps its own (`flowRows.ts`).
+
+`whatFileSays.ts` takes what SnakeYAML takes, not what the `yaml` package does by itself: a key written twice in a section, and the rows inside `[ ]`, `{ }` and quotes at any indent. For the second it sets fields of the package's `Lexer` that the package keeps private, so a new version of `yaml` can break it: the tests in `test/core/suite/whatfilesays.test.ts` tell.

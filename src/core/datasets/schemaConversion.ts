@@ -277,6 +277,7 @@ function mobVariables(context: SchemaContext | undefined): Schema {
         schema[variable] = {
             type: SchemaElementTypes.STRING,
             description: `Variable for mob ${mob}`,
+            ofUser: true,
         };
     }
     return schema;

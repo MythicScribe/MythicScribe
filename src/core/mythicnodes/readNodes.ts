@@ -9,19 +9,25 @@ import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
-import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
+import {
+    type FileText,
+    fileTextOf,
+    type LineObject,
+    type ObjectAttributes,
+    repeatedAttributes,
+} from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import type { DecorationKind } from '@core/packageData';
-import { findRepeatedKeys } from '@core/schemas/schemaElement';
+import { findRepeatedKeys, type SchemaKey } from '@core/schemas/schemaElement';
 import { getSettings } from '@core/settings';
 import { isToolHookShown, type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
     indentPattern,
+    isParsingOff,
     keyRows,
     lineStarts,
     nodePlaces,
     rangesOf,
-    rowAt,
     uncommentRows,
     unquoted,
 } from '@core/textPlaces';
@@ -122,9 +128,6 @@ export interface FileReading {
     silenced: SilencedRows;
 }
 
-/** A first line that turns the reading of the file off. */
-const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
-
 /** What reads a Node: its body without comments, and where that body starts in the file. */
 interface NodeReader {
     node: MythicNode;
@@ -132,8 +135,35 @@ interface NodeReader {
     bodyStart: number;
     range: (start: number, end: number) => Range;
     reading: FileReading;
+    /** Its top-level options, in their order. */
+    options: TopLevelOption[];
     /** The top-level options that the Composed Enums ask of a Node of its kind. */
     askedOptions: string[];
+}
+
+/** A top-level option of a Node. */
+interface TopLevelOption {
+    key: SchemaKey;
+    /** Where its row starts in the file. */
+    row: number;
+}
+
+/** The top-level options of each Node of the file, in the order of its `nodePlaces`. */
+function topLevelOptions({ blanked, keys, nodePlaces }: FileText): TopLevelOption[][] {
+    const starts = lineStarts(blanked);
+    let next = 0;
+    return nodePlaces.map(({ keyRow, end }) => {
+        const options: TopLevelOption[] = [];
+        for (; next < keys.length && starts[keys[next].line] < end; next++) {
+            const key = keys[next];
+            const row = starts[key.line];
+            // The first key below the name says how deep the options are.
+            if (row > keyRow && key.indent === (options[0]?.key ?? key).indent) {
+                options.push({ key, row });
+            }
+        }
+        return options;
+    });
 }
 
 /**
@@ -146,7 +176,7 @@ export function readNodes(
     uri: string,
     nodes: NodesInUse
 ): FileReading {
-    if (rowAt(text, 0) === DISABLE_PARSING) {
+    if (isParsingOff(text)) {
         return { nodes: [], findings: [], marks: [], silenced: new Map() };
     }
     const reading: FileReading = {
@@ -158,11 +188,19 @@ export function readNodes(
     const range = rangesOf(text);
     const file = fileTextOf(text, fileType, nodes);
     readUnknownNames(file.objects, range, reading, nodes);
-    readRepeatedKeys(text, fileType, range, reading);
+    readRepeatedAttributes(file.attributes, range, reading);
+    for (const { start, end, message } of file.droppedTexts) {
+        reading.findings.push({ check: 'dropped-text', range: range(start, end), message });
+    }
+    for (const { start, end, message } of file.badStyles) {
+        reading.findings.push({ check: 'style', range: range(start, end), message });
+    }
+    readRepeatedKeys(file, range, reading);
     const links = findLinks(file);
+    const options = topLevelOptions(file);
     const askedOptions = optionsAskedOf(datasetsInUse().enums, fileType.kind);
     readToolHookMarks(file, uri, range, reading);
-    for (const { start, keyRow, key, end } of file.nodePlaces) {
+    for (const [index, { start, keyRow, key, end }] of file.nodePlaces.entries()) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
@@ -181,6 +219,7 @@ export function readNodes(
             bodyStart,
             range,
             reading,
+            options: options[index],
             askedOptions,
         };
         readLinks(
@@ -292,17 +331,55 @@ function readUnknownNames(
     }
 }
 
+// --- Attributes that an object repeats ---
+
+/** Each attribute that its object has more than once is a Finding, but the one that counts. */
+function readRepeatedAttributes(
+    objects: readonly ObjectAttributes[],
+    range: (start: number, end: number) => Range,
+    reading: FileReading
+): void {
+    for (const object of objects) {
+        for (const { name, nameStart, aliasBefore } of repeatedAttributes(object)) {
+            reading.findings.push({
+                check: 'duplicate-attribute',
+                range: range(nameStart, nameStart + name.length),
+                message:
+                    aliasBefore === undefined
+                        ? `\`${name}\` is written again after this: MythicMobs uses the last one only`
+                        : `\`${name}\` is the same attribute as \`${aliasBefore}\`: MythicMobs uses only one of them`,
+            });
+        }
+    }
+}
+
 // --- Keys that a section repeats ---
 
-/** Each key that its section has already is a Finding, a top-level key that names a Node too. */
+/**
+ * Each key that its section has already is a Finding, a top-level key that names a Node too. So is
+ * one of an Option that its section has in another case too, where that one is read.
+ */
 function readRepeatedKeys(
-    text: string,
-    { kind }: NodeFileType,
+    { text, fileType: { kind }, keys }: FileText<NodeFileType>,
     range: (start: number, end: number) => Range,
     reading: FileReading
 ): void {
     const starts = lineStarts(text);
+    const notRead = new Set<number>();
+    for (const { name, line, start, end, readInstead } of keys) {
+        if (readInstead !== undefined) {
+            notRead.add(line);
+            reading.findings.push({
+                check: 'duplicate-key',
+                range: range(starts[line] + start, starts[line] + end),
+                message: `\`${name}\` is not read: MythicMobs reads the \`${readInstead}\` of the same section`,
+            });
+        }
+    }
     for (const { name, line, start, end, section } of findRepeatedKeys(text)) {
+        if (notRead.has(line)) {
+            continue;
+        }
         reading.findings.push({
             check: 'duplicate-key',
             range: range(starts[line] + start, starts[line] + end),
@@ -324,7 +401,7 @@ function readBody(reader: NodeReader): void {
         return;
     }
     for (const option of reader.askedOptions) {
-        const value = firstEntry(body, option);
+        const value = valueOf(reader, option);
         if (value !== undefined) {
             node.options.set(option, value);
         }
@@ -335,7 +412,7 @@ function readBody(reader: NodeReader): void {
             readSkillParameters(reader);
             break;
         case 'mob': {
-            const variables = readVariables(body);
+            const variables = readVariables(reader);
             if (variables) {
                 node.metadata.set('variables', variables);
             }
@@ -344,16 +421,25 @@ function readBody(reader: NodeReader): void {
     }
 }
 
+/** The first top-level option of the name, by its key in any case, or by that of an Alias. */
+function optionOf({ options }: NodeReader, name: string): TopLevelOption | undefined {
+    return options.find(({ key }) => (key.element?.aliasOf ?? key.right ?? key.name) === name);
+}
+
+/** What is written after the colon of a key. */
+const VALUE = /\s*(.*)/y;
+
 /**
- * The value of the first `Key: value` of the body, without the quotes around it (see
+ * The value of the first top-level option of the name, without the quotes around it (see
  * `unquoted`): `"FURNITURE"`, `'FURNITURE'` and `FURNITURE` all give `FURNITURE`.
  */
-function firstEntry(body: string, key: string): string | undefined {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const entry = body
-        .match(new RegExp(`^${indentPattern}${escaped}:\\s*(?<entry>.*)`, 'm'))
-        ?.groups?.entry.trim();
-    return entry === undefined ? undefined : unquoted(entry);
+function valueOf(reader: NodeReader, name: string): string | undefined {
+    const option = optionOf(reader, name);
+    if (!option) {
+        return undefined;
+    }
+    VALUE.lastIndex = option.row - reader.bodyStart + option.key.end + 1;
+    return unquoted(VALUE.exec(reader.body)?.[1].trim() ?? '');
 }
 
 /**
@@ -401,11 +487,7 @@ function lambdaMechanicFrom(
  * of a scan before it reads any Link. A file with no `@mechanic` costs one search of its text.
  */
 export function lambdaMechanicsIn(text: string, fileType: NodeFileType, uri: string): Mechanic[] {
-    if (
-        fileType.kind !== 'metaskill' ||
-        !text.includes('@mechanic') ||
-        rowAt(text, 0) === DISABLE_PARSING
-    ) {
+    if (fileType.kind !== 'metaskill' || !text.includes('@mechanic') || isParsingOff(text)) {
         return [];
     }
     return nodePlaces(text).flatMap(
@@ -445,9 +527,9 @@ function readSkillParameters({ node, body, reading }: NodeReader): void {
 function readDelays({ body, bodyStart, range, reading }: NodeReader): void {
     type Delay = { integer: number; string: string; intra: number };
     const delays: Delay[] = [{ integer: 0, string: '', intra: 0 }];
-    // A key ends the list.
+    // A key ends the list. In an inline list, a dash starts an entry with no blank after it too.
     const regex = new RegExp(
-        String.raw`(- delay ([^\s]*))|\[|\]|(^${indentPattern}[^#:\s]+:)`,
+        String.raw`(-( |(?<=[\s{}[\]()|&;,="]-))delay (\S*))|\[|\]|(^${indentPattern}[^#:\s]+:)`,
         'gm'
     );
 
@@ -461,14 +543,14 @@ function readDelays({ body, bodyStart, range, reading }: NodeReader): void {
                 delays.pop();
             }
             return false;
-        } else if (match[3]) {
+        } else if (match[4]) {
             delays.length = 0;
             delays.push({ integer: 0, string: '', intra: 0 });
             return false;
-        } else if (!match[2]) {
+        } else if (!match[3] || (match[2] === '' && delays.length === 1)) {
             return false;
         }
-        const delayString = match[2].trim();
+        const delayString = match[3].trim();
         const delayInteger = Number.parseInt(delayString);
         if (Number.isNaN(delayInteger)) {
             last.string += (last.string.length > 0 ? '+' : '') + delayString;
@@ -525,8 +607,11 @@ function readDelays({ body, bodyStart, range, reading }: NodeReader): void {
 const variableEntryRegex = new RegExp(String.raw`^${indentPattern}(?<variable>[\w-]+)\s*:`, 'gm');
 
 /** The names under the first `Variables` key. */
-function readVariables(body: string): Set<string> | undefined {
-    const variables = keyRows(body, 'Variables')[0]?.text;
+function readVariables(reader: NodeReader): Set<string> | undefined {
+    const option = optionOf(reader, 'Variables');
+    const variables =
+        option &&
+        keyRows(reader.body.substring(option.row - reader.bodyStart), option.key.name)[0]?.text;
     if (variables === undefined) {
         return undefined;
     }

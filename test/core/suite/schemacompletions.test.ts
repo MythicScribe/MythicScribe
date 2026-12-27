@@ -417,7 +417,7 @@ suite('Schema completions', () => {
                     ],
                 },
             });
-            suiteSetup(() =>
+            setup(() =>
                 useDatasets({
                     enums: {
                         [COLOR]: listing('RED', 'BLUE'),
@@ -552,6 +552,30 @@ suite('Schema completions', () => {
                     rowAfter(row, items, 'stat.HEALTH', 'replace'),
                     '  Value: stat.HEALTH # why'
                 );
+            });
+
+            test('a value with blanks in it is over all of the value where the editor replaces', () => {
+                useDatasets({ enums: { [PREFIXED]: listing('Old Zed', 'Skeleton King') } });
+                const taken = (row: string) =>
+                    rowAfter(mob(row), itemsAt(mob(row), schema), 'Skeleton King', 'replace');
+
+                assert.strictEqual(
+                    taken('  Value: Skel|eton Old # why'),
+                    '  Value: Skeleton King # why'
+                );
+                assert.strictEqual(taken('  Value: "Skeleton O|ld"'), '  Value: "Skeleton King"');
+                assert.strictEqual(
+                    taken('  Values: A B, Skeleton |Old , C'),
+                    '  Values: A B, Skeleton King , C'
+                );
+            });
+
+            test('where a blank ends the value, no value with blanks in it is offered', () => {
+                useDatasets({ enums: { [PREFIXED]: listing('Zed', 'Skeleton King') } });
+                for (const row of ['  Tuple: |', '  Tuple: Zed |', '  Pairs:\n  - |']) {
+                    const labels = itemsAt(mob(row), schema)?.map(({ label }) => label);
+                    assert.deepStrictEqual(labels, ['Zed'], row);
+                }
             });
 
             test('in a quoted csv, the values not written yet', () => {

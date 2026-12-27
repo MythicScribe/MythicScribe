@@ -48,6 +48,8 @@ type BaseSchemaElement = {
     aliases?: string[];
     /** In the element of an Alias: the option that it is another name of. */
     aliasOf?: string;
+    /** Its name is one that the user chose, as the variable of a mob: in another case, it is another. */
+    ofUser?: true;
     /** Its values name Nodes of the same File type, which this Node builds on. */
     template?: true;
     /** Its values must not repeat a name. */

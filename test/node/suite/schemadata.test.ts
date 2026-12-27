@@ -235,7 +235,7 @@ suite('Schemas of the real data', () => {
             'true',
             'level'
         );
-        const taken = await completions(SKILL, 'a:\n  Conditions:\n  - day power |');
+        const taken = await completions(SKILL, 'a:\n  Conditions:\n  - (day power |');
         assert.ok(taken.includes('&&'), taken.join());
         assert.ok(!taken.includes('castinstead'));
     });

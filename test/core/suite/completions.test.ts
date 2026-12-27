@@ -560,17 +560,26 @@ suite('Completions', () => {
             assertOffered(conditions(''), {}, expected);
         });
 
-        test('after a condition, the actions and the operators', () => {
-            assertOffered(conditions('incombat '), { trigger: ' ' }, [...ACTIONS, ...OPERATORS]);
-            assertOffered(conditions('incombat{} '), { trigger: ' ' }, [...ACTIONS, ...OPERATORS]);
-            assertOffered(conditions('( incombat ) '), { trigger: ' ' }, [
-                ...ACTIONS,
-                ...OPERATORS,
-            ]);
-        });
-
-        test('after an action, the operators', () => {
-            assertOffered(conditions('incombat true '), { trigger: ' ' }, OPERATORS);
+        test('after a condition or its action, the operators in open brackets alone', () => {
+            const places: [row: string, actions: boolean, operators: boolean][] = [
+                ['incombat ', true, false],
+                ['incombat{} ', true, false],
+                ['( incombat ) ', true, false],
+                ['incombat true ', false, false],
+                ['( incombat ', true, true],
+                ['( incombat{} ', true, true],
+                ['(( incombat ) ', true, true],
+                ['(incombat\n    && incombat ', true, true],
+                ['( incombat true ', false, true],
+                ['incombat{a=(} ', true, false],
+                ['( incombat )\n  - incombat ', true, false],
+            ];
+            for (const [row, actions, operators] of places) {
+                assertOffered(conditions(row), { trigger: ' ' }, [
+                    ...(actions ? ACTIONS : []),
+                    ...(operators ? OPERATORS : []),
+                ]);
+            }
         });
 
         test('after an action that takes a metaskill, the metaskills', () => {
@@ -578,6 +587,46 @@ suite('Completions', () => {
                 again('Fireball', 'Fireball $0'),
                 again('Icebolt', 'Icebolt $0'),
             ]);
+        });
+
+        suite('in the skill that a condition casts', () => {
+            /** In the skill, on a row of its own, with the cursor at the end. */
+            const inCast = (skill: string) => conditions(`incombat cast [\n    ${skill}`);
+            const inAttribute = (skill: string) => skills(`skill{unknown=[\n    ${skill}`);
+            const NAMES = ['damage', 'message', 'skill'];
+            const AFTER_CONDITION = ['&&', 'cast', 'true', '||'];
+
+            test('what a skill in an attribute has', () => {
+                const places: [skill: string, trigger: string | undefined, labels: string[]][] = [
+                    ['- ', ' ', NAMES],
+                    ['- dam', undefined, NAMES],
+                    ['- damage{a=1} ', ' ', ['?', '@']],
+                    ['- damage @', '@', ['Self', 'Target']],
+                    ['- damage{', '{', ['amount, a', 'type, t']],
+                    ['- damage{t=', '=', ['BLUE', 'RED']],
+                    ['- damage{a=1; ', ' ', []],
+                    ['- message{m=hello ', ' ', []],
+                    ['- skill:', ':', ['Fireball', 'Icebolt']],
+                    ['- skill{conditions=[', '[', ['Conditions']],
+                    ['- damage ?(incombat ', ' ', AFTER_CONDITION],
+                ];
+                for (const [skill, trigger, labels] of places) {
+                    const labelsOf = (row: string) =>
+                        offered(row, { trigger }).map(({ label }) => label);
+                    assert.deepStrictEqual(labelsOf(inCast(skill)), labels, skill);
+                    // No condition runs on a Trigger.
+                    const others = labelsOf(inAttribute(skill)).filter((label) => label !== '~');
+                    assert.deepStrictEqual(others, labels, skill);
+                }
+            });
+
+            test('its list, after the bracket', () => {
+                const list = [again('Inline Metaskill', '\n  - $0\n  ')];
+                assertOffered(conditions('incombat cast ['), { trigger: '[' }, list);
+                assertOffered(conditions('incombat cast ['), {}, list);
+                assertOffered(conditions('incombat true ['), { trigger: '[' }, []);
+                assertOffered(conditions('incombat cast[ '), { trigger: ' ' }, []);
+            });
         });
 
         test('in an open bracket, both brackets and the conditions', () => {
@@ -685,6 +734,50 @@ suite('Completions', () => {
         test('in a list of conditions, nothing', () => {
             assertOffered(conditions('incombat ?'), { trigger: '?' }, []);
         });
+
+        suite('in a group', () => {
+            const OPEN = again('(', '( $0 )');
+            const CLOSE = again(')', ') $0');
+            const AFTER_CONDITION = [
+                again('&&', '&& $0'),
+                again('||', '|| $0'),
+                again('cast', 'cast $0'),
+                again('true', 'true $0'),
+            ];
+
+            test('after a bracket or an operator, the conditions and the brackets', () => {
+                const expected = [OPEN, CLOSE, ...CONDITIONS];
+                for (const sign of shippedSigns('condition')) {
+                    assertOffered(skills(`damage ${sign}(`), { trigger: '(' }, expected);
+                }
+                assertOffered(skills('damage ?('), {}, expected);
+                assertOffered(skills('damage ?( '), { trigger: ' ' }, expected);
+                assertOffered(skills('damage ?(incombat && '), { trigger: ' ' }, expected);
+                assertOffered(skills('damage ?(incombat && ('), { trigger: '(' }, expected);
+                assertOffered(skills('skill{s=[ - damage ?('), { trigger: '(' }, expected);
+            });
+
+            test('on typing the first letter of an operator, nothing', () => {
+                assertOffered(skills('damage ?(incombat &'), { trigger: '&' }, []);
+            });
+
+            test('asked in a name, the conditions', () => {
+                assertOffered(skills('damage ?(inc'), {}, CONDITIONS);
+            });
+
+            test('after a condition, the actions and the operators, and no sign', () => {
+                assertOffered(skills('damage ?(incombat '), { trigger: ' ' }, AFTER_CONDITION);
+                assertOffered(skills('damage ?((incombat) '), { trigger: ' ' }, AFTER_CONDITION);
+            });
+
+            test('after the group, what follows an inline condition', () => {
+                assertOffered(skills('damage ?(incombat) '), { trigger: ' ' }, [again('?')]);
+                assertOffered(skills('damage ?(incombat) ?'), { trigger: '?' }, [
+                    ...restOf('?'),
+                    ...CONDITIONS,
+                ]);
+            });
+        });
     });
 
     suite('Metaskills', () => {
@@ -771,6 +864,28 @@ suite('Completions', () => {
                     again('Fireball', 'Fireball{$0}'),
                     again('Icebolt', 'Icebolt{$0}'),
                 ]);
+            }
+        });
+
+        test('a metaskill whose name has a blank is not offered where a blank ends the name', () => {
+            const old = 'file:///srv/MythicMobs/Skills/old.yml';
+            const text = '# @mechanic\n# Burns\nBig Fire:\n  Skills: []\n';
+            // With the Enum of the metaskills, `cast` takes one.
+            useObjects(
+                {},
+                shippedComposedEnums((name) => name === 'metaskill')
+            );
+            store.replaceDocument(old, datasetsInUse().fileTypes.getNodeFileType(old)!, text);
+            try {
+                assert.ok(store.getNode('metaskill', 'Big Fire'));
+                for (const row of [skills('skill:'), conditions('incombat cast '), skills('')]) {
+                    const labels = offered(row).map(({ label }) => label);
+                    assert.ok(labels.length > 0, row);
+                    assert.ok(!labels.some((label) => label.includes('Big')), row);
+                }
+            } finally {
+                store.forgetDocument(old);
+                useRegistries();
             }
         });
 
@@ -1116,11 +1231,14 @@ suite('Completions', () => {
         const check = (name: string) => ({ ...plain(name), range: '1:35-1:35' });
         const CHECKS = [
             check('disabled-plugin-name'),
+            check('dropped-text'),
+            check('duplicate-attribute'),
             check('duplicate-entry'),
             check('duplicate-key'),
             check('duplicate-template'),
             check('missing-node'),
             check('name-case'),
+            check('style'),
             check('unknown-name'),
         ];
 

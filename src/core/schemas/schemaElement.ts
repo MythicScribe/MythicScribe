@@ -5,6 +5,7 @@
  *   (hover, values, Links, the formatter);
  * - what can go here: the options of a new line (completion);
  * - which keys does a section repeat, whatever the Schema (the Check `duplicate-key`).
+ * An Option is found by its key in any case, as `keyNames.ts` says.
  */
 import { isScalar, isSeq, parseDocument } from 'yaml';
 
@@ -22,12 +23,14 @@ import {
     blankComments,
     isCommentRow,
     lineStarts,
+    nodeKeys,
     rowsOf,
     trimmedWord,
     unquoted,
     type Word,
 } from '../textPlaces';
 import { datasetsInUse } from '../datasets/datasetsInUse';
+import { KeyNames } from './keyNames';
 
 export interface SearchOptions {
     /**
@@ -51,12 +54,18 @@ export interface SearchOptions {
 export interface SchemaKey {
     name: string;
     line: number;
+    /** The line of the key that it is under. None for a top-level key. */
+    section?: number;
     /** Where the text of its line starts: the key, or the dash of a list entry before it. */
     indent: number;
     /** Where the name starts and ends on its line. */
     start: number;
     end: number;
     element?: SchemaElement;
+    /** The name of its Option, or of its Alias, where the key has it in another case. */
+    right?: string;
+    /** The key that its section has too, and that is read for the Option instead of this one. */
+    readInstead?: string;
     /** False if completion hides it: it, or an option above it, is of a plugin that is off. */
     offered: boolean;
 }
@@ -97,7 +106,10 @@ interface YamlLine {
 
 const KEY = /^(?:([^\s#:'"{}[\],]+)|"([^"]*)"|'([^']*)'):(?=\s|$)/;
 
-/** A key, also after the dash of a list entry, or nothing if the line holds no YAML. */
+/**
+ * A key, also after the dash of a list entry, or nothing if the line holds no YAML. Of the keys
+ * with a `:` or a blank in them, it reads only one that starts a Node, such as `Skeleton King`.
+ */
 function readLine(text: string): YamlLine | undefined {
     const indent = text.length - text.trimStart().length;
     const rest = text.substring(indent);
@@ -115,7 +127,9 @@ function readLine(text: string): YamlLine | undefined {
         key:
             match && name !== undefined
                 ? { name, start: content, end: content + match[0].length - 1 }
-                : undefined,
+                : indent === 0 && nodeKeys(text).length > 0
+                  ? keyOfAnyName(text, content)
+                  : undefined,
     };
 }
 
@@ -131,16 +145,17 @@ export function keyOfLine(line: string): { name: string; start: number; end: num
  */
 function readLineOfAnyKey(text: string): YamlLine | undefined {
     const read = readLine(text);
-    if (!read || read.key) {
-        return read;
-    }
-    const content = blankComments(text).substring(read.content);
+    return !read || read.key ? read : { ...read, key: keyOfAnyName(text, read.content) };
+}
+
+/** The key that starts at a column of a row, as {@link readLineOfAnyKey} reads it. */
+function keyOfAnyName(text: string, start: number): YamlLine['key'] {
+    const content = blankComments(text).substring(start);
     const colon = content.search(/:(?:\s|$)/);
     const name = content.substring(0, colon).trimEnd();
-    if (name === '' || /^['"]/.test(name) || /[{}[\]]/.test(name)) {
-        return read;
-    }
-    return { ...read, key: { name, start: read.content, end: read.content + colon } };
+    return name === '' || /^['"]/.test(name) || /[{}[\]]/.test(name)
+        ? undefined
+        : { name, start, end: start + colon };
 }
 
 // --- The plugin rule ---
@@ -175,6 +190,8 @@ interface Frame {
     /** The line of its key or dash. The root, above the first line, has -1. */
     line: number;
     element?: SchemaElement;
+    right?: string;
+    readInstead?: string;
     /** What goes below it. */
     scope?: Scope;
     /** Where what goes below it starts while it has no rows, if not one indent to the right. */
@@ -200,20 +217,92 @@ function rootFrame(schema: Schema, options: SearchOptions, text: string): Frame 
     };
 }
 
+/** What a Schema says of a key: see {@link SchemaKey}. */
+type KeyFound = Pick<SchemaKey, 'element' | 'right' | 'readInstead'>;
+
 /**
- * The element of a name in a Schema, with the Nodes in use, which the names of its keys can come
- * from. Asking never changes the Schema.
+ * What a Schema says of a key, with the Nodes in use, which the names of its keys can come from. A
+ * name that an Enum lists is found as it is written alone. `spellings` gives the keys of its section
+ * that differ from it only in case, and itself. Asking never changes the Schema.
  */
-function lookup(schema: Schema, name: string, nodes: NodesInUse): SchemaElement | undefined {
-    if (Object.hasOwn(schema, name)) {
-        return schema[name];
+function lookup(
+    schema: Schema,
+    key: string,
+    nodes: NodesInUse,
+    spellings: () => readonly string[]
+): KeyFound {
+    if (Object.hasOwn(schema, key)) {
+        return { element: schema[key] };
     }
     const arrayKey = schema[SchemaElementSpecialKeys.ARRAYKEY];
-    const value = arrayKey?.possibleKeyValues(nodes).get(name);
+    const value = arrayKey?.possibleKeyValues(nodes).get(key);
     if (arrayKey && value) {
-        return { ...arrayKey, description: value.description || '' };
+        return { element: { ...arrayKey, description: value.description || '' } };
     }
-    return schema[SchemaElementSpecialKeys.WILDKEY];
+    const found = optionNamesOf(schema).find(key, spellings);
+    if (found?.read === key) {
+        return { element: schema[found.name], right: found.name };
+    }
+    const wildKey = schema[SchemaElementSpecialKeys.WILDKEY];
+    return wildKey ? { element: wildKey } : { readInstead: found?.read };
+}
+
+/** The names of the options of the Schemas asked about: see {@link optionNamesOf}. */
+const optionNames = new WeakMap<Schema, KeyNames>();
+
+/**
+ * The names of the options that a Schema spells out, with their Aliases, and none that the user
+ * chose, as the variables of a mob.
+ */
+function optionNamesOf(schema: Schema): KeyNames {
+    let names = optionNames.get(schema);
+    if (!names) {
+        names = new KeyNames(
+            Object.entries(schema).flatMap(([name, { ofUser }]) =>
+                ofUser ||
+                name === SchemaElementSpecialKeys.WILDKEY ||
+                name === SchemaElementSpecialKeys.ARRAYKEY
+                    ? []
+                    : [name]
+            )
+        );
+        optionNames.set(schema, names);
+    }
+    return names;
+}
+
+/**
+ * The spellings that the section of a key has of it, itself included, in their order, by the row of
+ * the key: the keys that differ only in case. The text, or its rows, is read at the first question.
+ */
+export function spellingsIn(text: string | string[]): (row: number) => readonly string[] {
+    let byRow: Map<number, string[]> | undefined;
+    return (row) => {
+        byRow ??= spellingsByRow(typeof text === 'string' ? rowsOf(text) : text);
+        return byRow.get(row) ?? [];
+    };
+}
+
+function spellingsByRow(rows: string[]): Map<number, string[]> {
+    const byRow = new Map<number, string[]>();
+    const bySection = new Map<Frame, Map<string, string[]>>();
+    const visit = (row: number, { key }: YamlLine, stack: Frame[]) => {
+        if (!key) {
+            return;
+        }
+        const section = stack[stack.length - 2];
+        const keys = bySection.get(section) ?? new Map<string, string[]>();
+        bySection.set(section, keys);
+        const lower = key.name.toLowerCase();
+        const spellings = keys.get(lower) ?? [];
+        keys.set(lower, spellings);
+        if (!spellings.includes(key.name)) {
+            spellings.push(key.name);
+        }
+        byRow.set(row, spellings);
+    };
+    walk(rows, rootFrame({}, { wholeFile: true, nodes: noNodesInUse }, ''), Infinity, visit);
+    return byRow;
 }
 
 function scopeBelow(element: SchemaElement | undefined, context: SchemaContext): Scope | undefined {
@@ -232,7 +321,13 @@ function scopeBelow(element: SchemaElement | undefined, context: SchemaContext):
     }
 }
 
-function keyFrame(parent: Frame, name: string, line: number, column: number): Frame {
+function keyFrame(
+    parent: Frame,
+    name: string,
+    line: number,
+    column: number,
+    spellings: () => readonly string[]
+): Frame {
     const scope = parent.scope;
     if (scope?.kind === 'names') {
         const context = { ...parent.context, node: name };
@@ -246,14 +341,18 @@ function keyFrame(parent: Frame, name: string, line: number, column: number): Fr
             context,
         };
     }
-    const element =
-        scope?.kind === 'options' ? lookup(scope.schema(), name, parent.context.nodes) : undefined;
+    const { element, right, readInstead }: KeyFound =
+        scope?.kind === 'options'
+            ? lookup(scope.schema(), name, parent.context.nodes, spellings)
+            : {};
     return {
         name,
         column,
         entry: false,
         line,
         element,
+        right,
+        readInstead,
         scope: scopeBelow(element, parent.context),
         offered: parent.offered && isOffered(element),
         context: parent.context,
@@ -290,6 +389,7 @@ function walk(
     readOf = readLine
 ): Frame[] {
     const stack = [root];
+    const spellings = spellingsIn(lines);
     const top = () => stack[stack.length - 1];
     for (let i = 0; i < until && i < lines.length; i++) {
         const read = readOf(lines[i]);
@@ -310,21 +410,28 @@ function walk(
             continue;
         }
         if (read.key) {
-            stack.push(keyFrame(top(), read.key.name, i, read.key.start));
+            const { name, start } = read.key;
+            stack.push(keyFrame(top(), name, i, start, () => spellings(i)));
         }
         visit?.(i, read, stack);
     }
     return stack;
 }
 
-function toSchemaKey(line: number, read: YamlLine, frame: Frame): SchemaKey {
+/** The key of a line, from the frames that the line ends with. */
+function toSchemaKey(line: number, read: YamlLine, stack: Frame[]): SchemaKey {
+    const frame = stack[stack.length - 1];
+    const keysAbove = stack.slice(0, -1).filter(({ name }) => name !== undefined);
     return {
         name: read.key!.name,
         line,
+        section: keysAbove.at(-1)?.line,
         indent: read.indent,
         start: read.key!.start,
         end: read.key!.end,
         element: frame.element,
+        right: frame.right,
+        readInstead: frame.readInstead,
         offered: frame.offered,
     };
 }
@@ -346,7 +453,7 @@ export function findElement(
         const frame = stack[stack.length - 1];
         found = read.key
             ? {
-                  key: toSchemaKey(at, read, frame),
+                  key: toSchemaKey(at, read, stack),
                   element: frame.element,
                   offered: frame.offered,
                   valueStart: read.key.end + 1,
@@ -361,7 +468,7 @@ export function findKeys(text: string, schema: Schema, options: SearchOptions): 
     const keys: SchemaKey[] = [];
     walk(rowsOf(text), rootFrame(schema, options, text), Infinity, (at, read, stack) => {
         if (read.key) {
-            keys.push(toSchemaKey(at, read, stack[stack.length - 1]));
+            keys.push(toSchemaKey(at, read, stack));
         }
     });
     return keys;
@@ -401,7 +508,7 @@ export function findOptionValues(
             const written = writtenFrom(rows[at], read.key.end + 1, starts[at]);
             const scalar = scalarOf(written);
             byLine.set(at, {
-                key: toSchemaKey(at, read, frame),
+                key: toSchemaKey(at, read, stack),
                 values: flowListOf(written) ?? (scalar ? [scalar] : []),
             });
             return;

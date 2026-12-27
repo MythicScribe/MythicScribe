@@ -1,128 +1,82 @@
 import * as assert from 'assert';
 
-import {
-    addNewLinesInInlineMetaskills,
-    type Comment,
-    tokenizeComments,
-} from '../../../src/common/formatter/formatter';
-import { assertQuick, blankRows } from '../../core/quick';
+import * as sinon from 'sinon';
+import * as vscode from 'vscode';
 
-/** The text with its comments taken out, by row, and the comments taken out. */
-function tokenize(...rows: string[]): { rows: string[]; comments: Comment[] } {
-    const comments: Comment[] = [];
-    const text = tokenizeComments({ text: rows.join('\n'), comments });
-    return { rows: text.split('\n'), comments };
-}
+import { getFormatter } from '../../../src/common/formatter/formatter';
+import { getLogger } from '../../../src/common/providers/loggerProvider';
+import { setLogger } from '../../../src/core/log';
+import { formatterOf, newFile, useEditorDatasets, useShippedDatasets } from '../editorProviders';
 
-/** The rows of the text once each mechanic and attribute of an inline metaskill has its own. */
-function splitInline(...rows: string[]): string[] {
-    return addNewLinesInInlineMetaskills({ text: rows.join('\n') }).split('\n');
-}
+// What the formatter makes of a file is tested in `test/core/suite/formatter.test.ts`.
+suite('Formatting a document', () => {
+    suiteSetup(() => useEditorDatasets());
+    suiteTeardown(() => useShippedDatasets());
 
-// The steps of the formatter read plain text: no document, no editor.
-suite('Formatter', () => {
-    suite('Comments', () => {
-        test('each comment of a file is kept, with its indent', () => {
-            const comment = '#__MYTHICSCRIBE_COMMENT__';
-            const inline = '__MYTHICSCRIBE_INLINECOMMENT__';
-            assert.deepStrictEqual(
-                tokenize(
-                    '# A mob that summons minions',
-                    'Zed:',
-                    '  Type: ZOMBIE # the base mob',
-                    '  Health: 20',
-                    '',
-                    '    # an indented comment',
-                    '  Skills: # its skills',
-                    '  - message{m="#1"} @self',
-                    '  - skill{s=Fireball} @target #  spaced',
-                    '#no space'
-                ),
-                {
-                    rows: [
-                        ` ${comment}`,
-                        'Zed:',
-                        `  Type: ZOMBIE${inline}`,
-                        '  Health: 20',
-                        '',
-                        ` ${comment}`,
-                        `  Skills${inline}:`,
-                        '  - message{m="#1"} @self',
-                        `  - skill{s=Fireball} @target${inline}`,
-                        ` ${comment}`,
-                    ],
-                    comments: [
-                        {
-                            text: '# A mob that summons minions',
-                            indent: 0,
-                            inline: false,
-                            inlinekey: false,
-                        },
-                        { text: ' # the base mob', indent: 1, inline: true, inlinekey: false },
-                        {
-                            text: '    # an indented comment',
-                            indent: 4,
-                            inline: false,
-                            inlinekey: false,
-                        },
-                        { text: ' # its skills', indent: 1, inline: true, inlinekey: true },
-                        { text: ' #  spaced', indent: 1, inline: true, inlinekey: false },
-                        { text: '#no space', indent: 0, inline: false, inlinekey: false },
-                    ],
-                }
-            );
-        });
+    teardown(() => sinon.restore());
 
-        test('a file of 50,000 blank rows, or a row of 50,000 spaces, is read at once', () => {
-            assertQuick(() => tokenize(blankRows));
-            assertQuick(() => tokenize(' '.repeat(50_000)));
-        });
+    /** The edits for a document whose indent, for VS Code, has these columns. */
+    async function editsFor(
+        document: vscode.TextDocument,
+        tabSize: number
+    ): Promise<vscode.TextEdit[]> {
+        const edits = await formatterOf(getFormatter).provideDocumentFormattingEdits(
+            document,
+            { tabSize, insertSpaces: true },
+            new vscode.CancellationTokenSource().token
+        );
+        return edits ?? [];
+    }
+
+    test('a document that is not in the active editor is formatted with its own indent', async () => {
+        const document = await newFile(
+            ['Zed:', '  Skills:', '    - skill{s=[ - delay 5 ]} @self # c', ''].join('\n')
+        );
+        const active = await vscode.window.showTextDocument(await newFile('Bob:\n  Health: 20\n'));
+        active.options = { tabSize: 2, insertSpaces: true };
+
+        const edit = new vscode.WorkspaceEdit();
+        edit.set(document.uri, await editsFor(document, 4));
+        await vscode.workspace.applyEdit(edit);
+
+        assert.deepStrictEqual(document.getText().split(/\r?\n/), [
+            'Zed:',
+            '    Skills:',
+            '    - skill{',
+            '            s=[',
+            '                - delay 5',
+            '            ]} @self # c',
+            '',
+        ]);
+        assert.deepStrictEqual(await editsFor(document, 4), []);
+        assert.match(active.document.getText(), /^Bob:\r?\n {2}Health: 20\r?\n$/);
     });
 
-    suite('Inline metaskills', () => {
-        test('each mechanic and attribute of an inline metaskill gets its own row', () => {
-            assert.deepStrictEqual(
-                splitInline(
-                    'Combo:',
-                    '  Skills:',
-                    '  - skill{s=[ - delay 5; - message{m="__MYTHICSCRIBE_QUOTED_STRING__"} @self ]} @self',
-                    '  - projectile{onTick=[ - effect:particles{p=flame} @origin ];onHit=[ - damage{a=5} ]} @target',
-                    '  - skill{s=[',
-                    '    - delay 2',
-                    '    ]; sync=true} @self',
-                    ''
-                ),
-                [
-                    'Combo:',
-                    '  Skills:',
-                    '  - skill{',
-                    's=[',
-                    '- delay 5; ',
-                    '- message{m="__MYTHICSCRIBE_QUOTED_STRING__"} @self',
-                    ']} @self',
-                    '  - projectile{',
-                    'onTick=[',
-                    '- effect:particles{p=flame} @origin',
-                    '];',
-                    'onHit=[',
-                    '- damage{a=5}',
-                    ']} @target',
-                    '  - skill{',
-                    's=[',
-                    '- delay 2',
-                    '];',
-                    'sync=true} @self',
-                    '',
-                ]
-            );
-        });
+    test('a document that the server cannot load gets no edit and shows no message', async () => {
+        setLogger(getLogger());
+        const log = sinon.spy(getLogger(), 'log');
+        const document = await newFile('Zed:\n    Display: "Zed" the mob\n    Health:    20   ');
+        const formatter = formatterOf(getFormatter);
+        // The formatter answers at once, so a message between the two lines is its own, and not one
+        // of the extension that starts beside the tests.
+        const messages = (
+            ['showInformationMessage', 'showWarningMessage', 'showErrorMessage'] as const
+        ).map((method) => sinon.stub(vscode.window, method).resolves());
+        const answer = formatter.provideDocumentFormattingEdits(
+            document,
+            { tabSize: 2, insertSpaces: true },
+            new vscode.CancellationTokenSource().token
+        );
+        const shown = messages.flatMap((message) => message.args);
+        messages.forEach((message) => message.restore());
 
-        test('a file of 50,000 blank rows is split at once', () => {
-            assertQuick(() => splitInline(`a${blankRows}`));
-        });
-
-        test('a row of 50,000 letters is split at once', () => {
-            assertQuick(() => splitInline('a'.repeat(50_000)));
-        });
+        assert.deepStrictEqual(await answer, []);
+        assert.deepStrictEqual(shown, []);
+        const warnings = log
+            .getCalls()
+            .filter(({ args }) => args[1] === vscode.LogLevel.Warning)
+            .map(({ args }) => String(args[0]));
+        assert.strictEqual(warnings.length, 1, warnings.join('\n'));
+        assert.match(warnings[0], /^Not formatted: .+, row 2: the server cannot load it/);
     });
 });

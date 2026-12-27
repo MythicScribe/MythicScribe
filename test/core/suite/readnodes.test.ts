@@ -424,6 +424,28 @@ suite('Reading Nodes', () => {
             );
         });
 
+        test('a delay with no blank after its dash is one in an inline metaskill alone', () => {
+            const text = [
+                'Combo:',
+                '  Skills:',
+                '  - delay 10',
+                '  - skill{s=[-delay 5 - message{m=a-delay 7}',
+                '    -delay 20',
+                '    <#> -delay 30',
+                '    ]} @self',
+                '  -delay 40',
+            ].join('\n');
+            const ofLines = nodeFileType('metaskill', {
+                Skills: { type: 'list', lines: 'mechanic', description },
+            });
+            const { marks } = readNodes(text, ofLines, uri, new NodeStore());
+
+            assert.deepStrictEqual(
+                marks.map(({ range, after }) => `${span(range)} ${after}`),
+                ['2:2-2:12 ⟶ 10 ticks', '3:13-3:21 ⟶ 15 ticks', '4:4-4:13 ⟶ 35 ticks']
+            );
+        });
+
         test('a delay after 50,000 blank rows is read at once', () => {
             const text = `A:\n  Skills:${blankRows}  - delay 1\n`;
             assertQuick(() => readNodes(text, skill, uri, new NodeStore()));

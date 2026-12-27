@@ -36,7 +36,6 @@ It provides hover text with information about the pointed object and offers auto
     - [Created Skill/Mobs/Items/Stats Autocompletions](#created-skillmobsitemsstats-autocompletions)
   - [Config Visualization](#config-visualization)
 - [Documentation](#documentation)
-- [Known Issues](#known-issues)
 - [Nightlies](#nightlies)
 - [Dev Builds](#dev-builds)
 - [Credits and Acknowledgements](#credits-and-acknowledgements)
@@ -78,11 +77,6 @@ MythicScribe's wiki explains what the README does not:
 - [Settings](https://github.com/MythicScribe/MythicScribe/wiki/Settings): every setting of MythicScribe, and what the Settings editor does not say of it.
 - [Shortcuts](https://github.com/MythicScribe/MythicScribe/wiki/Shortcuts): short texts that turn into a whole mechanic as you type them.
 - [Metaskill Documentation](https://github.com/MythicScribe/MythicScribe/wiki/Metaskill-Documentation): a comment above a metaskill that makes it a mechanic, with completions and a hover.
-
-
-# Known Issues
-
-* When using the formatter, yaml comments put in awkward places may be misplaced.
 
 
 # Nightlies

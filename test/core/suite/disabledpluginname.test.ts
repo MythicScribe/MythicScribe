@@ -74,6 +74,12 @@ suite('disabled-plugin-name', () => {
         ]);
     });
 
+    test('one with no blank after its dash, in an inline list, is one too', () => {
+        assert.deepStrictEqual(findings('a:\n  Skills:\n  - skill{s=[ -model{m=x} ]}'), [
+            'disabled-plugin-name model: `model` is a mechanic of ModelEngine, which is disabled in `MythicScribe.enabledPlugins`.',
+        ]);
+    });
+
     test('with disabled-plugin-name off and unknown-name on, it is no Finding', () => {
         levels = { 'unknown-name': 'warning', 'disabled-plugin-name': 'off' };
 

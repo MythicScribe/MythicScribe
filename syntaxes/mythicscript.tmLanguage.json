@@ -121,7 +121,7 @@
             "patterns": [
                 {
                     "name": "entity.name.type.class.mythicscript",
-                    "match": "^([\\w_\\-\\d]+)(?=:)"
+                    "match": "^([\\w\\-]+(?=:)|(?!-[ \\t])[\\w\\-]+(?:[ \\t]+[\\w\\-]+)+(?=:(?:\\s|$)))"
                 }
             ]
         },

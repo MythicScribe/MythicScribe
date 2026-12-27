@@ -32,6 +32,9 @@ export const Check = [
     'name-case',
     'unknown-name',
     'disabled-plugin-name',
+    'duplicate-attribute',
+    'dropped-text',
+    'style',
 ] as const;
 export type Check = (typeof Check)[number];
 
@@ -41,7 +44,7 @@ export const checkDescriptions: Record<Check, string> = {
     'duplicate-entry':
         "The same name twice in a list that must be unique, such as a stat's `TriggerStats`.",
     'duplicate-key':
-        'A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file.',
+        'A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file. Also one that differs from another only in capital letters and is not read, such as `skills` beside `Skills`.',
     'missing-node': 'A name of a mob, item, metaskill, template or the like that no file defines.',
     'name-case':
         'A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent. `information` is suggested: the name works.',
@@ -49,6 +52,11 @@ export const checkDescriptions: Record<Check, string> = {
         'A name on a mechanic line that no dataset knows. `warning` is suggested: MythicMobs rejects an unknown mechanic.',
     'disabled-plugin-name':
         'A name on a mechanic line that only a plugin disabled in `MythicScribe.enabledPlugins` knows. `information` is suggested: you chose to disable the plugin.',
+    'duplicate-attribute':
+        'An attribute written twice in the same braces on a mechanic line, by one name or by two of its aliases, such as `m` in `message{m=a;m=b}`. `warning` is suggested: MythicMobs uses only one of them.',
+    'dropped-text':
+        'A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)`. `warning` is suggested: the line does less than it says.',
+    style: 'A spelling that MythicMobs accepts but that is bad practice, such as a `-` with no space after it. `information` is suggested: the line works.',
 };
 
 /** The levels of a Check, from none to the highest. */
@@ -64,6 +72,9 @@ export const defaultCheckLevels: Record<Check, CheckLevel> = {
     'name-case': 'information',
     'unknown-name': 'warning',
     'disabled-plugin-name': 'information',
+    'duplicate-attribute': 'warning',
+    'dropped-text': 'warning',
+    style: 'information',
 };
 
 /** A kind of mark that `MythicScribe.decorationOptions` turns on, by its name there. */

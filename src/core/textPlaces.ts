@@ -178,6 +178,35 @@ function indentOf(row: string): number {
     return row.length - row.replace(indentRegex, '').length;
 }
 
+/** One row break with the blanks around it, or else spaces. */
+const SPACES = /[ \t]*\r?\n[ \t]*| */y;
+
+/**
+ * Where the blanks at the offset end that are spaces alone in what YAML reads of a plain text or one
+ * in quotes: it reads a row break, with the blanks around it, as a space. The break of a blank row
+ * stays one, so they end before it.
+ */
+export function endOfSpaces(text: string, offset: number): number {
+    SPACES.lastIndex = offset;
+    return offset + (SPACES.exec(text)?.[0].length ?? 0);
+}
+
+/**
+ * The blanks just before the offset in what YAML reads there: as written in a row, a space for a row
+ * break, and a row break for blank rows. {@link endOfSpaces} says which break is a space.
+ */
+export function blanksReadBefore(text: string, offset: number): string {
+    let start = offset;
+    while (start > 0 && ' \t\r\n'.includes(text[start - 1])) {
+        start--;
+    }
+    const blanks = text.substring(start, offset);
+    if (!blanks.includes('\n')) {
+        return blanks;
+    }
+    return endOfSpaces(text, start) === offset ? ' ' : '\n';
+}
+
 // --- Comments ---
 
 /** Whether a comment starts at the offset: a `#` at the start of a row, or after a space or a tab. */
@@ -245,10 +274,30 @@ export function blankComments(text: string): string {
     return blanked + text.substring(from);
 }
 
+/** The text with each of the places, in its order, turned to spaces, but for its row breaks. */
+export function blankPlaces(text: string, places: readonly TextPlace[]): string {
+    let blanked = '';
+    let from = 0;
+    for (const { start, end } of places) {
+        blanked += text.substring(from, start);
+        blanked += text.substring(start, end).replace(/[^\r\n]/g, ' ');
+        from = end;
+    }
+    return blanked + text.substring(from);
+}
+
 /** Where the comment that starts at the offset ends: before the line break of its row. */
 function endOfComment(text: string, offset: number): number {
     const end = rowEnd(text, offset);
     return text[end - 1] === '\r' ? end - 1 : end;
+}
+
+/** A first row that turns the reading of the file off. */
+const DISABLE_PARSING = '# mythicscribe-disable file-parsing';
+
+/** Whether the first row of a text says that MythicScribe does not read the file. */
+export function isParsingOff(text: string): boolean {
+    return rowAt(text, 0) === DISABLE_PARSING;
 }
 
 // --- The line comment ---
@@ -371,6 +420,16 @@ export function endOfValue(text: string, offset: number): number {
     return length === -1 ? text.length : offset + length;
 }
 
+/**
+ * Where the value of a completion ends where a blank is a part of it, as in `Skeleton King`: before
+ * the blanks that end the row or come before its comment, or at a character that no such value has.
+ */
+export function endOfWholeValue(text: string, offset: number): number {
+    const row = blankComments(rowAt(text, offset)).substring(offset - rowStart(text, offset));
+    const [value] = /^[^,;"'=<>()[\]{}|&]*/.exec(row)!;
+    return offset + value.trimEnd().length;
+}
+
 /** Whether a row holds nothing but blanks, or a comment. */
 function isBlankOrComment(row: string): boolean {
     return row.trim() === '' || isCommentRow(row);
@@ -487,8 +546,29 @@ export function lineCommentNameAt(
 
 // --- Nodes ---
 
-/** A key in the first column starts a Node. It can be in quotes, and have a namespace. */
-const NODE_KEY = /^(["']?)((?:[\w-]+:)?)([\w-]+)\1(?=:)/gm;
+/** The words of the name of a Node after the first, each with the blanks before it. */
+const MORE_WORDS = String.raw`(?:[ \t]+[\w-]+)`;
+
+const NODE_NAME = new RegExp(String.raw`^[\w-]+${MORE_WORDS}*$`);
+
+/** Whether a text can name a Node: words of word characters and `-`, as `Skeleton King`. */
+export function isNodeName(text: string): boolean {
+    return NODE_NAME.test(text);
+}
+
+/** Whether a name can be written where a blank ends it, as after `skill:` or in a drop. */
+export function hasNoBlank(name: string): boolean {
+    return !/\s/.test(name);
+}
+
+/**
+ * A key in the first column starts a Node. It can be in quotes, and have a namespace. One with
+ * blanks in it ends with a `:` and a blank, as YAML asks, and starts with no dash of an entry.
+ */
+const NODE_KEY = new RegExp(
+    String.raw`^(["']?)((?:[\w-]+:)?)([\w-]+(?=\1:)|(?!-[ \t])[\w-]+${MORE_WORDS}+(?=\1:(?:\s|$)))`,
+    'gm'
+);
 
 /**
  * The name of each key in the first column of a text, without the quotes around it and without its

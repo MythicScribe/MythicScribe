@@ -16,6 +16,7 @@ import { toolHookLinksAt, type ToolHookLinks } from './toolHooks';
 
 /** A key of the Schema whose name the offset is on, and its element, if the Schema has one. */
 interface KeyAt extends TextPlace {
+    /** As the Schema has it, where the key is in another case. */
     name: string;
     element?: SchemaElement;
 }
@@ -131,9 +132,11 @@ function keyAt(
         uri,
         nodes,
     })?.key;
-    return key && column >= key.start && column < key.end
-        ? { name: key.name, element: key.element, start: row + key.start, end: row + key.end }
-        : undefined;
+    if (!key || column < key.start || column >= key.end) {
+        return undefined;
+    }
+    const { name, right = name, element, start, end } = key;
+    return { name: right, element, start: row + start, end: row + end };
 }
 
 /** The Link at the offset, and the Nodes of the first of its kinds that a file defines. */

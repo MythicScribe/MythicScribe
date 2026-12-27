@@ -4,6 +4,7 @@ import { splitCursor } from '../cursorMarker';
 import type { Check } from '../../../src/core/packageData';
 import {
     blankComments,
+    endOfSpaces,
     isInComment,
     keyRows,
     lineCommentNameAt,
@@ -25,6 +26,21 @@ suite('Places in a text', () => {
             assert.strictEqual(rowAt('a\nbc', 2), 'bc');
             assert.strictEqual(rowAt('a\nbc', 0), 'a');
             assert.strictEqual(rowAt('', 0), '');
+        });
+
+        test('spaces end at the first other sign, past one row break, and at the end of the text', () => {
+            const ends: [string, number, number][] = [
+                ['a  b', 1, 3],
+                ['ab', 1, 1],
+                ['a \r\n  b', 1, 6],
+                ['a\n\nb', 1, 2],
+                ['a ', 1, 2],
+                ['a', 1, 1],
+                ['a', 2, 2],
+            ];
+            for (const [text, from, end] of ends) {
+                assert.strictEqual(endOfSpaces(text, from), end, JSON.stringify([text, from]));
+            }
         });
 
         test('an offset on a line break is in the row that the break ends', () => {
@@ -229,10 +245,33 @@ suite('Places in a text', () => {
     });
 
     test('a Node whose key is in quotes has the name in them', () => {
-        assert.deepStrictEqual(nodeKeys('"a":\n\'b-c\':\n"d\':\n"e f":\n'), [
+        assert.deepStrictEqual(nodeKeys('"a":\n\'b-c\':\n"d\':\n'), [
             { text: 'a', start: 1 },
             { text: 'b-c', start: 6 },
         ]);
+    });
+
+    test('a Node whose key has blanks in it has the whole name, in quotes and after a namespace too', () => {
+        assert.deepStrictEqual(
+            nodeKeys('Skeleton King:\n"Old  Zed":\n\'two:The - Boss\': # a\nLast One:'),
+            [
+                { text: 'Skeleton King', start: 0 },
+                { text: 'Old  Zed', start: 16 },
+                { text: 'The - Boss', start: 32 },
+                { text: 'Last One', start: 49 },
+            ]
+        );
+    });
+
+    test('a row with blanks that is no key starts no Node', () => {
+        const rows = [
+            '- Skeleton King: 1',
+            '# Skeleton King:',
+            ' Skeleton King:',
+            'at 12:30',
+            'a b',
+        ];
+        assert.deepStrictEqual(nodeKeys(rows.join('\n')), []);
     });
 
     test('a Node whose key has a namespace has the name after it, in quotes too', () => {

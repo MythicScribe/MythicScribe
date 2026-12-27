@@ -6,14 +6,16 @@
 import { type FileTypeInfo, type NodeKind } from '@core/fileType';
 import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
 import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
-import { Schema, SchemaElement, SchemaElementTypes } from '@core/objectInfos';
-import { findKeys } from '@core/schemas/schemaElement';
+import { SchemaElement, SchemaElementTypes } from '@core/objectInfos';
+import type { SchemaKey } from '@core/schemas/schemaElement';
 import {
+    isNodeName,
     lineStarts,
     nodeKeys,
     opensCommentRow,
     rowStart,
     rowsOf,
+    type TextPlace,
     type Word,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
@@ -180,9 +182,9 @@ export function isNamed(
  * depends on the other files: see `isLink`.
  */
 export function findLinks(file: FileText<LinkFileType>): Link[] {
-    const { blanked, fileType, nodes } = file;
+    const { blanked, nodes } = file;
     return [
-        ...findOptionLinks(blanked, fileType, nodes),
+        ...findOptionLinks(file),
         ...findAttributeLinks(file),
         ...findSkillLinks(file.objects),
         ...findConditionActionLinks(file),
@@ -218,7 +220,8 @@ export function findLinkAt(
     return link && { ...link, start: link.start + start, end: link.end + start };
 }
 
-const NAME = /^[\w-]+$/;
+/** A name of one word, where a blank ends it: in a placeholder. */
+const ONE_WORD = /^[\w-]+$/;
 
 /** A Link of the kind to the name that starts at `start`. */
 function newLink(kind: LinkKind, nodeKinds: NodeKind[], name: string, start: number): Link {
@@ -227,22 +230,17 @@ function newLink(kind: LinkKind, nodeKinds: NodeKind[], name: string, start: num
 
 // --- Options ---
 
-function findOptionLinks(text: string, fileType: LinkFileType, nodes: NodesInUse): Link[] {
-    if (!fileType.schema) {
-        return [];
-    }
-    const starts = lineStarts(text);
+function findOptionLinks({ blanked, fileType, keys }: FileText<LinkFileType>): Link[] {
+    const starts = lineStarts(blanked);
     const ownKind = datasetsInUse().fileTypes.isNodeKind(fileType.key) ? fileType.key : undefined;
-    return findSchemaLinks(text, fileType.schema, ownKind, nodes).map(
-        ({ named, option, line, element }) => ({
-            ...enumLink(element.template ? 'template' : 'option', {
-                ...named,
-                word: { ...named.word, start: starts[line] + named.word.start },
-            }),
-            option,
-            ...(element.unique && { unique: true }),
-        })
-    );
+    return findSchemaLinks(blanked, keys, ownKind).map(({ named, option, line, element }) => ({
+        ...enumLink(element.template ? 'template' : 'option', {
+            ...named,
+            word: { ...named.word, start: starts[line] + named.word.start },
+        }),
+        option,
+        ...(element.unique && { unique: true }),
+    }));
 }
 
 interface SchemaLink {
@@ -254,19 +252,18 @@ interface SchemaLink {
 }
 
 /**
- * What the options of a text name, by the Enums in the Schema. The values of an option whose
- * Schema says `template` name Nodes of the file's own kind, whatever its Enum: none in a file
- * whose File type has no Nodes.
+ * What the options of a text, which are among its `keys`, name, by the Enums in the Schema. The
+ * values of an option whose Schema says `template` name Nodes of the file's own kind, whatever its
+ * Enum: none in a file whose File type has no Nodes.
  */
 function findSchemaLinks(
     text: string,
-    schema: Schema,
-    ownKind: NodeKind | undefined,
-    nodes: NodesInUse
+    keys: readonly SchemaKey[],
+    ownKind: NodeKind | undefined
 ): SchemaLink[] {
     const lines = rowsOf(text);
     const links: SchemaLink[] = [];
-    for (const { name: option, line, element } of findKeys(text, schema, { nodes })) {
+    for (const { name, right: option = name, line, element } of keys) {
         if (!element) {
             continue;
         }
@@ -278,7 +275,7 @@ function findSchemaLinks(
         };
         const add = (found: EnumWord[], at: number) => {
             for (const named of found.map(nameOf)) {
-                if (named && NAME.test(named.word.text)) {
+                if (named && isNodeName(named.word.text)) {
                     links.push({ named, option, line: at, element });
                 }
             }
@@ -312,15 +309,13 @@ function findWords(line: string, from: number, word: RegExp): Word[] {
 }
 
 /**
- * The values between the commas of a line from a place on, without the blanks and quotes around
- * them. A blank in a value is a part of it: `Skeleton King` is one value, and no name of a Node.
+ * A value without the blanks and quotes around it. A blank in it is a part of it: `Skeleton King`
+ * is one name.
  */
-function findValuesOfCsv(line: string, from: number): Word[] {
-    return findWords(line, from, /[^,]+/g).map(({ text, start }) => {
-        const opening = /^[\s'"]*/.exec(text)![0].length;
-        const value = text.substring(opening).trimEnd().replace(/['"]$/, '');
-        return { text: value, start: start + opening };
-    });
+function valueOf({ text, start }: Word): Word {
+    const opening = /^[\s'"]*/.exec(text)![0].length;
+    const value = text.substring(opening).trimEnd().replace(/['"]$/, '');
+    return { text: value, start: start + opening };
 }
 
 /**
@@ -354,12 +349,16 @@ interface EnumWord {
     word: Word;
 }
 
+/**
+ * What the value after the key of an option names: an option that holds one name, or names split
+ * at commas, holds each whole, and one of several parts a word for each.
+ */
 function findInValue(element: SchemaElement, line: string, from: number): EnumWord[] {
     switch (element.type) {
         case SchemaElementTypes.ENUM:
-            return wordsOf(element.dataset, findWords(line, from, /[^\s'"]+/g).slice(0, 1));
+            return wordsOf(element.dataset, findWords(line, from, /.+/g).map(valueOf));
         case SchemaElementTypes.CSV:
-            return wordsOf(element.dataset, findValuesOfCsv(line, from));
+            return wordsOf(element.dataset, findWords(line, from, /[^,]+/g).map(valueOf));
         case SchemaElementTypes.ENTRY_LIST:
             return findInParts(element.entries, line, from);
         default:
@@ -367,6 +366,10 @@ function findInValue(element: SchemaElement, line: string, from: number): EnumWo
     }
 }
 
+/**
+ * What an entry of a list names: its first word, or the word of each part. The Schema does not
+ * say of every list whether a weight or an amount follows the name.
+ */
 function findInListLine(element: SchemaElement, line: string, from: number): EnumWord[] {
     if (element.type !== SchemaElementTypes.LIST) {
         return [];
@@ -429,8 +432,12 @@ function findSkillLinks(objects: readonly LineObject[]): Link[] {
     });
 }
 
-/** `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word. */
-function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Link[] {
+/**
+ * `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word, and
+ * not in what MythicMobs drops, as after the `&&` of `day && night cast Name`.
+ */
+function findConditionActionLinks(file: FileText): Link[] {
+    const { blanked: text, listsOfLines, droppedTexts } = file;
     const { conditionActions, enums } = datasetsInUse();
     const actions = conditionActions
         .names()
@@ -442,7 +449,9 @@ function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Li
     const regex = new RegExp(`(?<=\\s)(${escaped.join('|')})[ \\t]+([\\w-]+)`, 'gi');
     const conditions = listsOfLines.filter(({ lines }) => lines === 'condition');
     return [...text.matchAll(regex)].flatMap((match) => {
-        if (!conditions.some(({ start, end }) => start <= match.index && match.index < end)) {
+        const holdsAction = ({ start, end }: TextPlace) =>
+            start <= match.index && match.index < end;
+        if (!conditions.some(holdsAction) || droppedTexts.some(holdsAction)) {
             return [];
         }
         const start = match.index + match[0].length - match[2].length;
@@ -463,7 +472,7 @@ function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Li
 function findPlaceholderLinks(text: string, nodes: NodesInUse): Link[] {
     return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
         datasetsInUse()
-            .placeholders.nodeNamesIn(match[1], (name) => NAME.test(name), nodes)
+            .placeholders.nodeNamesIn(match[1], (name) => ONE_WORD.test(name), nodes)
             .flatMap(({ node, name, start }) => {
                 const word = { text: name, start: match.index + 1 + start };
                 const named = nameInEnum(node.caseName, word);

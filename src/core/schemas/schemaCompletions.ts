@@ -18,7 +18,16 @@ import {
     SchemaElementTypes,
     type SchemaKeys,
 } from '../objectInfos';
-import { endOfValue, isAtFirstWord, rangesOf, rowAt, rowStart, spaceToAdd } from '../textPlaces';
+import {
+    endOfValue,
+    endOfWholeValue,
+    hasNoBlank,
+    isAtFirstWord,
+    rangesOf,
+    rowAt,
+    rowStart,
+    spaceToAdd,
+} from '../textPlaces';
 import { findElement, findOptions, offeredOptions } from './schemaElement';
 import { datasetsInUse } from '../datasets/datasetsInUse';
 
@@ -173,6 +182,8 @@ interface ValuePlace {
      * or a part of a tuple, only what is written of that one.
      */
     written: string;
+    /** A blank ends the value: another part, a weight or an amount can follow it. */
+    endsAtBlank?: boolean;
     /** The Nodes in use, which the values of a Composed Enum come from. */
     nodes: NodesInUse;
 }
@@ -258,6 +269,8 @@ function listValues(
         return sectionOptions(element.keys);
     }
     if (element.dataset || element.values) {
+        // Whether something follows a value with no listed values, its Schema does not say.
+        place = { ...place, endsAtBlank: element.values !== undefined };
         if (isAtFirstWord(place.row, place.before)) {
             // Asked right after the dash, each value puts a space before itself.
             const space = place.written === '' ? spaceToAdd(place.before) : '';
@@ -315,12 +328,13 @@ function partValues(
     const part = parts[index];
     const blankFollows = /[ \t]/.test(place.text.charAt(endOfValue(place.text, place.offset)));
     const hasNext = parts.length > index + 1;
-    return part && valuesOf(part, { ...place, written }, hasNext && !blankFollows ? ANOTHER : LAST);
+    const partPlace = { ...place, written, endsAtBlank: true };
+    return part && valuesOf(part, partPlace, hasNext && !blankFollows ? ANOTHER : LAST);
 }
 
 /**
  * The values of an Enum, with the Nodes in use, each with its description, after the space that goes
- * before it, if any.
+ * before it, if any. Where a blank ends the value, one with a blank in it is left out.
  */
 function enumValues(
     enumName: string,
@@ -332,7 +346,10 @@ function enumValues(
     if (!dataset) {
         return undefined;
     }
-    const items = [...dataset.getDataset(place.nodes)].map(([value, { description }]) => {
+    const values = [...dataset.getDataset(place.nodes)].filter(
+        ([value]) => !place.endsAtBlank || hasNoBlank(value)
+    );
+    const items = values.map(([value, { description }]) => {
         const kind = next.again ? CompletionItemKind.EnumMember : CompletionItemKind.Enum;
         const item = valueItem(value, kind, space + value, next);
         item.detail = description;
@@ -356,8 +373,9 @@ function listedValues(
 }
 
 /** The items of a value, over what is written of it. */
-function overValue(items: CompletionItem[], { text, offset, written }: ValuePlace) {
-    return overWritten(items, text, offset - withoutOpening(written).length, offset);
+function overValue(items: CompletionItem[], { text, offset, written, endsAtBlank }: ValuePlace) {
+    const end = endsAtBlank ? endOfValue(text, offset) : endOfWholeValue(text, offset);
+    return overWritten(items, text, offset - withoutOpening(written).length, offset, end);
 }
 
 function valueItem(
