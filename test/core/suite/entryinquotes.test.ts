@@ -4,35 +4,19 @@ import { splitCursor } from '../cursorMarker';
 import { completionsAt } from '../../../src/core/completions';
 import { hoverAt } from '../../../src/core/hover';
 import { doubledSemicolonAt } from '../../../src/core/mechanicLineCompletions';
-import { attributeValueOf, fileTextOf } from '../../../src/core/mechanicLine';
+import { attributeValueOf } from '../../../src/core/mechanicLine';
 import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import { setSettings } from '../../../src/core/settings';
-import { defaultSettings } from '../defaultSettings';
-import { useDatasets } from '../useDatasets';
-
-const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
+import { readUnder as readFileUnder, skillsFile, useShippedWithChecks } from '../readUnder';
 
 // An entry of Mechanic lines in the quotes of YAML, as in `- 'message{m="Hi"} @self'`, which YAML
 // takes away before MythicMobs reads it: the shipped Datasets and a store of plain text.
 suite('An entry in quotes', () => {
-    suiteSetup(() => {
-        setSettings(defaultSettings({ checkLevel: () => 'warning' }));
-        useDatasets({}, { shipped: 'all' });
-    });
-    suiteTeardown(() => {
-        useDatasets();
-        setSettings(defaultSettings());
-    });
+    useShippedWithChecks();
 
     /** What a metaskill with these rows under the key says: each place as the text that is there. */
     function readUnder(key: string, ...lines: string[]) {
-        const text = ['a:', `  ${key}:`, ...lines.map((line) => `  ${line}`)].join('\n');
-        const rows = text.split('\n');
-        const store = new NodeStore();
-        const fileType = datasetsInUse().fileTypes.getNodeFileType(skillsFile)!;
-        store.replaceDocument(skillsFile, fileType, text);
-        const file = fileTextOf(text, fileType, store);
+        const { text, file, findings, links } = readFileUnder(key, ...lines);
         return {
             objects: file.objects.map(({ type, name, start, end }) => {
                 assert.strictEqual(text.substring(start, end), name);
@@ -41,14 +25,8 @@ suite('An entry in quotes', () => {
             values: file.attributes.flatMap((object) =>
                 object.attributes.map(({ name }) => `${name}=${attributeValueOf(object, name)}`)
             ),
-            findings: store
-                .findingsOf(skillsFile)
-                .map(({ check, message, range: { start, end } }) => {
-                    assert.strictEqual(start.line, end.line);
-                    const on = rows[start.line].substring(start.character, end.character);
-                    return `${check} on ${on}: ${message}`;
-                }),
-            links: store.getNode('metaskill', 'a')!.links.map(({ link }) => link.name),
+            findings: findings.map(({ check, on, message }) => `${check} on ${on}: ${message}`),
+            links,
         };
     }
     const read = (...lines: string[]) => readUnder('Skills', ...lines);

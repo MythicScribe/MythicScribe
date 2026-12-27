@@ -2,37 +2,12 @@ import * as assert from 'assert';
 
 import { drawsFromEveryNodeOf } from '../../../src/core/datasets/composedEnums';
 import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
-import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
-import { setSettings } from '../../../src/core/settings';
-import { defaultSettings } from '../defaultSettings';
-import { useDatasets } from '../useDatasets';
-
-const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
-
-/** The shipped Datasets, and each Check as a warning, for the tests of the suite. */
-function useShipped() {
-    suiteSetup(() => {
-        setSettings(defaultSettings({ checkLevel: () => 'warning' }));
-        useDatasets({}, { shipped: 'all' });
-    });
-    suiteTeardown(() => {
-        useDatasets();
-        setSettings(defaultSettings());
-    });
-}
+import { readUnder as readFileUnder, useShippedWithChecks } from '../readUnder';
 
 /** The Findings, as `check on text`, and the Links of a metaskill with these rows under the key. */
 function readUnder(key: string, ...lines: string[]) {
-    const rows = ['a:', `  ${key}:`, ...lines.map((line) => `  ${line}`)];
-    const store = new NodeStore();
-    const fileType = datasetsInUse().fileTypes.getNodeFileType(skillsFile)!;
-    store.replaceDocument(skillsFile, fileType, rows.join('\n'));
-    const findings = store.findingsOf(skillsFile).map(({ check, range: { start, end } }) => {
-        assert.strictEqual(start.line, end.line);
-        return `${check} on ${rows[start.line].substring(start.character, end.character)}`;
-    });
-    const links = store.getNode('metaskill', 'a')!.links.map(({ link }) => link.name);
-    return { findings, links };
+    const { findings, links } = readFileUnder(key, ...lines);
+    return { findings: findings.map(({ check, on }) => `${check} on ${on}`), links };
 }
 const read = (...lines: string[]) => readUnder('Conditions', ...lines);
 
@@ -54,7 +29,7 @@ const WRONG = { findings: ['unknown-name on zzzone', 'missing-node on Gone'], li
 // What a file says in the inline skill that a condition casts, as in `- day cast [ - skill:Foo ]`:
 // the shipped Datasets and a store of plain text.
 suite('The inline skill that a condition casts', () => {
-    useShipped();
+    useShippedWithChecks();
 
     test('is read after each action that casts, in any case, on one row and on several', () => {
         const { casting } = actions();
@@ -193,7 +168,7 @@ suite('The inline skill that a condition casts', () => {
 
 // What a file says of a metaskill that a condition casts by its name, as in `- day cast Gone`.
 suite('The metaskill that a condition casts by its name', () => {
-    useShipped();
+    useShippedWithChecks();
 
     const GONE = { findings: ['missing-node on Gone'], links: ['Gone'] };
 
