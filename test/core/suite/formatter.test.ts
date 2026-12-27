@@ -3,12 +3,26 @@ import * as assert from 'assert';
 import { Lexer } from 'yaml';
 
 import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import type { Datasets } from '../../../src/core/datasets/publishedDatasets';
 import { formattedText } from '../../../src/core/formatter';
 import { getLogger, setLogger } from '../../../src/core/log';
+import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
+import { setSettings } from '../../../src/core/settings';
 import { differenceOf, sayingOf } from '../../../src/core/whatFileSays';
+import { defaultSettings } from '../defaultSettings';
 import { assertQuick, blankRows } from '../quick';
 import { quiet } from '../quietLogger';
-import { useShippedNodeStore } from '../shippedNodeStore';
+import { useDatasets } from '../useDatasets';
+
+/** A mob file holds Mechanic lines under `Skills`, where a `@` starts a targeter. */
+const mobs: Datasets = {
+    objectTypes: {
+        mechanic: { followedBy: ['targeter'] },
+        targeter: { signs: { '@': '' } },
+    },
+    fileTypes: { mob: { title: 'Mob', plugin: 'MythicMobs', folder: 'Mobs', schema: 'mob' } },
+    schemas: { mob: { Skills: { type: 'list', description: '', lines: 'mechanic' } } },
+};
 
 /** The comments of a text, in its order, without the blanks after them. */
 function commentsOf(text: string): string[] {
@@ -18,7 +32,13 @@ function commentsOf(text: string): string[] {
 }
 
 suite('The formatter', () => {
-    const mythic = useShippedNodeStore();
+    suiteSetup(() => {
+        setSettings(defaultSettings());
+        useDatasets(mobs);
+        const type = datasetsInUse().fileTypes.getFileType('file:///w/MythicMobs/Mobs/zed.yml');
+        assert.deepStrictEqual(type?.lineKeys('mechanic'), ['Skills']);
+    });
+    suiteTeardown(() => useDatasets());
 
     /**
      * The rows of a file once it is formatted, a mob file unless the path says another. Fails
@@ -31,7 +51,7 @@ suite('The formatter', () => {
                 uri,
                 indent,
                 fileType: datasetsInUse().fileTypes.getFileType(uri),
-                nodes: mythic.store,
+                nodes: noNodesInUse,
             });
         const text = rows.join('\n');
         const formatted = once(text);
@@ -649,7 +669,7 @@ suite('The formatter', () => {
         });
 
         test('the line ends of the file stay, and the last row gets one', () => {
-            const options = { uri: 'file:///w/any.yml', indent: 2, nodes: mythic.store };
+            const options = { uri: 'file:///w/any.yml', indent: 2, nodes: noNodesInUse };
             assert.strictEqual(
                 formattedText('Zed:\r\n    Lore: "a\r\n      b"\r\n    Health: 20', options),
                 'Zed:\r\n  Lore: "a\r\n      b"\r\n  Health: 20\r\n'
@@ -665,7 +685,7 @@ suite('The formatter', () => {
                 const text = 'Zed:\n    Display: "Zed" the mob\n    Health:    20   ';
                 const uri = 'file:///w/MythicMobs/Mobs/zed.yml';
                 assert.strictEqual(
-                    formattedText(text, { uri, indent: 2, nodes: mythic.store }),
+                    formattedText(text, { uri, indent: 2, nodes: noNodesInUse }),
                     text
                 );
                 assert.strictEqual(warnings.length, 1);
@@ -696,7 +716,7 @@ suite('The formatter', () => {
                     formattedText(long, {
                         uri: 'file:///w/any.yml',
                         indent: 2,
-                        nodes: mythic.store,
+                        nodes: noNodesInUse,
                     })
                 );
             }
