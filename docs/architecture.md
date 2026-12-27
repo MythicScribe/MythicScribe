@@ -70,6 +70,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which links of Tool hooks does the hover on a value show?                                     | `toolHookLinksAt` in `toolHooks.ts`                       |
 | Which Marks do the Tool hooks of form `mark` put in a file? (by row or by Node, `{i}`)        | `toolHookMarks` in `toolHooks.ts`                         |
 | Which file does a tool's icon give, if its `data:` URI decodes to a PNG or an SVG?            | `externalToolIconFile` in `datasets/externalTools.ts`     |
+| Can the server load this file, and does another text of it say the same?                      | `sayingOf` and `differenceOf` in `whatFileSays.ts`        |
 | Is this version a Release's, and not a Nightly's or a Dev build's?                            | `isReleaseVersion` in `releaseVersion.ts`                 |
 
 ## Enums that draw from Nodes: `nodeSourcesOf`
@@ -291,4 +292,6 @@ Providers register once, in `src/common/providers/registerProviders.ts`, and ans
 
 ## The formatter: `src/common/formatter/`
 
-The formatter keeps its own rules for keys and comments.
+The formatter keeps its own rules for keys and comments. It runs its steps through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else.
+
+`whatFileSays.ts` takes what SnakeYAML takes, not what the `yaml` package does by itself: a key written twice in a section, and the rows inside `[ ]`, `{ }` and quotes at any indent. For the second it sets fields of the package's `Lexer` that the package keeps private, so a new version of `yaml` can break it: the tests in `test/core/suite/whatfilesays.test.ts` tell.
