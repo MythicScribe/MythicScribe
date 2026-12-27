@@ -799,6 +799,22 @@ suite('A text in quotes on a Mechanic line', () => {
         );
     });
 
+    test('is taken without its quotes where it is a whole value, and only there', () => {
+        for (const [value, read] of [
+            [`'a'`, 'a'],
+            [`'a "b" c'`, 'a "b" c'],
+            [`"a 'b' c"`, "a 'b' c"],
+            [`'a' or 'b'`, `'a' or 'b'`],
+            [`"a" or "b"`, `"a" or "b"`],
+            [`'a' "b" 'c'`, `'a' "b" 'c'`],
+            [`'a "b' or 'c" d'`, `a "b' or 'c" d`],
+            [`''`, ''],
+        ]) {
+            assert.deepStrictEqual(said(`message{m=${value}} @self`).values, [read], value);
+        }
+        assert.deepStrictEqual(said(`'message{m=''a'' or ''b''} @self'`).values, [`'a' or 'b'`]);
+    });
+
     test('goes on over attributes and rows', () => {
         assert.deepStrictEqual(said("message{m=don't;x=it's} @self"), {
             objects: MESSAGE,

@@ -402,6 +402,15 @@ function quotesRead(line: string, around: '"' | "'" | undefined): LineQuotes {
     return { texts: before.texts, lone: [...before.lone, double] };
 }
 
+/** The value of an attribute without its quotes, as MythicMobs reads it: those of one text around it all. */
+function withoutQuotes(value: string): string {
+    if (!/^(["'])[^]*\1$/.test(value)) {
+        return value;
+    }
+    const [{ end, inner }] = quotesOf(value).texts;
+    return end === value.length ? value.substring(inner.start, inner.end) : value;
+}
+
 /** The texts in quotes of the lines of a stretch that have a `'`, by where their two quotes start. */
 type TextsByQuote = ReadonlyMap<number, QuotedText>;
 
@@ -1631,9 +1640,7 @@ class Reader {
             this.text.substring(valueStart, this.at),
             valueStart
         );
-        const said = saidInEntry(this.written, start, written);
-        // MythicMobs reads a value in quotes without them.
-        const value = said.replace(/^(["'])([^]*)\1$/, '$2');
+        const value = withoutQuotes(saidInEntry(this.written, start, written));
         args.written.push({
             name: attribute.name,
             nameStart: attribute.start,
