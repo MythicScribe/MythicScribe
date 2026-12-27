@@ -16,6 +16,7 @@ import {
     rowEnd,
     rowStart,
     startsComment,
+    type TextPlace,
     trimmedWord,
     unquoted,
     type Word,
@@ -216,21 +217,57 @@ export interface LinePart {
 /**
  * The parts of a Mechanic line, on one row and without the dash before it, in its order. The
  * braces after any word hold attributes here, whether or not the word names an object. A bracket in
- * a text in quotes, or with no partner in the braces, brackets or line around it, is none: it is a
- * part of a text. One that an unfinished line does not close yet is one.
+ * a text in quotes (`quotedTexts`), or with no partner in the braces, brackets or line around it, is
+ * none: it is a part of a text. One that an unfinished line does not close yet is one.
  */
 export function partsOfLine(line: string, nodes: NodesInUse, lines?: ObjectTypeId): LinePart[] {
     const parts: LinePart[] = [];
-    const reader = new Reader(withoutLoneSigns(line), 0, nodes, lines, {
+    const reader = new Reader(withoutLoneSigns(textsHidden(line)), 0, nodes, lines, {
         part: (part) => parts.push(part),
     });
     reader.readTo(line.length);
     return parts;
 }
 
-/** The line with a letter in place of each quote and bracket that has no partner. */
+/** What a text in quotes starts and ends with. */
+const QUOTE = /["'`]/g;
+
+/**
+ * The texts in quotes of a Mechanic line, with their quotes, in its order: from a `"`, a `'` or a
+ * backtick to the next one of its kind. One with no other after it, as in `don't`, is a letter. This
+ * is for the shape of the line: what `readMechanicLine` and `fileTextOf` say knows `"` alone.
+ */
+export function quotedTexts(line: string): TextPlace[] {
+    const texts: TextPlace[] = [];
+    let end = 0;
+    for (const { 0: quote, index: start } of line.matchAll(QUOTE)) {
+        const closing = start < end ? -1 : line.indexOf(quote, start + 1);
+        if (closing !== -1) {
+            end = closing + 1;
+            texts.push({ start, end });
+        }
+    }
+    return texts;
+}
+
+/** The line, as long as it is, with letters in place of what its texts in quotes hold. */
+export function textsHidden(line: string): string {
+    let hidden = '';
+    let from = 0;
+    for (const { start, end } of quotedTexts(line)) {
+        hidden += line.substring(from, start + 1) + 'x'.repeat(end - start - 2);
+        from = end - 1;
+    }
+    return hidden + line.substring(from);
+}
+
+/** A line whose texts are hidden, with a letter in place of each `"` and bracket with no partner. */
 function withoutLoneSigns(line: string): string {
     const lone: number[] = [];
+    // Each text has two, and only the last one can have no other after it.
+    if (line.split('"').length % 2 === 0) {
+        lone.push(line.lastIndexOf('"'));
+    }
     const open: { closer: string; at: number }[] = [];
     const waiting = new Map([
         ['}', 0],
@@ -239,14 +276,7 @@ function withoutLoneSigns(line: string): string {
     for (let at = 0; at < line.length; at++) {
         const char = line[at];
         const count = waiting.get(char);
-        if (char === '"') {
-            const end = line.indexOf('"', at + 1);
-            if (end === -1) {
-                lone.push(at);
-            } else {
-                at = end;
-            }
-        } else if (char === '{' || char === '[') {
+        if (char === '{' || char === '[') {
             const closer = char === '{' ? '}' : ']';
             open.push({ closer, at });
             waiting.set(closer, waiting.get(closer)! + 1);

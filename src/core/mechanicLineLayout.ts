@@ -3,7 +3,7 @@
  * list, each entry of the list, and each attribute after a space gets its own row. A value that
  * holds no brackets stays on one row, whatever it is.
  */
-import { type LinePart, partsOfLine } from '@core/mechanicLine';
+import { type LinePart, partsOfLine, quotedTexts, textsHidden } from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { rowsOf } from '@core/textPlaces';
@@ -41,8 +41,9 @@ const NAME_ALONE = /^- [\w:-]+ $/;
 export function rowsOfValue(written: string, nodes: NodesInUse, lines?: ObjectTypeId): LineRow[] {
     const { line, blankRows } = onOneRow(written);
     // Read with a space in place of each row break: one in a text in quotes, or a blank row.
-    const parts = line.includes('{') ? partsOfLine(rowsOf(line).join(' '), nodes, lines) : [];
-    return splitAt(line, merged([...blankRows, ...new LineCuts(line, parts).cuts]), parts);
+    const shape = textsHidden(rowsOf(line).join(' '));
+    const parts = shape.includes('{') ? partsOfLine(shape, nodes, lines) : [];
+    return splitAt(line, merged([...blankRows, ...new LineCuts(shape, parts).cuts]), parts);
 }
 
 /**
@@ -76,20 +77,16 @@ function onOneRow(written: string): { line: string; blankRows: Cut[] } {
         });
     };
     let at = 0;
-    while (at < written.length) {
-        const open = written.indexOf('"', at);
-        const close = open === -1 ? -1 : written.indexOf('"', open + 1);
-        const end = close === -1 ? written.length : close + 1;
-        addFolded(rowsOf(written.substring(at, close === -1 ? end : open)));
-        if (close !== -1) {
-            line += rowsOf(written.substring(open, end)).join('\n');
-        }
+    for (const { start, end } of quotedTexts(written)) {
+        addFolded(rowsOf(written.substring(at, start)));
+        line += rowsOf(written.substring(start, end)).join('\n');
         at = end;
     }
+    addFolded(rowsOf(written.substring(at)));
     return { line, blankRows };
 }
 
-/** Finds what to cut from a line, from its parts. */
+/** Finds what to cut from a line whose texts in quotes are hidden, from its parts. */
 class LineCuts {
     readonly cuts: Cut[] = [];
     /** Whether the last entry got a row from its own dash, not from the `[` before it. */

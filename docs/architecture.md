@@ -74,6 +74,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What does the formatter make of this file?                                                    | `formattedText` in `formatter.ts`                         |
 | Where does a Mechanic line break into rows, and how deep is each?                             | `rowsOfValue` in `mechanicLineLayout.ts`                  |
 | Where are the brackets, `;` and entries of a Mechanic line, but those in a text?              | `partsOfLine` in `mechanicLine.ts`                        |
+| Which stretches of a Mechanic line are texts in quotes, for its layout?                       | `quotedTexts` in `mechanicLine.ts`                        |
 | Is this version a Release's, and not a Nightly's or a Dev build's?                            | `isReleaseVersion` in `releaseVersion.ts`                 |
 
 ## Enums that draw from Nodes: `nodeSourcesOf`
@@ -295,8 +296,8 @@ Providers register once, in `src/common/providers/registerProviders.ts`, and ans
 
 ## The formatter: `formatter.ts`, `mechanicLineLayout.ts`, `whatFileSays.ts`
 
-`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a text in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
+`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment: that module takes the ` #` of `"Wave #1"` for one, as it reads a row and not the YAML around it, and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
 
-`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text.
+`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` in `mechanicLine.ts` gives: from a `"`, a `'` or a backtick to the next one of its kind, where the other readings of a Mechanic line know `"` alone. The formatter keeps such a text as written, its rows too.
 
 `whatFileSays.ts` takes what SnakeYAML takes, not what the `yaml` package does by itself: a key written twice in a section, and the rows inside `[ ]`, `{ }` and quotes at any indent. For the second it sets fields of the package's `Lexer` that the package keeps private, so a new version of `yaml` can break it: the tests in `test/core/suite/whatfilesays.test.ts` tell.

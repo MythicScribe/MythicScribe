@@ -86,6 +86,38 @@ suite('The formatter', () => {
             );
         });
 
+        test("a bracket, a `;` or a blank in a text in `'` or in backticks", () => {
+            isFormatted([
+                'Zed:',
+                '  Skills:',
+                "  - message{m='pick;x=[a]'} @self",
+                '  - message{m=`pick; x=[ - a ] `;sync=true} @self',
+                '  - randomskill{skills=',
+                '      One,',
+                "      'Two, Three',",
+                '      Four} @self',
+                "  - message{m='one",
+                "         two; x=[ - a ]  ';",
+                '      sync=true} @self',
+            ]);
+            assert.deepStrictEqual(
+                format([
+                    'Zed:',
+                    '  Skills:',
+                    "  - skill{s=[ - message{m='a; b=[ - c ]'} @self; - message{m=I don't} @self ]} @self",
+                ]),
+                [
+                    'Zed:',
+                    '  Skills:',
+                    '  - skill{',
+                    '      s=[',
+                    "        - message{m='a; b=[ - c ]'} @self;",
+                    "        - message{m=I don't} @self",
+                    '      ]} @self',
+                ]
+            );
+        });
+
         test('an apostrophe, a dash or a `;` that no Mechanic line has', () => {
             isFormatted([
                 'Zed:',
