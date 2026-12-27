@@ -40,6 +40,11 @@ suite('duplicate-attribute', () => {
                 objects: {
                     mechanic: byPlugin([
                         object('zzzmessage', ['message', 'm', 'msg'], ['skill', 's']),
+                        object('zzzparticle', ['power', 'strength', 'p'], ['particle', 'p']),
+                        {
+                            ...object('zzzeffect', ['particle', 'effect']),
+                            extends: 'zzzparticle',
+                        },
                     ]),
                     targeter: byPlugin([object('zzznear', ['radius', 'r'])]),
                 },
@@ -110,6 +115,21 @@ suite('duplicate-attribute', () => {
             `2:15 m: ${again('m')}`,
             `2:25 m: ${sameAs('m', 'msg')}`,
             `2:29 message: ${sameAs('message', 'msg')}`,
+        ]);
+    });
+
+    test('an Alias of two attributes says nothing of which it is: no Finding, but when it is written twice', () => {
+        assert.deepStrictEqual(findings('- zzzparticle{p=a;color=b;power=1}'), []);
+        assert.deepStrictEqual(findings('- zzzparticle{power=1;p=a}'), []);
+        assert.deepStrictEqual(findings('- zzzparticle{p=a;power=1;strength=2}'), [
+            `2:28 strength: ${sameAs('strength', 'power')}`,
+        ]);
+        assert.deepStrictEqual(findings('- zzzparticle{p=a;P=b}'), [`2:16 p: ${again('p')}`]);
+    });
+
+    test('an attribute that replaces an inherited one is one attribute with it', () => {
+        assert.deepStrictEqual(findings('- zzzeffect{particle=a;effect=b}'), [
+            `2:25 effect: ${sameAs('effect', 'particle')}`,
         ]);
     });
 

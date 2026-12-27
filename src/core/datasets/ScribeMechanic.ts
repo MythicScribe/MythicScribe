@@ -466,6 +466,19 @@ export class MythicMechanic {
         return this.attributesNameMap.get(name.trim().toLowerCase());
     }
 
+    /**
+     * Each attribute that has the name, in any case, as `p` is one of the `power` and of the
+     * `particle` of an effect. One that replaces an inherited one of its first name is one with it.
+     */
+    public attributesNamed(name: string): MythicAttribute[] {
+        const lowerName = name.toLowerCase();
+        return firstOfEachName(
+            this.getAttributes().filter((attribute) =>
+                attribute.name.some((own) => own.toLowerCase() === lowerName)
+            )
+        );
+    }
+
     public inheritAttributes() {
         if (this.hasAlreadyInheritedAttributes) {
             return;

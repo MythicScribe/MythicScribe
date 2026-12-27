@@ -135,19 +135,23 @@ interface RepeatedAttribute extends WrittenAttribute {
  * The attributes that the object has more than once, in its order. MythicMobs keeps one value for
  * each name, in any case, the last: each before it is one of these. Of the names it keeps, it uses
  * one Alias of an attribute alone: each after the first is one, if the Datasets know the attribute.
+ * A name that two attributes have tells of neither, as each can take a name of its own.
  */
-export function repeatedAttributes({ attributes }: ObjectAttributes): RepeatedAttribute[] {
+export function repeatedAttributes({ object, attributes }: ObjectAttributes): RepeatedAttribute[] {
     const last = new Map(attributes.map(({ name }, index) => [name.toLowerCase(), index]));
-    const aliases = new Map<MythicAttribute, string>();
+    const aliases = new Map<MythicAttribute, string[]>();
+    const isOfOne = (name: string) => object.mechanic?.attributesNamed(name).length === 1;
     return attributes.flatMap((written, index) => {
         const { name, attribute } = written;
         if (last.get(name.toLowerCase()) !== index) {
             return [written];
         }
-        const aliasBefore = attribute && aliases.get(attribute);
-        if (attribute && aliasBefore === undefined) {
-            aliases.set(attribute, name);
+        if (!attribute) {
+            return [];
         }
+        const before = aliases.get(attribute) ?? [];
+        aliases.set(attribute, [...before, name]);
+        const aliasBefore = before.length > 0 && isOfOne(name) ? before.find(isOfOne) : undefined;
         return aliasBefore === undefined ? [] : [{ ...written, aliasBefore }];
     });
 }
