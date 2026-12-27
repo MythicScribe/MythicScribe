@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
+import { assertQuick } from '../quick';
 import { shippedComposedEnums, shippedSigns } from '../shippedDatasets';
 import { useDatasets } from '../useDatasets';
 import { type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
@@ -626,6 +627,12 @@ suite('An entry of an inline skill after `<#>`', () => {
             'mechanic:y',
             'mechanic:x',
         ]);
+    });
+
+    test('takes no longer when one row has many', () => {
+        assertQuick(() =>
+            assert.deepStrictEqual(objectsOf(`${' <#> - x{a=1}'.repeat(15_000)} - y `), ['y'])
+        );
     });
 
     test('gives the cursor nothing', () => {

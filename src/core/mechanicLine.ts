@@ -810,8 +810,8 @@ class Reader {
      */
     private endOfCommentedOut(start: number, dash: number): number | undefined {
         const { text } = this;
-        const dashRow = rowStart(text, dash);
-        if (dashRow > start && this.isNewEntry(text.substring(dashRow, rowEnd(text, dashRow)))) {
+        const rowBreak = text.substring(start, dash).indexOf('\n');
+        if (rowBreak !== -1 && this.isNewEntry(text.substring(start + rowBreak + 1, dash + 2))) {
             return undefined;
         }
         let braces = 0;
