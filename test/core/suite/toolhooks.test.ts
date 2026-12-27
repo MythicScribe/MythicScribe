@@ -430,6 +430,25 @@ suite('Tool hooks', () => {
             );
         });
 
+        test('an attribute parameter written twice, in any case, has the last value, as in MythicMobs', () => {
+            useTools([tool('Zzz Sounds', play)]);
+
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{s=a|.b;v=1;V=2;v=3}'), [
+                `https://zzz.example/?sound=a.b&vol=3&${HOVER_TAGS}`,
+            ]);
+        });
+
+        test('of an attribute parameter written by two Aliases, the one written first has the value, its last', () => {
+            useTools([tool('Zzz Sounds', play)]);
+
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{s=a|.b;v=1;volume=2;v=3}'), [
+                `https://zzz.example/?sound=a.b&vol=3&${HOVER_TAGS}`,
+            ]);
+            assert.deepStrictEqual(urlsAt('Sword:\n  Skills:\n  - zzzm{s=a|.b;volume=2;v=3}'), [
+                `https://zzz.example/?sound=a.b&vol=2&${HOVER_TAGS}`,
+            ]);
+        });
+
         test('an attribute that the line does not write is its default value in the data', () => {
             useTools([tool('Zzz Sounds', play)]);
 

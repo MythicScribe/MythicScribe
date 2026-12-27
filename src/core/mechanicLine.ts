@@ -82,17 +82,25 @@ export interface ObjectAttributes {
 /**
  * The value of an attribute of the object, by any of its names: as written, or else its default
  * value in the Datasets. An object that no Dataset knows has the attributes written by the name,
- * whatever the capital letters.
+ * whatever the capital letters. Of a name written twice, the last value, as MythicMobs keeps one
+ * for each name; of two Aliases, that of the one written first, as no Dataset says which it takes.
  */
 export function attributeValueOf(
     { object, attributes }: ObjectAttributes,
     name: string
 ): string | undefined {
     const known = object.mechanic?.getAttributeByName(name);
-    const written = attributes.find((attribute) =>
-        known ? attribute.attribute === known : attribute.name.toLowerCase() === name.toLowerCase()
+    const first = attributes.find((attribute) =>
+        known ? attribute.attribute === known : isSameName(attribute.name, name)
     );
+    const written =
+        first && attributes.filter((attribute) => isSameName(attribute.name, first.name)).at(-1);
     return written?.value ?? known?.default_value ?? undefined;
+}
+
+/** Whether two names of attributes are one to MythicMobs: whatever their capital letters. */
+function isSameName(name: string, other: string): boolean {
+    return name.toLowerCase() === other.toLowerCase();
 }
 
 /** What is at a place of a mechanic line. */
