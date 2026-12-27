@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 
 import { splitCursor } from '../cursorMarker';
-import { shippedComposedEnums } from '../shippedDatasets';
+import { shippedComposedEnums, shippedSigns } from '../shippedDatasets';
 import { useDatasets } from '../useDatasets';
 import { type ObjectTypeId } from '../../../src/core/datasets/objectTypes';
 import type { Attribute } from '../../../src/core/datasets/types/Attribute';
@@ -9,6 +9,7 @@ import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { Mechanic } from '../../../src/core/datasets/types/Mechanic';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import {
+    fileTextOf,
     keysOfLines,
     linesOfKeys,
     MechanicLineHere,
@@ -49,6 +50,21 @@ function read(textWithCursor: string): string {
         default:
             return here.on;
     }
+}
+
+/**
+ * Every object of the Mechanic lines of a text, in its order, as `condition:day`. Each has its own
+ * name at its place in the text.
+ */
+function objectsIn(text: string): string[] {
+    const lineKeys = (lines: ObjectTypeId) =>
+        Object.keys(linesOfKey).filter((key) => linesOfKey[key] === lines);
+    return fileTextOf(text, { lineKeys }, new NodeStore()).objects.map(
+        ({ type, name, start, end }) => {
+            assert.strictEqual(text.substring(start, end), name);
+            return `${type}:${name}`;
+        }
+    );
 }
 
 /**
@@ -232,6 +248,95 @@ suite('Reading a mechanic line', () => {
                 'mechanic:skill',
                 'targeter:PIR',
             ]);
+        });
+    });
+
+    suite('Conditions in a group after a sign', () => {
+        test('are conditions, whatever the sign, and the sign alone is no object', () => {
+            const signs = shippedSigns('condition');
+            assert.ok(signs.length > 0);
+            for (const sign of signs) {
+                for (const group of ['(day && night)', '( day||night )', '((day) && (night))']) {
+                    assert.deepStrictEqual(
+                        objectsIn(`Skills:\n- damage{a=1} @Self ${sign}${group}`),
+                        ['mechanic:damage', 'targeter:Self', 'condition:day', 'condition:night'],
+                        sign + group
+                    );
+                }
+            }
+            assert.deepStrictEqual(objectsIn('Skills:\n- damage ?~(day)'), [
+                'mechanic:damage',
+                'condition:day',
+            ]);
+        });
+
+        test('after the closing bracket, the line goes on', () => {
+            assert.deepStrictEqual(
+                objectsIn('Skills:\n- damage ?(day{x=1} && (night || day)) @Self junk ?incombat'),
+                [
+                    'mechanic:damage',
+                    'condition:day',
+                    'condition:night',
+                    'condition:day',
+                    'targeter:Self',
+                    'condition:incombat',
+                ]
+            );
+            assert.strictEqual(read('Skills:\n- damage ?(day) ju|nk'), 'line');
+        });
+
+        test('have their attributes', () => {
+            assert.strictEqual(
+                read('Skills:\n- damage ?(incombat && health{inclu|sive=true})'),
+                'attribute condition:health.inclusive'
+            );
+        });
+
+        test('in an inline skill, up to the next entry', () => {
+            const entry = (group: string) =>
+                objectsIn(`Skills:\n- skill{foo=[ - damage{a=1} ?${group} - heal{a=1} ]} @Self`);
+            const expected = (...conditions: string[]) => [
+                'mechanic:skill',
+                'mechanic:damage',
+                ...conditions,
+                'mechanic:heal',
+                'targeter:Self',
+            ];
+            assert.deepStrictEqual(
+                entry('(day && night)'),
+                expected('condition:day', 'condition:night')
+            );
+            // One that is not closed ends with its entry.
+            assert.deepStrictEqual(entry('(day'), expected('condition:day'));
+        });
+
+        test('one that is not closed ends with its line', () => {
+            assert.deepStrictEqual(objectsIn('Skills:\n- damage ?(day &&\n- heal'), [
+                'mechanic:damage',
+                'condition:day',
+                'mechanic:heal',
+            ]);
+        });
+
+        test('start with no sign: `!night` is a name', () => {
+            assert.deepStrictEqual(objectsIn('Skills:\n- damage ?(!night || ?day)'), [
+                'mechanic:damage',
+                'condition:!night',
+                'condition:?day',
+            ]);
+        });
+
+        test('a group in a list of conditions holds conditions, and the signs count in it', () => {
+            assert.deepStrictEqual(
+                objectsIn('Conditions:\n- ( day && (night{x=1} || !day) ) true\n- (day @Self)'),
+                [
+                    'condition:day',
+                    'condition:night',
+                    'condition:!day',
+                    'condition:day',
+                    'targeter:Self',
+                ]
+            );
         });
     });
 

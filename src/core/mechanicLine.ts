@@ -36,8 +36,10 @@ export interface LineObject {
     name: string;
     /** Unknown for the first word of an entry under a key that holds no mechanic lines. */
     type?: ObjectTypeId;
-    /** What starts it, such as `@`: none for the first word of an entry. */
+    /** What starts it, such as `@`: none for the first word of an entry, or in a group. */
     sign?: Sign;
+    /** The sign of the group that it is in, such as `?` in `?(day && night)`. */
+    groupSign?: Sign;
     /** What the dataset says about it, if it knows the name. */
     mechanic?: MythicMechanic;
     /** The metaskill that a `skill:Name` or `meta:Name` names, as `Name`, Lambda Mechanic or not. */
@@ -127,6 +129,8 @@ export interface MechanicLineHere {
      * cursor, such as the mechanic, the targeter and the conditions.
      */
     objects?: LineObject[];
+    /** In a group, such as `?(day && night)`, but not in the braces there: the sign of the group. */
+    groupSign?: Sign;
 }
 
 /** The prefixes of a mechanic name that calls a metaskill, in lower case. */
@@ -548,6 +552,18 @@ interface ListFrame {
     word?: Word;
     /** The objects of the entry that is read, up to its word. */
     objects: LineObject[];
+    /** The group that the word is in, up to its last `)`. */
+    group?: Group;
+}
+
+/**
+ * A group of conditions after a sign, such as `?(day && (night || raining))`. Its names are of the
+ * sign's Object type, and start with no sign: MythicMobs reads one before the group alone.
+ */
+interface Group {
+    sign: Sign;
+    /** How many of its `(` are not closed yet. */
+    open: number;
 }
 
 /** The braces of an object. */
@@ -723,7 +739,11 @@ class Reader {
             this.stack.push({ kind: 'args', object, written: [] });
             this.tellPart(char, 'attributes');
         } else if (STOPS.has(char)) {
+            const sign = this.groupSignOf(word, frame);
             this.endWord();
+            if (sign) {
+                frame.group = { sign, open: 0 };
+            }
             this.readList(frame, char, end);
         } else {
             word.text += char;
@@ -739,11 +759,25 @@ class Reader {
             this.at = rowEnd(this.text, this.at) - 1;
         } else if (char === '(' || char === '|' || char === '&') {
             frame.expectName = true;
+            if (char === '(' && frame.group) {
+                frame.group.open++;
+            }
+        } else if (char === ')' && frame.group) {
+            this.closeInGroup(frame, frame.group);
         } else if (char === ']' && frame.nested) {
             this.stack.pop();
             this.tellPart(char, 'list');
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
+        }
+    }
+
+    /** Closes a `(` of the group, which ends once none is open. */
+    private closeInGroup(frame: ListFrame, group: Group) {
+        frame.expectName = false;
+        group.open--;
+        if (group.open === 0) {
+            frame.group = undefined;
         }
     }
 
@@ -755,6 +789,7 @@ class Reader {
             this.entryIndent = this.at - rowStart(this.text, this.at);
         }
         frame.objects = [];
+        frame.group = undefined;
         frame.expectName = true;
     }
 
@@ -978,9 +1013,19 @@ class Reader {
      * The object that a word names, by the sign it starts with: in a list, one of those that count
      * in its entries, in a value one of those that count there. In a list, a word without one names
      * an object of the list's type where a name is expected, or before braces. The number that
-     * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority.
+     * starts an entry of AI goals or AI targets, such as `- 1 meleeattack`, is its priority. The
+     * sign of a group names none.
      */
     private objectOf(word: Word, list?: ListFrame): LineObject | undefined {
+        if (list?.group) {
+            const { sign } = list.group;
+            return this.startsEntry(word, list)
+                ? { ...this.objectNamed(word.text, word.start, sign.type), groupSign: sign }
+                : undefined;
+        }
+        if (list && this.groupSignOf(word, list)) {
+            return undefined;
+        }
         const { objectTypes } = datasetsInUse();
         const sign = signOf(
             word.text,
@@ -993,6 +1038,19 @@ class Reader {
         }
         const name = word.text.substring(sign.sign.length);
         return { ...this.objectNamed(name, word.start + sign.sign.length, sign.type), sign };
+    }
+
+    /**
+     * The sign that a word is, if a group follows it, as the `?` of `?(day && night)`: one of a
+     * condition, as MythicMobs has no group of another Object type.
+     */
+    private groupSignOf(word: Word, list: ListFrame): Sign | undefined {
+        if (list.group || this.text[word.start + word.text.length] !== '(') {
+            return undefined;
+        }
+        return datasetsInUse()
+            .objectTypes.signsInEntry(list.type)
+            .find(({ sign, type }) => type === 'condition' && sign === word.text);
     }
 
     /** Whether a word without a sign is the name of an object in its list. */
@@ -1030,9 +1088,11 @@ class Reader {
         if (frame.kind === 'list') {
             const object = frame.word
                 ? frame.word.start <= offset && this.objectOf(frame.word, frame)
-                : frame.expectName && this.objectNamed('', offset, frame.type);
+                : frame.expectName &&
+                  this.objectNamed('', offset, frame.group?.sign.type ?? frame.type);
             const about = {
                 objects: [...frame.objects],
+                ...(frame.group && { groupSign: frame.group.sign }),
                 ...(frame.nested && { list: { type: frame.type, attribute: frame.attribute } }),
             };
             return object ? { on: 'object', object, ...about } : { on: 'line', ...about };

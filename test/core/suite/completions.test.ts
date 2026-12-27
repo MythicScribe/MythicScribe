@@ -685,6 +685,50 @@ suite('Completions', () => {
         test('in a list of conditions, nothing', () => {
             assertOffered(conditions('incombat ?'), { trigger: '?' }, []);
         });
+
+        suite('in a group', () => {
+            const OPEN = again('(', '( $0 )');
+            const CLOSE = again(')', ') $0');
+            const AFTER_CONDITION = [
+                again('&&', '&& $0'),
+                again('||', '|| $0'),
+                again('cast', 'cast $0'),
+                again('true', 'true $0'),
+            ];
+
+            test('after a bracket or an operator, the conditions and the brackets', () => {
+                const expected = [OPEN, CLOSE, ...CONDITIONS];
+                for (const sign of shippedSigns('condition')) {
+                    assertOffered(skills(`damage ${sign}(`), { trigger: '(' }, expected);
+                }
+                assertOffered(skills('damage ?('), {}, expected);
+                assertOffered(skills('damage ?( '), { trigger: ' ' }, expected);
+                assertOffered(skills('damage ?(incombat && '), { trigger: ' ' }, expected);
+                assertOffered(skills('damage ?(incombat && ('), { trigger: '(' }, expected);
+                assertOffered(skills('skill{s=[ - damage ?('), { trigger: '(' }, expected);
+            });
+
+            test('on typing the first letter of an operator, nothing', () => {
+                assertOffered(skills('damage ?(incombat &'), { trigger: '&' }, []);
+            });
+
+            test('asked in a name, the conditions', () => {
+                assertOffered(skills('damage ?(inc'), {}, CONDITIONS);
+            });
+
+            test('after a condition, the actions and the operators, and no sign', () => {
+                assertOffered(skills('damage ?(incombat '), { trigger: ' ' }, AFTER_CONDITION);
+                assertOffered(skills('damage ?((incombat) '), { trigger: ' ' }, AFTER_CONDITION);
+            });
+
+            test('after the group, what follows an inline condition', () => {
+                assertOffered(skills('damage ?(incombat) '), { trigger: ' ' }, [again('?')]);
+                assertOffered(skills('damage ?(incombat) ?'), { trigger: '?' }, [
+                    ...restOf('?'),
+                    ...CONDITIONS,
+                ]);
+            });
+        });
     });
 
     suite('Metaskills', () => {

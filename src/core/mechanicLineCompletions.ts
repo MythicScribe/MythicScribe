@@ -205,7 +205,7 @@ const nextOfLine: Part = {
     triggers: [' '],
     offer(request) {
         const here = request.here;
-        if (!here?.lines || request.charsBefore(1) !== ' ') {
+        if (!here?.lines || here.groupSign || request.charsBefore(1) !== ' ') {
             return undefined;
         }
         const objects = here.on === 'line' ? (here.objects ?? []) : [];
@@ -213,7 +213,7 @@ const nextOfLine: Part = {
             return undefined;
         }
         const { objectTypes } = datasetsInUse();
-        const following = objects.flatMap(({ sign }) => sign?.type ?? []);
+        const following = objects.flatMap(({ sign, groupSign }) => (sign ?? groupSign)?.type ?? []);
         const isOffered = (type: ObjectTypeId) =>
             (!objectTypes.isOnce(type) ||
                 following.every((other) => objectTypes.isOnce(other) && other !== type)) &&
@@ -259,27 +259,54 @@ const conditionsOfLine: Part = {
         if (charsBefore.length === 0 || charsBefore[1] === '{') {
             return undefined;
         }
-        const word = lastWord(request.before);
-        const { conditionActions, enums } = datasetsInUse();
-        if (conditionActions.has(word)) {
-            const argument = conditionActions.argumentEnum(word);
-            const castsMetaskill = !!argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
-            return castsMetaskill ? metaskills(' $0', request.nodes) : operators();
-        }
         if (['- ', '( ', '| ', '& '].includes(charsBefore)) {
             return [...brackets(request.row), ...objectsOf('condition', request.nodes)];
         }
-        if ([') ', '} '].includes(charsBefore) || endsWithCondition(request.before)) {
-            return [
-                ...datasetsInUse()
-                    .conditionActions.names()
-                    .map((action) => snippet(action, `${action} $0`)),
-                ...operators(),
-            ];
-        }
-        return undefined;
+        return afterCondition(request);
     },
 };
+
+/**
+ * The same grammar in a group after a sign on another line, such as `?(incombat && onground)`: also
+ * right after a bracket, and over what is written of the name of a condition.
+ */
+const conditionsOfGroup: Part = {
+    triggers: [' ', '('],
+    offer(request) {
+        const { here, offset, nodes } = request;
+        if (!here?.groupSign || !here.lines || here.lines === 'condition') {
+            return undefined;
+        }
+        if (here.on !== 'object' || !here.object) {
+            return afterCondition(request);
+        }
+        const conditions = objectsOf(here.groupSign.type, nodes);
+        return here.object.start < offset
+            ? overName(conditions, request, here.object.start)
+            : [...brackets(request.row), ...conditions];
+    },
+};
+
+/**
+ * After a condition and a space, the actions and the operators; after an action, the operators, or
+ * the metaskill that it takes.
+ */
+function afterCondition({ before, nodes }: Request): CompletionItem[] | undefined {
+    const word = lastWord(before);
+    const { conditionActions, enums } = datasetsInUse();
+    if (conditionActions.has(word)) {
+        const argument = conditionActions.argumentEnum(word);
+        const castsMetaskill = !!argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
+        return castsMetaskill ? metaskills(' $0', nodes) : operators();
+    }
+    if (/[)}] $/.test(before) || endsWithCondition(before)) {
+        return [
+            ...conditionActions.names().map((action) => snippet(action, `${action} $0`)),
+            ...operators(),
+        ];
+    }
+    return undefined;
+}
 
 /** The last word of a text, between blanks. */
 function lastWord(text: string): string {
@@ -567,6 +594,7 @@ export function doubledSemicolonAt(
 const parts: Part[] = [
     objectsOfLine,
     conditionsOfLine,
+    conditionsOfGroup,
     nextOfLine,
     objectsOfSign,
     inlineList,

@@ -187,6 +187,7 @@ The Object types of the built-in Datasets and of every Custom dataset are built 
 A Custom dataset can add a type, and signs and followers to any; a sign that another type has, or of a character that no sign can have, is left out and logged.
 A Mechanic line counts the signs of the types that its own type's `followedBy` names; where the Datasets say nothing of what follows, every sign counts: in an entry of a type with no `followedBy`, and in a list of no known type.
 Completions offer none of them in the first; in the second, where it is a list in a value, they offer those that can follow the type of the line around it, and under a key that holds no lines, none.
+In a group after the sign of a condition, as `?(day && night)`, no sign counts: each name there is a condition (`Group` in `mechanicLine.ts`).
 
 ### What a Custom dataset merges into or replaces: `schemaDatasets.ts`, `wikiSources.ts`, `externalTools.ts`
 

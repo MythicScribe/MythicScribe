@@ -19,7 +19,7 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `duplicate-key` | A key written twice in the same section, such as two `Options` in one mob, or two mobs of one name in a file |
 | `missing-node` | A name of a mob, item, metaskill, template or the like that no file defines |
 | `name-case` | A name written with other capital letters than where it is defined, of a kind whose plugin ignores them, such as a reagent |
-| `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition (also after a `?`), AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]` |
+| `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition (also after a `?`, or in a group such as `?(day && night)`), AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]` |
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 
 Set a Check to `off` to hide its problems; a Check that you do not name keeps its default level. Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
