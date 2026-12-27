@@ -490,6 +490,21 @@ function commentsOf(text: string, from = 0, to = text.length): TextPlace[] {
     return comments;
 }
 
+/** Where a comment starts on the row of the offset, at it or after, by the text without its comments. */
+export function commentAfter(text: string, blanked: string, offset: number): number | undefined {
+    const end = rowEnd(text, offset);
+    for (
+        let at = text.indexOf('#', offset);
+        at !== -1 && at < end;
+        at = text.indexOf('#', at + 1)
+    ) {
+        if (blanked[at] !== '#') {
+            return at;
+        }
+    }
+    return undefined;
+}
+
 /** Whether the offset opens a comment row: just after its `#`, or one space or tab after it. */
 export function opensCommentRow(text: string, offset: number): boolean {
     const hash = text[offset - 1] === '#' ? offset - 1 : offset - 2;

@@ -739,6 +739,42 @@ suite('dropped-text', () => {
             assert.deepStrictEqual(quotes('- |', '    message{m="Wave #1"}', '    @self'), []);
         });
 
+        test('whose partner a ` #` hides says that a comment starts there', () => {
+            /** What the message of the one Finding of a line says, but for its first words. */
+            const saysOf = (...lines: string[]) => {
+                const [{ message }, ...others] = findingsOf(textOf('Skills', ...lines));
+                assert.deepStrictEqual(others, []);
+                return message.replace(/^This `["']` has no partner, /, '');
+            };
+            const cut = (repair: string) =>
+                'as the ` #` after it starts a comment, so MythicMobs reads the rest of the line ' +
+                `as a text. Put the whole entry in ${repair}, or write no blank before the \`#\`.`;
+            assert.strictEqual(saysOf('- message{m="Wave #1 starts"} @self'), cut("`'`"));
+            assert.strictEqual(saysOf("- message{m='Wave #1 starts'} @self"), cut('`"`'));
+            assert.strictEqual(
+                saysOf('- message{', '    m="Wave #1 starts"}', '  @self'),
+                cut("`'`")
+            );
+            // The quotes in the entry are written as those around it want them.
+            assert.strictEqual(
+                saysOf(`- message{m="It's #1"} @self`),
+                cut("`'`, with `''` for each `'` in it")
+            );
+            assert.strictEqual(
+                saysOf(`- message{x="a";m='Wave #1'} @self`),
+                cut('`"`, with `\\"` for each `"` in it')
+            );
+            // Here the comment is one that the author wants, or has no partner of the quote.
+            for (const line of [
+                "- message{m=don't} @self # it's one",
+                '- message{m="Wave #1 starts',
+                `- "message{m=don't} @self" # it's`,
+                `- 'message{m="Hi} @self' # "a"`,
+            ]) {
+                assert.match(saysOf(line), /^so MythicMobs .* (Close it|Put the text in)/, line);
+            }
+        });
+
         test('in an inline list, or on a line over several rows, is one', () => {
             assert.deepStrictEqual(
                 quotes("- skill{s=[ - message{m=don't} @self - heal{a=1} ]} @target"),

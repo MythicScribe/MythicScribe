@@ -14,6 +14,7 @@ import {
     blankPlaces,
     blankQuotesOfEntries,
     blanksReadBefore,
+    commentAfter,
     endOfSpaces,
     lineStarts,
     type NodePlace,
@@ -511,14 +512,34 @@ function droppedForQuotes(
         const written = quote === '"' ? '\\"' : '"';
         return quotesRead(line, quote)
             .lone.filter((lone) => line.substring(lone.end).trim() !== '')
-            .map((lone) =>
-                droppedForQuote(
-                    { start: entry.start + lone.start, end: entry.start + lone.end },
-                    line[lone.start] === '"' ? '"' : "'",
-                    written
-                )
-            );
+            .map((lone) => {
+                const kind = line[lone.start] === '"' ? '"' : "'";
+                const place = { start: entry.start + lone.start, end: entry.start + lone.end };
+                const cutEnd = quote ? undefined : endOfCutText(text, blanked, place.end, kind);
+                const cutEntry =
+                    cutEnd === undefined ? undefined : text.substring(entry.start, cutEnd);
+                return droppedForQuote(place, kind, written, cutEntry);
+            });
     });
+}
+
+/**
+ * Where the row of a quote with no partner ends, if a comment starts on it that has one: the author
+ * takes the ` #` for a part of the text. Not after a `}`, where the text has ended.
+ */
+function endOfCutText(
+    text: string,
+    blanked: string,
+    from: number,
+    quote: string
+): number | undefined {
+    const comment = commentAfter(text, blanked, from);
+    const end = rowEnd(text, from);
+    return comment !== undefined &&
+        !text.substring(from, comment).includes('}') &&
+        text.substring(comment, end).includes(quote)
+        ? end
+        : undefined;
 }
 
 /** Whether a row starts an entry whose dash is no deeper than the indent. */

@@ -60,7 +60,7 @@ Skills:
 - message{m=don<&sq>t} @self
 ```
 
-Put a text with a `'` in `"`, as in the third line, or write `<&sq>`, and `<&dq>` for a `"`. MythicMobs pairs up the `"` of the whole line first, inline skills included, then each `'` that is in none of those texts. So `message{m=don't;x=it's}` has no entry, though its two `'` make one text of all that is between them. The quotes around a whole entry, as in `- 'message{m="Hi"} @self'`, do not count. This also goes for the lines of AI goals and AI targets, but not for consume effects, where a quote is a letter.
+Put a text with a `'` in `"`, as in the third line, or write `<&sq>`, and `<&dq>` for a `"`. MythicMobs pairs up the `"` of the whole line first, inline skills included, then each `'` that is in none of those texts. So `message{m=don't;x=it's}` has no entry, though its two `'` make one text of all that is between them. The quotes around a whole entry, as in `- 'message{m="Hi"} @self'`, do not count. This also goes for the lines of AI goals and AI targets, but not for consume effects, where a quote is a letter. In `- message{m="Wave #1 starts"} @self` the ` #` starts a comment, as in all of YAML, so the `"` before it has no partner: put the whole entry in quotes, as in `- 'message{m="Wave #1 starts"} @self'`, or write no space before the `#`.
 
 It shows on five more spellings:
 

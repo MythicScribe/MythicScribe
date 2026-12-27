@@ -59,24 +59,35 @@ export function pairsQuotes(type: ObjectTypeId | undefined): boolean {
 
 /**
  * What a quote with no partner makes MythicMobs drop. `written`: how a `"` is written on the line,
- * as a `\"` in an entry in the `"` of YAML.
+ * as a `\"` in an entry in the `"` of YAML. `cutEntry`: where its partner is in a comment that starts
+ * in its text, the entry with that comment.
  */
 export function droppedForQuote(
     { start, end }: TextPlace,
     quote: '"' | "'",
-    written: string
+    written: string,
+    cutEntry?: string
 ): DroppedText {
+    const why = cutEntry === undefined ? '' : 'as the ` #` after it starts a comment, ';
     const repair =
-        quote === '"'
-            ? 'Close it, or write `<&dq>`.'
-            : `Put the text in \`${written}\`, or write \`<&sq>\`.`;
+        cutEntry !== undefined
+            ? `Put the whole entry in ${otherQuotes(quote, cutEntry)}, or write no blank before the \`#\`.`
+            : quote === '"'
+              ? 'Close it, or write `<&dq>`.'
+              : `Put the text in \`${written}\`, or write \`<&sq>\`.`;
     return {
         start,
         end,
         message:
-            `This \`${quote}\` has no partner, so MythicMobs reads the rest of the line as a text. ` +
-            repair,
+            `This \`${quote}\` has no partner, ${why}so MythicMobs reads the rest of the line as a ` +
+            `text. ${repair}`,
     };
+}
+
+/** The quotes of YAML to put around an entry that has the quote, and how to write those it has. */
+function otherQuotes(quote: '"' | "'", entry: string): string {
+    const [other, written] = quote === '"' ? ["'", "''"] : ['"', '\\"'];
+    return `\`${other}\`${entry.includes(other) ? `, with \`${written}\` for each \`${other}\` in it` : ''}`;
 }
 
 /** A health, such as `>50%`, or a chance. A `<` with a `>` at its end is a placeholder. */
