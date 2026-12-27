@@ -270,9 +270,11 @@ function yamlOf(text: string): {
 /**
  * The tokens of a text, for the composer. SnakeYAML takes the rows inside `[ ]`, `{ }` and quotes
  * at any indent, where the lexer of the package ends the list or the text at a row that is not
- * deeper than its key. `indentNext` is the indent that it asks of the next row: a field that the
- * package keeps to itself, as is `continueScalar`, which finds where a text over several rows goes
- * on. The tests of this module fail if a new version of the package reads them no more.
+ * deeper than its key. Nor does a comment on its own row say how deep the next row must be, where
+ * the lexer takes the column of one such as `#c`. `indentNext` is the indent that it asks of the
+ * next row: a field that the package keeps to itself, as is `continueScalar`, which finds where a
+ * text over several rows goes on. The tests of this module fail if a new version of the package
+ * reads them no more.
  */
 function* tokensOf(text: string, faults: Fault[]): Generator<CST.Token> {
     const lexer = new Lexer();
@@ -288,15 +290,23 @@ function* tokensOf(text: string, faults: Fault[]): Generator<CST.Token> {
     };
     const parser = new Parser();
     let last: CST.TokenType | null = 'newline';
+    let isRowStart = true;
+    /** The `indentNext` at the end of the row above. */
+    let asked = 0;
     for (const source of lexer.lex(text)) {
         // The lexer says `scalar` before the text of a plain or a block scalar, which has no type.
         const type: CST.TokenType | null = last === 'scalar' ? null : CST.tokenType(source);
         if (type === 'flow-seq-start' || type === 'flow-map-start') {
             lexer['indentNext'] = 0;
+        } else if (type === 'newline') {
+            asked = lexer['indentNext'];
+        } else if (type === 'comment' && isRowStart) {
+            lexer['indentNext'] = asked;
         } else if (type === 'space' && last !== null && source.includes('\t')) {
             // SnakeYAML skips a tab only after a plain scalar.
             faults.push({ start: parser.offset + source.indexOf('\t'), reason: TAB_REASON });
         }
+        isRowStart = type === 'newline' || (isRowStart && type === 'space');
         last = type;
         yield* parser.next(source);
     }
