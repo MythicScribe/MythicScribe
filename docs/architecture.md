@@ -41,6 +41,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which segments of a written placeholder name a Node? (also one that no file defines)          | `datasets/ScribePlaceholder.ts`                           |
 | What is in this file: its Nodes, Links, findings and marks?                                   | `mythicnodes/readNodes.ts`                                |
 | What does a Finding of a name that no Dataset knows say, and which name does it suggest?      | `unknownNames.ts`                                         |
+| What does MythicMobs drop of a line with no error, and what does its Finding say?             | `droppedText.ts`, for `droppedTexts` of `fileTextOf`      |
 | What is known of every document, and when is it replaced or forgotten?                        | `mythicnodes/nodeStore.ts`                                |
 | When are the Links of other documents checked again? (a name, its spelling, a `where` Option) | `namesChangedBy` in `mythicnodes/nodeStore.ts`            |
 | Which other documents does an edit or forget read again? (a Lambda Mechanic that changed)     | `changeDocument` in `mythicnodes/nodeStore.ts`            |
@@ -120,6 +121,13 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 ## The values that a Tool hook matches: `toolHookValues` in `toolHooks.ts`
 
 `toolHookValues` in `toolHooks.ts` reads the values that a Tool hook can match, through `findOptionValues` and the `attributes` of the `FileText` it is given (`readNodes` hands on its own, `toolHookLinksAt` makes one at each hover): those of an Option or an attribute whose Enum is named, or that is a Text (the `text` of the Datasets), each with the Text kind of its Option or attribute (their `textKind`, which `convertOption` in `datasets/schemaConversion.ts` and `MythicAttribute` in `datasets/ScribeMechanic.ts` keep, and `readAttribute` and `checkOption` in `datasets/customDatasetParser.ts` check in a Custom dataset: text, a kind that the extension does not know kept as written), a list Option as one value of all its elements, one on each row or in brackets on the key's row (`[a, b]`, read by the `yaml` package); `matchingToolHooks` keeps those of each External tool in use whose `match` matches the value and that `isToolHookShown`, which asks `MythicScribe.toolHooks`, through `toolHookShown` in `settings.ts`, at each hover, by the key `<tool>.<hook>`, else the Tool hook's `shown`.
+
+## What MythicMobs drops of a line: `droppedText.ts`
+
+The Reader in `mechanicLine.ts` hands `WordsOfLine` where each word of an entry starts and where its parentheses are, those in braces and in quotes too, and `fileTextOf` gives what comes of it as its `droppedTexts`, each with its message, which `readNodes` makes the Findings of `dropped-text`.
+A parenthesis in an entry of an inline list counts in that entry and in each line around it, and is one Finding with the words that all of them lose.
+Its partner is one in the same braces, in any order, or for a `(` outside braces, the `)` there that closes it: MythicMobs only counts them, so one of other braces makes it split the line again, but too late.
+Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 

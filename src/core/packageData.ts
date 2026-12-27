@@ -32,6 +32,7 @@ export const Check = [
     'name-case',
     'unknown-name',
     'disabled-plugin-name',
+    'dropped-text',
 ] as const;
 export type Check = (typeof Check)[number];
 
@@ -49,6 +50,8 @@ export const checkDescriptions: Record<Check, string> = {
         'A name on a mechanic line that no dataset knows. `warning` is suggested: MythicMobs rejects an unknown mechanic.',
     'disabled-plugin-name':
         'A name on a mechanic line that only a plugin disabled in `MythicScribe.enabledPlugins` knows. `information` is suggested: you chose to disable the plugin.',
+    'dropped-text':
+        'A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)`.',
 };
 
 /** The levels of a Check, from none to the highest. */
@@ -64,6 +67,7 @@ export const defaultCheckLevels: Record<Check, CheckLevel> = {
     'name-case': 'information',
     'unknown-name': 'warning',
     'disabled-plugin-name': 'information',
+    'dropped-text': 'warning',
 };
 
 /** A kind of mark that `MythicScribe.decorationOptions` turns on, by its name there. */

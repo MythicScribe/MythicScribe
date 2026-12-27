@@ -23,6 +23,13 @@ import {
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
+import {
+    countsParentheses,
+    droppedFor,
+    type DroppedText,
+    type Parenthesis,
+    WordsOfLine,
+} from '@core/droppedText';
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if
@@ -437,6 +444,11 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * `Foo{...}`, is none.
      */
     readonly valueWords: readonly ValueWord[];
+    /**
+     * What makes MythicMobs drop a part of a Mechanic line or of a line of conditions, those of the
+     * lists of a value too, in the order of the text.
+     */
+    readonly droppedTexts: readonly DroppedText[];
 }
 
 /**
@@ -460,6 +472,7 @@ export function fileTextOf<T extends LinesFileType>(
         attributes: [] as ObjectAttributes[],
         listsOfLines: [] as ListOfLines[],
         valueWords: [] as ValueWord[],
+        droppedTexts: [] as DroppedText[],
     };
     const linesOf = linesOfKeys(fileType);
     const ofValues: Listeners = { valueWord: (word) => file.valueWords.push(word) };
@@ -467,6 +480,7 @@ export function fileTextOf<T extends LinesFileType>(
         ...ofValues,
         object: (object) => file.objects.push(object),
         braces: (object) => file.attributes.push(object),
+        dropped: (dropped) => file.droppedTexts.push(dropped),
     };
     const read = (from: number, to: number, lines?: ObjectTypeId) => {
         const reader = new Reader(blanked, from, nodes, lines, lines ? ofLines : ofValues);
@@ -554,6 +568,8 @@ interface ListFrame {
     objects: LineObject[];
     /** The group that the word is in, up to its last `)`. */
     group?: Group;
+    /** The words of the entry that is read, for `Listeners.dropped`. */
+    words?: WordsOfLine;
 }
 
 /**
@@ -609,6 +625,8 @@ interface Listeners {
     valueWord?: (word: ValueWord) => void;
     /** Each part of the line. */
     part?: (part: LinePart) => void;
+    /** What makes MythicMobs drop a part of an entry, once the entry under the key ends. */
+    dropped?: (dropped: DroppedText) => void;
 }
 
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
@@ -617,6 +635,8 @@ class Reader {
     private at: number;
     /** Where the dash of the entry that is read stands. */
     private entryIndent = Infinity;
+    /** The parentheses of the entry under the key that is read, for `Listeners.dropped`. */
+    private parentheses: Parenthesis[] = [];
 
     constructor(
         private readonly text: string,
@@ -675,12 +695,16 @@ class Reader {
         const content = row.trimStart();
         const indent = row.length - content.length;
         if (/^-(\s|$)/.test(content) && indent <= this.entryIndent) {
+            this.endEntry();
             this.stack = [this.rootFrame()];
         }
     }
 
     private read(char: string, end: number) {
         const frame = this.top;
+        if (this.listeners.dropped && (char === '(' || char === ')')) {
+            this.keepParenthesis(char);
+        }
         switch (frame.kind) {
             case 'skip':
                 if (char === frame.closer) {
@@ -701,6 +725,17 @@ class Reader {
                 return this.readArgs(frame, char);
             case 'value':
                 return this.readValue(frame, char);
+        }
+    }
+
+    /** Keeps the parenthesis that is read, for each entry that it is in. */
+    private keepParenthesis(char: Parenthesis['char']) {
+        const parenthesis: Parenthesis = { char, at: this.at, lost: [] };
+        this.parentheses.push(parenthesis);
+        for (const frame of this.stack) {
+            if (frame.kind === 'list') {
+                frame.words?.addParenthesis(parenthesis, frame !== this.top);
+            }
         }
     }
 
@@ -755,9 +790,16 @@ class Reader {
         const next = this.text[this.at + 1];
         if (char === '-' && (this.at + 1 >= end || isSpace(next))) {
             this.startEntry(frame);
-        } else if (startsComment(this.text, this.at)) {
+            return;
+        }
+        if (startsComment(this.text, this.at)) {
             this.at = rowEnd(this.text, this.at) - 1;
-        } else if (char === '(' || char === '|' || char === '&') {
+            return;
+        }
+        if (frame.words && this.startsWord()) {
+            frame.words.addWord(this.at);
+        }
+        if (char === '(' || char === '|' || char === '&') {
             frame.expectName = true;
             if (char === '(' && frame.group) {
                 frame.group.open++;
@@ -765,11 +807,25 @@ class Reader {
         } else if (char === ')' && frame.group) {
             this.closeInGroup(frame, frame.group);
         } else if (char === ']' && frame.nested) {
+            frame.words?.end();
             this.stack.pop();
             this.tellPart(char, 'list');
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
         }
+    }
+
+    /** Whether the character that is read is after a blank that MythicMobs splits a line at. */
+    private startsWord(): boolean {
+        let before = this.at - 1;
+        if (this.text[before] === ' ') {
+            return true;
+        }
+        // YAML reads a row break, with the indent after it, as a space.
+        while (isSpace(this.text[before]) && this.text[before] !== '\n') {
+            before--;
+        }
+        return this.text[before] === '\n';
     }
 
     /** Closes a `(` of the group, which ends once none is open. */
@@ -785,12 +841,30 @@ class Reader {
     private startEntry(frame: ListFrame) {
         if (frame.nested) {
             this.tellPart('-', 'list');
+            frame.words?.end();
         } else {
+            this.endEntry();
             this.entryIndent = this.at - rowStart(this.text, this.at);
         }
         frame.objects = [];
         frame.group = undefined;
         frame.expectName = true;
+        if (this.listeners.dropped && countsParentheses(frame.type)) {
+            const signs = datasetsInUse().objectTypes.signsInEntry(frame.type);
+            frame.words = new WordsOfLine(this.text, frame.type, signs);
+        }
+    }
+
+    /** Ends the entry under the key, with those of the lists in it, and tells what it drops. */
+    private endEntry() {
+        for (const frame of [...this.stack].reverse()) {
+            if (frame.kind === 'list') {
+                frame.words?.end();
+                frame.words = undefined;
+            }
+        }
+        droppedFor(this.parentheses).forEach((dropped) => this.listeners.dropped?.(dropped));
+        this.parentheses = [];
     }
 
     private readArgs(frame: ArgsFrame, char: string) {
@@ -992,6 +1066,7 @@ class Reader {
     /** Ends the word at the end of the reading, which no space or line break ends. */
     finish() {
         this.endWord();
+        this.endEntry();
     }
 
     private endWord() {

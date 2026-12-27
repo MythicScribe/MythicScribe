@@ -158,6 +158,9 @@ export function readNodes(
     const range = rangesOf(text);
     const file = fileTextOf(text, fileType, nodes);
     readUnknownNames(file.objects, range, reading, nodes);
+    for (const { start, end, message } of file.droppedTexts) {
+        reading.findings.push({ check: 'dropped-text', range: range(start, end), message });
+    }
     readRepeatedKeys(text, fileType, range, reading);
     const links = findLinks(file);
     const askedOptions = optionsAskedOf(datasetsInUse().enums, fileType.kind);

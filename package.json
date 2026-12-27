@@ -680,6 +680,17 @@
               ],
               "default": "information",
               "markdownDescription": "A name on a mechanic line that only a plugin disabled in `MythicScribe.enabledPlugins` knows. `information` is suggested: you chose to disable the plugin."
+            },
+            "dropped-text": {
+              "type": "string",
+              "enum": [
+                "off",
+                "information",
+                "warning",
+                "error"
+              ],
+              "default": "warning",
+              "markdownDescription": "A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)`."
             }
           },
           "default": {
@@ -689,7 +700,8 @@
             "missing-node": "warning",
             "name-case": "information",
             "unknown-name": "warning",
-            "disabled-plugin-name": "information"
+            "disabled-plugin-name": "information",
+            "dropped-text": "warning"
           }
         },
         "MythicScribe.colorProviderOptions": {
