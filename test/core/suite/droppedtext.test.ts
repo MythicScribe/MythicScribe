@@ -9,6 +9,7 @@ import { useDatasets } from '../useDatasets';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 const mobsFile = 'file:///w/MythicMobs/Mobs/a.yml';
+const itemsFile = 'file:///w/MythicMobs/Items/a.yml';
 const dropTablesFile = 'file:///w/MythicMobs/DropTables/a.yml';
 
 // The Check `dropped-text`, on the shipped Datasets and a store of plain text.
@@ -619,6 +620,192 @@ suite('dropped-text', () => {
                 on('Conditions', '- day && night{x=:(} true', '- day{x=:(} && night true'),
                 ['&& night{x=:(} true', '&& night true']
             );
+        });
+    });
+
+    suite('a quote with no partner', () => {
+        /** The `dropped-text` Findings on a quote, as their row up to it. */
+        const upToQuotes = (key: string, lines: string[], uri = skillsFile) =>
+            findingsOf(textOf(key, ...lines), uri)
+                .filter((found) => /^["']+$/.test(found.on))
+                .map(({ upTo }) => upTo);
+        const quotes = (...lines: string[]) => upToQuotes('Skills', lines);
+
+        test('is one where something is after it on the line, with how to repair it', () => {
+            assert.deepStrictEqual(findingsOf(textOf('Skills', "- message{m=don't} @self")), [
+                {
+                    on: "'",
+                    upTo: "- message{m=don'",
+                    message:
+                        "This `'` has no partner, so MythicMobs reads the rest of the line as a " +
+                        'text. Put the text in `"`, or write `<&sq>`.',
+                },
+            ]);
+            assert.deepStrictEqual(findingsOf(textOf('Skills', '- message{m="Hi} @self')), [
+                {
+                    on: '"',
+                    upTo: '- message{m="',
+                    message:
+                        'This `"` has no partner, so MythicMobs reads the rest of the line as a ' +
+                        'text. Close it, or write `<&dq>`.',
+                },
+            ]);
+            assert.deepStrictEqual(quotes("- message{m=a} @self ?day{x=it's}"), [
+                "- message{m=a} @self ?day{x=it'",
+            ]);
+        });
+
+        test('is none with a partner anywhere on the line, or with nothing after it', () => {
+            const lines = [
+                `- message{m="don't"} @self`,
+                "- message{m=don't;x=it's} @self",
+                '- message{m=a} @self "',
+                "- message{m=a} @self '  # a comment",
+                `- message{m='a "b" c'} @self`,
+            ];
+            for (const line of lines) {
+                assert.deepStrictEqual(quotes(line), [], line);
+            }
+        });
+
+        test('is at most one of each kind on a line', () => {
+            assert.deepStrictEqual(quotes("- message{m=don't;x='a';y=it's} @self ?day{x=it's}"), [
+                "- message{m=don't;x='a';y=it's} @self ?day{x=it'",
+            ]);
+            assert.deepStrictEqual(quotes(`- message{m=don't;y="b} @self`, "- heal{a=it's}"), [
+                "- message{m=don'",
+                `- message{m=don't;y="`,
+                "- heal{a=it'",
+            ]);
+            // To MythicMobs, a `'` after a `"` with no partner is in its text.
+            assert.deepStrictEqual(quotes(`- message{m="it's} @self`), ['- message{m="']);
+            assert.deepStrictEqual(quotes(`- message{m=don't "it's} @self`), [
+                "- message{m=don'",
+                `- message{m=don't "`,
+            ]);
+        });
+
+        test('counts the quotes of the line that YAML gives', () => {
+            const none = [
+                `- 'message{m="Hi"} @self'`,
+                `- "message{m='Hi'} @self"`,
+                `- "message{m=\\"Hi\\"} @self"  # it's`,
+                `- 'message{m=''Hi''} @self'`,
+            ];
+            for (const line of none) {
+                assert.deepStrictEqual(quotes(line), [], line);
+            }
+            assert.deepStrictEqual(quotes(`- "message{m=don't} @self"`), [`- "message{m=don'`]);
+            assert.deepStrictEqual(quotes(`- 'message{m=don''t} @self'`), [`- 'message{m=don''`]);
+            assert.deepStrictEqual(quotes(`- 'message{m="Hi} @self'`), [`- 'message{m="`]);
+            assert.deepStrictEqual(quotes(`- "message{m=\\"Hi} @self"`), [`- "message{m=\\"`]);
+            // Written as the quotes around the entry take it.
+            const [{ message }] = findingsOf(textOf('Skills', `- "message{m=don't} @self"`));
+            assert.match(message, /Put the text in `\\"`, or write `<&sq>`\.$/);
+        });
+
+        test('in quotes of YAML that close on a later row, counts what is between them', () => {
+            const none = [
+                [`- 'message{m="Hi"}`, `    @self'`],
+                [`- "message{m='Hi'}`, `    @self"`],
+                [`- "message{m=\\"Hi\\"}`, `    @self"`],
+                [`- 'message{m=''Wave`, `    #1''} @self'`],
+                [`- "message{m='Wave #1'}`, `    @self ?day"`],
+                // Not closed yet.
+                [`- 'message{m=don''t}`, `    @self`],
+                [`- "message{m='Hi'}`, `    @self`],
+            ];
+            for (const lines of none) {
+                assert.deepStrictEqual(quotes(...lines), [], lines.join('\n'));
+            }
+            assert.deepStrictEqual(quotes(`- 'message{m=don''t}`, `    @self'`), [
+                `- 'message{m=don''`,
+            ]);
+            assert.deepStrictEqual(quotes(`- "message{m=don't}`, `    @self"`), [
+                `- "message{m=don'`,
+            ]);
+            assert.deepStrictEqual(quotes(`- "message{m=\\"Hi}`, `    @self"`), [
+                `- "message{m=\\"`,
+            ]);
+            assert.deepStrictEqual(quotes(`- "message{m=a}`, `    @self'"`), []);
+        });
+
+        test('in a text after a `>` or a `|` counts as on one row', () => {
+            assert.deepStrictEqual(quotes('- >-', `    message{m="don't"}`, '    @self'), []);
+            assert.deepStrictEqual(quotes('- >-', `    message{m=don't}`, '    @self'), [
+                "message{m=don'",
+            ]);
+            // A ` #` is a part of the text to YAML, and the partner is after it.
+            assert.deepStrictEqual(quotes('- |', '    message{m="Wave #1"}', '    @self'), []);
+        });
+
+        test('in an inline list, or on a line over several rows, is one', () => {
+            assert.deepStrictEqual(
+                quotes("- skill{s=[ - message{m=don't} @self - heal{a=1} ]} @target"),
+                ["- skill{s=[ - message{m=don'"]
+            );
+            assert.deepStrictEqual(
+                quotes(
+                    '- skill{s=[',
+                    "    - message{m=don't} @self  # it's",
+                    '    - heal{a=1} @self',
+                    '  ]}',
+                    '  @target',
+                    '- heal{a=1} @self'
+                ),
+                ["- message{m=don'"]
+            );
+            assert.deepStrictEqual(
+                quotes("- skill{s=[ - message{m=don't} ]}", "- skill{s=[ - message{m=it's} ]}"),
+                ["- skill{s=[ - message{m=don'", "- skill{s=[ - message{m=it'"]
+            );
+            assert.deepStrictEqual(
+                quotes("- message{m='a - b'} @self", "- skill{s=[ - message{m='a'} - heal{a=1} ]}"),
+                []
+            );
+        });
+
+        test('is one on each line that MythicMobs reads so: not on a consume effect', () => {
+            const mobs = (key: string, line: string) => upToQuotes(key, [line], mobsFile);
+            assert.deepStrictEqual(upToQuotes('Conditions', ["- day{x=it's} true"]), [
+                "- day{x=it'",
+            ]);
+            assert.deepStrictEqual(mobs('AIGoalSelectors', "- 1 meleeattack{x=it's} @self"), [
+                "- 1 meleeattack{x=it'",
+            ]);
+            assert.deepStrictEqual(mobs('AITargetSelectors', "- 1 players{x=it's}"), [
+                "- 1 players{x=it'",
+            ]);
+            const item = [
+                'a:',
+                '  Consumable:',
+                '    ConsumeEffects:',
+                "    - potion{type=it's;d=5}",
+            ].join('\n');
+            assert.deepStrictEqual(findingsOf(item, itemsFile), []);
+        });
+
+        test('in a comment, and in a value that is no Mechanic line, is none', () => {
+            assert.deepStrictEqual(
+                quotes("# don't @self", "- message{m=a} # don't @self", "  # it's a", '  @self'),
+                []
+            );
+            const mob = ["Display: Don't look", 'Description:', "- Don't look", 'Options:'];
+            const rows = [...mob, "  Title: it's one"].map((row) => `  ${row}`);
+            assert.deepStrictEqual(
+                findingsOf(['a:', '  Type: ZOMBIE', ...rows].join('\n'), mobsFile),
+                []
+            );
+        });
+
+        test('is silenced by the line comment of the quick fix', () => {
+            const text = textOf('Skills', '- skill{s=[', "    - message{m=don't} @self", '  ]}');
+            assert.strictEqual(findingsOf(text).length, 1);
+            const fix = silenceCheck(text, text.indexOf("'"), 'dropped-text');
+            assert.ok(fix);
+            const fixed = text.substring(0, fix.offset) + fix.text + text.substring(fix.offset);
+            assert.match(fixed, /^ {2}# mythicscribe-disable-next-line dropped-text$/m);
+            assert.deepStrictEqual(findingsOf(fixed), []);
         });
     });
 

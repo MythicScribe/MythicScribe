@@ -13,6 +13,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |
 | What does a scalar say without its quotes (`''` is `'`), or a stretch without its blanks?     | `unquoted`, `trimmedWord` in `textPlaces.ts`              |
 | Is an entry in quotes, which YAML takes away, and what does a stretch of it say?              | `entryInQuotes`, `saidInEntry` in `textPlaces.ts`         |
+| What does YAML read of an entry: without its quotes, on one row or more, and its comments?    | `textOfEntry` in `textPlaces.ts`                          |
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                                |
 | Which values are written under the Options of a text, on the key's row or in its list?        | `findOptionValues` in `schemas/schemaElement.ts`          |
 | Which keys does a section of a file repeat, whatever the Schema?                              | `findRepeatedKeys` in `schemas/schemaElement.ts`          |
@@ -139,7 +140,7 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 ## Texts in quotes on a Mechanic line: `mechanicLine.ts`
 
 A Mechanic line has two kinds of quotes, `"` and `'`, and `quotesOf` pairs them up as MythicMobs does, over the whole line: first each `"` with the next one, then each `'` that is in none of those texts. A line is an entry with all its rows, without its comments. In a text in quotes nothing starts or ends: no object, attribute, entry or value. The Reader finds the texts of all its lines before it reads them (`textsByQuote`), as only its partner makes a `'` a quote.
-A `'` with no partner, as in `m=don't`, is a letter to the Reader, and a `"` with none hides the rest of the line, also while it is typed. MythicMobs loses the rest of the line after either one. `quotesOf` gives them as `lone`.
+A `'` with no partner, as in `m=don't`, is a letter to the Reader, and a `"` with none hides the rest of the line, also while it is typed. MythicMobs loses the rest of the line after either one, which [`dropped-text` reports](#what-mythicmobs-drops-of-a-line-droppedtextts). `quotesOf` gives them as `lone`.
 In an entry in YAML's `'`, a quote of that kind is `''`, and a single `'` is YAML's, also where the entry closes on another row.
 A text in `'` in a word outside braces is a part of the word, as in `skill:'My-Skill'`, where a `"` ends the word.
 
@@ -153,6 +154,7 @@ Its partner is one in the same braces, in any order, or for a `(` outside braces
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 `WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a blank row, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and what follows a `&&` or `||` in no parentheses (`dropRest`): the rest of a line of conditions, and on a Mechanic line the conditions with no sign up to the next word that says something to it, as `&& night` in `?day && night @self`.
 A blank is a space only as `blanksReadBefore` in `textPlaces.ts` says: YAML reads a row break as one, but the break of a blank row stays. A tab or such a break before braces is in the name, so MythicMobs knows no such mechanic, and the Finding says that.
+A quote with no partner is a Finding if something other than blanks follows it on the line (`droppedForQuotes` in `mechanicLine.ts`), one of each kind at most: a `'` after a `"` with no partner is in the text of that one (`loneQuotes`). It counts the quotes of what YAML reads (`textOfEntry`), and not with the texts of the Reader, which keeps the quotes around an entry that closes on a later row. There it gives the same as on one row, and nothing for an entry that does not close, or for one after a `|` or a `>` with a ` #` in it. On the lines of mechanics, conditions, AI goals and AI targets (`pairsQuotes`): in a consume effect, a quote is a letter to MythicMobs.
 Of what `dropRest` drops, `fileTextOf` gives no objects, attributes, `valueWords` or `actionArguments` (`isCut`); `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
 
 ## What a condition casts: `mechanicLine.ts`

@@ -701,7 +701,7 @@
                 "error"
               ],
               "default": "warning",
-              "markdownDescription": "A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)`. `warning` is suggested: the line does less than it says."
+              "markdownDescription": "A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)` or after a quote with no partner. `warning` is suggested: the line does less than it says."
             },
             "style": {
               "type": "string",

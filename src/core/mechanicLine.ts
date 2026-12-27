@@ -22,6 +22,7 @@ import {
     rowsOf,
     rowStart,
     saidInEntry,
+    textOfEntry,
     type TextPlace,
     trimmedWord,
     type Word,
@@ -38,7 +39,9 @@ import {
 import {
     countsParentheses,
     droppedFor,
+    droppedForQuote,
     type DroppedText,
+    pairsQuotes,
     type Parenthesis,
     WordsOfLine,
 } from '@core/droppedText';
@@ -403,9 +406,9 @@ function textsByQuote(text: string, written: string, start: number, end: number)
         return NO_TEXTS;
     }
     const texts = new Map<number, QuotedText>();
-    const addLine = (from: number, to: number) => {
+    for (const { start: from, end: to } of linesIn(text, start, end)) {
         if (!text.substring(from, to).includes("'")) {
-            return;
+            continue;
         }
         const value = from + BEFORE_LINE.exec(written.substring(from, to))![0].length;
         const isInSingle = written[value] === "'";
@@ -417,19 +420,72 @@ function textsByQuote(text: string, written: string, start: number, end: number)
             texts.set(quoted.start, quoted);
             texts.set(inner.end, quoted);
         }
-    };
+    }
+    return texts;
+}
+
+/** The lines from `start` to `end`, where no key is: an entry with all its rows each, but the first. */
+function linesIn(text: string, start: number, end: number): TextPlace[] {
+    const lines: TextPlace[] = [];
     let from = start;
     let indent = Infinity;
     for (let at = rowEnd(text, start) + 1; at < end; at = rowEnd(text, at) + 1) {
         const row = text.substring(at, rowEnd(text, at));
         if (startsEntryWithin(row, indent)) {
-            addLine(from, at);
+            lines.push({ start: from, end: at });
             from = at;
             indent = row.length - row.trimStart().length;
         }
     }
-    addLine(from, end);
-    return texts;
+    lines.push({ start: from, end });
+    return lines;
+}
+
+/**
+ * What each quote with no partner of the lines from `start` to `end` makes MythicMobs drop, in their
+ * order: none where only blanks are after it. YAML's quotes are no part of the line, also where they
+ * close on a later row. `blanked`: the text without its comments.
+ */
+function droppedForQuotes(
+    text: string,
+    blanked: string,
+    start: number,
+    end: number
+): DroppedText[] {
+    return linesIn(blanked, start, end).flatMap((place) => {
+        if (!/["']/.test(blanked.substring(place.start, place.end))) {
+            return [];
+        }
+        const [before] = BEFORE_LINE.exec(text.substring(place.start, place.end))!;
+        const entry = before.includes('-')
+            ? textOfEntry(text, blanked, place.start + before.length, place.end)
+            : undefined;
+        if (!entry) {
+            return [];
+        }
+        const { line, quote } = entry;
+        const written = quote === '"' ? '\\"' : '"';
+        return loneQuotes(line, quote)
+            .filter((lone) => line.substring(lone.end).trim() !== '')
+            .map((lone) =>
+                droppedForQuote(
+                    { start: entry.start + lone.start, end: entry.start + lone.end },
+                    line[lone.start] === '"' ? '"' : "'",
+                    written
+                )
+            );
+    });
+}
+
+/**
+ * The quotes of a Mechanic line with no partner, one of each kind at most. MythicMobs has read what is
+ * after such a `"` as its text before it pairs up the `'`, so none is there.
+ */
+function loneQuotes(line: string, quote: '"' | "'" | undefined): TextPlace[] {
+    const kinds = quote === "'" ? QUOTES_IN_SINGLE : QUOTES;
+    const double = quotesOf(line, kinds.slice(0, 1)).lone;
+    const before = double.length > 0 ? line.substring(0, double[0].start) : line;
+    return [...quotesOf(before, kinds).lone, ...double];
 }
 
 /** Whether a row starts an entry whose dash is no deeper than the indent. */
@@ -915,6 +971,8 @@ class Reader {
     private parentheses: Parenthesis[] = [];
     /** What else MythicMobs drops of the entry, for the same. */
     private dropped: DroppedText[] = [];
+    /** What the quotes of the lines not read to their end yet make it drop, for the same. */
+    private droppedForQuotes: DroppedText[] = [];
     /** The entry that a `<#>` comments out, while it is read: where it ends, and its list. */
     private commentedOut?: { end: number; list: ListFrame };
     /** The texts in quotes of its lines, found before they are read. */
@@ -941,6 +999,9 @@ class Reader {
         this.stack = [this.rootFrame()];
         this.at = start;
         this.texts = textsByQuote(text, written, start, end);
+        if (listeners.dropped && pairsQuotes(lines)) {
+            this.droppedForQuotes = droppedForQuotes(written, text, start, end);
+        }
     }
 
     /** Where the word at the offset ends. */
@@ -1368,7 +1429,9 @@ class Reader {
                 frame.words = undefined;
             }
         }
-        [...this.dropped, ...droppedFor(this.parentheses)]
+        const next = this.droppedForQuotes.findIndex(({ start }) => start >= this.at);
+        const ofQuotes = this.droppedForQuotes.splice(0, next === -1 ? Infinity : next);
+        [...this.dropped, ...droppedFor(this.parentheses), ...ofQuotes]
             .sort((a, b) => a.start - b.start)
             .forEach((dropped) => this.listeners.dropped?.(dropped));
         this.dropped = [];

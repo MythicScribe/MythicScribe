@@ -173,7 +173,10 @@ suite('An entry in quotes', () => {
 
         test('in quotes on a row of an inline list starts one', () => {
             const rows = ['- skill{s=[', `    - 'message{m=Hi #1} @self'`, '    ]} @self'];
-            assert.deepStrictEqual(found(...rows), [`unknown-name on 'message`]);
+            assert.deepStrictEqual(found(...rows), [
+                `unknown-name on 'message`,
+                `dropped-text on '`,
+            ]);
         });
     });
 

@@ -8,7 +8,8 @@
  * splits at no space, so the words there go. So does a word with no space before it, and so do the
  * braces that a blank parts from their mechanic. It cuts an inline list at each `-` outside braces
  * and quotes, and reads `&&` and `||` in parentheses only: one with none ends a line of conditions,
- * and is a word that says nothing on a Mechanic line, as is a condition after it.
+ * and is a word that says nothing on a Mechanic line, as is a condition after it. Before all that it
+ * pairs up the quotes of the line, and takes all that is after one with no partner for a text.
  */
 import type { ObjectTypeId, Sign } from './datasets/objectTypes';
 import { blanksReadBefore, type TextPlace, type Word } from './textPlaces';
@@ -49,6 +50,33 @@ export function droppedFor(parentheses: readonly Parenthesis[]): DroppedText[] {
                     `${repair}, or remove it: quotes do not help.`,
             };
         });
+}
+
+/** The Object types whose lines MythicMobs pairs up the quotes of: to any other, one is a letter. */
+export function pairsQuotes(type: ObjectTypeId | undefined): boolean {
+    return countsParentheses(type) || type === 'aigoal' || type === 'aitarget';
+}
+
+/**
+ * What a quote with no partner makes MythicMobs drop. `written`: how a `"` is written on the line,
+ * as a `\"` in an entry in the `"` of YAML.
+ */
+export function droppedForQuote(
+    { start, end }: TextPlace,
+    quote: '"' | "'",
+    written: string
+): DroppedText {
+    const repair =
+        quote === '"'
+            ? 'Close it, or write `<&dq>`.'
+            : `Put the text in \`${written}\`, or write \`<&sq>\`.`;
+    return {
+        start,
+        end,
+        message:
+            `This \`${quote}\` has no partner, so MythicMobs reads the rest of the line as a text. ` +
+            repair,
+    };
 }
 
 /** A health, such as `>50%`, or a chance. A `<` with a `>` at its end is a placeholder. */

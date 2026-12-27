@@ -362,6 +362,50 @@ export function saidInEntry(text: string, offset: number, written: string): stri
         : written.replace(/\\(["\\])/g, '$1');
 }
 
+/** A scalar in quotes over any rows, from where it starts. */
+const OVER_ROWS = /"(?:[^"\\]|\\[^])*"|'(?:[^']|'')*'(?!')/y;
+
+/** What starts a text after a `|` or a `>`, up to the end of its row. */
+const BLOCK_START = /[|>][-+\d]*[ \t]*(?:#[^\r\n]*)?\r?\n/y;
+
+/** The text of an entry, without the quotes around all of it, and where it starts. */
+interface TextOfEntry {
+    line: string;
+    start: number;
+    /** The quotes around it, on one row or more: in `'`, a `''` in it is a `'`, in `"` a `\"` a `"`. */
+    quote?: '"' | "'";
+}
+
+/**
+ * The text that YAML reads of an entry, from its first character to the end of its rows, as written
+ * but for its comments. `blanked`: the text without those (`blankComments`), which takes a ` #` for one
+ * in quotes over several rows and after a `|` or a `>` too. So it is not asked about the first, and an
+ * entry of the second with a ` #` gives undefined, as does one whose quotes do not close.
+ */
+export function textOfEntry(
+    text: string,
+    blanked: string,
+    start: number,
+    end: number
+): TextOfEntry | undefined {
+    const quote = text[start];
+    if (quote === '"' || quote === "'") {
+        OVER_ROWS.lastIndex = start;
+        const scalar = OVER_ROWS.exec(text.substring(0, end))?.[0];
+        return scalar === undefined
+            ? undefined
+            : { line: scalar.slice(1, -1), start: start + 1, quote };
+    }
+    BLOCK_START.lastIndex = start;
+    if (BLOCK_START.test(text)) {
+        const from = BLOCK_START.lastIndex;
+        if (blanked.substring(from, end) !== text.substring(from, end)) {
+            return undefined;
+        }
+    }
+    return { line: blanked.substring(start, end), start };
+}
+
 // --- Comments ---
 
 /**

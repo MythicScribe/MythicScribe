@@ -55,7 +55,7 @@ export const checkDescriptions: Record<Check, string> = {
     'duplicate-attribute':
         'An attribute written twice in the same braces on a mechanic line, by one name or by two of its aliases, such as `m` in `message{m=a;m=b}`. `warning` is suggested: MythicMobs uses only one of them.',
     'dropped-text':
-        'A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)`. `warning` is suggested: the line does less than it says.',
+        'A part of a line that MythicMobs drops with no error, such as the targeter after a `(` with no `)` or after a quote with no partner. `warning` is suggested: the line does less than it says.',
     style: 'A spelling that MythicMobs accepts but that is bad practice, such as a `-` with no space after it. `information` is suggested: the line works.',
 };
 
