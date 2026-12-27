@@ -17,12 +17,16 @@ suite('Links in the editor', () => {
     const global = vscode.ConfigurationTarget.Global;
     const settings = () => vscode.workspace.getConfiguration('MythicScribe');
 
-    async function open(file: string, text: string): Promise<vscode.TextDocument> {
+    async function open(
+        file: string,
+        text: string,
+        column?: vscode.ViewColumn
+    ): Promise<vscode.TextDocument> {
         const document = await vscode.workspace.openTextDocument(
             vscode.Uri.file(path.join(root, file))
         );
-        const editor = await vscode.window.showTextDocument(document);
-        // The extension's commands, such as the CodeLens's, edit the active editor.
+        const editor = await vscode.window.showTextDocument(document, column);
+        // The extension switches a document to MythicScript when its editor becomes the active one.
         await waitFor(
             `${file} to be the active editor`,
             () => vscode.window.activeTextEditor?.document.uri.toString(),
@@ -132,7 +136,7 @@ suite('Links in the editor', () => {
         test('a condition action is a whole word (B16)', async () => {
             const text =
                 'Tgt:\n  Skills:\n  - delay 1\nA:\n  Conditions:\n' +
-                '  - incombat true cast Tgt\n  - incombat true recast Tgt\n';
+                '  - incombat 5 cast Tgt\n  - incombat 5 recast Tgt\n';
             const document = await scanned(SKILL, text, 'Tgt', 1);
             assert.deepStrictEqual(await targets(document, find(document, 'Tgt', 2)), []);
         });
@@ -176,6 +180,42 @@ suite('Links in the editor', () => {
             );
             assert.strictEqual(written, '# @mechanic  ');
             assert.match(document.lineAt(6).text, /^# @param \{ParameterType\} who /);
+        });
+
+        test('the CodeLens documents its own metaskill while another editor is active', async () => {
+            const skill = await open(SKILL, 'Ask:\n  Skills:\n  - message{m=<skill.who>}\n');
+            const [lens] = await waitFor(
+                'the CodeLens of the metaskill',
+                () =>
+                    vscode.commands.executeCommand<vscode.CodeLens[]>(
+                        'vscode.executeCodeLensProvider',
+                        skill.uri
+                    ),
+                (lenses) => lenses.length > 0
+            );
+            const mobText = 'Zed:\n  Health: 1\n';
+            const mob = await open(MOB, mobText, vscode.ViewColumn.Two);
+            try {
+                await vscode.commands.executeCommand(
+                    lens.command!.command,
+                    ...lens.command!.arguments!
+                );
+                const written = await waitFor(
+                    'the documentation to be written above `Ask:`',
+                    () => skill.lineAt(0).text,
+                    (line) => line !== 'Ask:'
+                );
+                assert.strictEqual(written, '# @mechanic  ');
+                assert.strictEqual(mob.getText(), mobText);
+            } finally {
+                // Left open, the second column can stay active in the tests after this one, as
+                // the side-by-side test of filetypeofdocument.test.ts says.
+                await vscode.window.tabGroups.close(
+                    vscode.window.tabGroups.all.filter(
+                        ({ viewColumn }) => viewColumn !== vscode.ViewColumn.One
+                    )
+                );
+            }
         });
 
         test('Go to Definition lists each file that defines the name', async () => {
