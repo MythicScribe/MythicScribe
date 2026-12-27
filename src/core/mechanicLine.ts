@@ -387,6 +387,21 @@ export function quotedTexts(line: string): TextPlace[] {
     return quotesOf(line, QUOTES_OF_LAYOUT).texts;
 }
 
+/**
+ * The quotes of a Mechanic line as MythicMobs reads it, in an entry in the quotes of YAML, if it is in
+ * some. What is after a `"` with no partner is the text of that one before the `'` are paired up, so
+ * none is there.
+ */
+function quotesRead(line: string, around: '"' | "'" | undefined): LineQuotes {
+    const kinds = around === "'" ? QUOTES_IN_SINGLE : QUOTES;
+    const [double] = quotesOf(line, kinds.slice(0, 1)).lone;
+    if (!double) {
+        return quotesOf(line, kinds);
+    }
+    const before = quotesOf(line.substring(0, double.start), kinds);
+    return { texts: before.texts, lone: [...before.lone, double] };
+}
+
 /** The texts in quotes of the lines of a stretch that have a `'`, by where their two quotes start. */
 type TextsByQuote = ReadonlyMap<number, QuotedText>;
 
@@ -414,7 +429,7 @@ function textsByQuote(text: string, written: string, start: number, end: number)
         const isInSingle = written[value] === "'";
         const first = isInSingle ? value + 1 : from;
         const line = text.substring(first, to);
-        for (const found of quotesOf(line, isInSingle ? QUOTES_IN_SINGLE : QUOTES).texts) {
+        for (const found of quotesRead(line, isInSingle ? "'" : undefined).texts) {
             const inner = { start: first + found.inner.start, end: first + found.inner.end };
             const quoted = { start: first + found.start, end: first + found.end, inner };
             texts.set(quoted.start, quoted);
@@ -488,8 +503,8 @@ function droppedForQuotes(
         }
         const { line, quote } = entry;
         const written = quote === '"' ? '\\"' : '"';
-        return loneQuotes(line, quote)
-            .filter((lone) => line.substring(lone.end).trim() !== '')
+        return quotesRead(line, quote)
+            .lone.filter((lone) => line.substring(lone.end).trim() !== '')
             .map((lone) =>
                 droppedForQuote(
                     { start: entry.start + lone.start, end: entry.start + lone.end },
@@ -498,17 +513,6 @@ function droppedForQuotes(
                 )
             );
     });
-}
-
-/**
- * The quotes of a Mechanic line with no partner, one of each kind at most. MythicMobs has read what is
- * after such a `"` as its text before it pairs up the `'`, so none is there.
- */
-function loneQuotes(line: string, quote: '"' | "'" | undefined): TextPlace[] {
-    const kinds = quote === "'" ? QUOTES_IN_SINGLE : QUOTES;
-    const double = quotesOf(line, kinds.slice(0, 1)).lone;
-    const before = double.length > 0 ? line.substring(0, double[0].start) : line;
-    return [...quotesOf(before, kinds).lone, ...double];
 }
 
 /** Whether a row starts an entry whose dash is no deeper than the indent. */

@@ -91,7 +91,7 @@ suite('duplicate-attribute', () => {
     });
 
     test('one in a text in quotes is no name', () => {
-        for (const line of [`{m='a;m=b'}`, `{m="a;m=b"}`, `{m=don't;m=it's}`]) {
+        for (const line of [`{m='a;m=b'}`, `{m="a;m=b"}`, `{m=don't;m=it's}`, `{m='a "b' c;m=1}`]) {
             assert.deepStrictEqual(findings(`- zzzmessage${line}`), [], line);
         }
     });

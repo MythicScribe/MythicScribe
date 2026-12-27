@@ -744,7 +744,7 @@ suite('A text in quotes on a Mechanic line', () => {
         }
     });
 
-    test('is in `"` first: a `\'` in it is a letter, and a `"` in `\'` may be of one', () => {
+    test('is in `"` first: a `\'` in it is a letter, and a `"` in `\'` can be of one', () => {
         assert.deepStrictEqual(said(`message{m="don't"} @self`), {
             objects: MESSAGE,
             written: [`m="don't"`],
@@ -755,16 +755,29 @@ suite('A text in quotes on a Mechanic line', () => {
             written: [`m='a "b;c" d'`, `x="it's"`],
             values: ['a "b;c" d', "it's"],
         });
-        assert.deepStrictEqual(said(`message{m='a " b;c';x=1} @self`), {
-            objects: MESSAGE,
-            written: [`m='a " b;c'`, 'x=1'],
-            values: ['a " b;c', '1'],
-        });
         // The `"` pair up, so the `'` before them has no partner.
         assert.deepStrictEqual(said(`message{m='a "b';x="c;y=2} @self`), {
             objects: MESSAGE,
             written: [`m='a "b';x="c`, 'y=2'],
             values: [`'a "b';x="c`, '2'],
+        });
+    });
+
+    test('is all that is after a `"` with no partner, where a `\'` has none either', () => {
+        for (const entry of [
+            `message{m=don't;x="it's; m=this} @self`,
+            `message{m='a "b' c;m=1} @nope`,
+            `message{m='a " b;c';x=1} @self`,
+            `'message{m=don''t;x="it''s; m=this} @self'`,
+            String.raw`"message{m=don't;x=\"it's; m=this} @self"`,
+        ]) {
+            const nothing = { objects: ['mechanic:message'], written: [], values: [] };
+            assert.deepStrictEqual(said(entry), nothing, entry);
+        }
+        assert.deepStrictEqual(said(`message{m='a';x=don't} @self "it's`), {
+            objects: MESSAGE,
+            written: [`m='a'`, `x=don't`],
+            values: ['a', "don't"],
         });
     });
 
