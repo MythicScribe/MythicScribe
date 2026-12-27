@@ -174,7 +174,7 @@ export const indentPattern = String.raw`[ \t]*`;
 const indentRegex = new RegExp(`^${indentPattern}`);
 
 /** How many spaces and tabs a row starts with. */
-export function indentOf(row: string): number {
+function indentOf(row: string): number {
     return row.length - row.replace(indentRegex, '').length;
 }
 
