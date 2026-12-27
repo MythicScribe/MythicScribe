@@ -73,7 +73,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Can the server load this file, and does another text of it say the same?                      | `sayingOf` and `differenceOf` in `whatFileSays.ts`        |
 | What does the formatter make of this file?                                                    | `formattedText` in `formatter.ts`                         |
 | Where does a Mechanic line break into rows, and how deep is each?                             | `rowsOfValue` in `mechanicLineLayout.ts`                  |
-| Where are the brackets, `;` and entries of a Mechanic line, but those in a text?              | `partsOfLine` in `mechanicLine.ts`                        |
+| Where are the brackets, `=`, `;` and entries of a Mechanic line, but those in a text?         | `partsOfLine` in `mechanicLine.ts`                        |
 | Which stretches of a Mechanic line are texts in quotes, for its layout?                       | `quotedTexts` in `mechanicLine.ts`                        |
 | Is this version a Release's, and not a Nightly's or a Dev build's?                            | `isReleaseVersion` in `releaseVersion.ts`                 |
 

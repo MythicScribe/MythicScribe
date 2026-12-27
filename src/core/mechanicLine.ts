@@ -205,10 +205,18 @@ export function readMechanicLine(
     return { ...list.about, ...list.reader.here(offset) };
 }
 
+/**
+ * A bracket, the `=` after the name of an attribute, the `;` after its value, or the dash of an
+ * entry of a list in a value.
+ */
+type PartChar = '{' | '}' | '[' | ']' | '=' | ';' | '-';
+
+const PART_CHARS: ReadonlySet<string> = new Set<PartChar>(['{', '}', '[', ']', '=', ';', '-']);
+const isPartChar = (char: string): char is PartChar => PART_CHARS.has(char);
+
 /** A character that gives a Mechanic line its shape. */
 export interface LinePart {
-    /** A bracket, the `;` after an attribute, or the dash of an entry of a list in a value. */
-    char: '{' | '}' | '[' | ']' | ';' | '-';
+    char: PartChar;
     at: number;
     /** What it is of: the attributes of an object, a list in a value, or else a text. */
     of: 'attributes' | 'list' | 'text';
@@ -222,9 +230,9 @@ export interface LinePart {
  */
 export function partsOfLine(line: string, nodes: NodesInUse, lines?: ObjectTypeId): LinePart[] {
     const parts: LinePart[] = [];
-    const reader = new Reader(withoutLoneSigns(textsHidden(line)), 0, nodes, lines, {
-        part: (part) => parts.push(part),
-    });
+    const listeners: Listeners = { part: (part) => parts.push(part) };
+    const shape = withoutLoneSigns(textsHidden(line));
+    const reader = new Reader(shape, 0, nodes, lines, listeners, true);
     reader.readTo(line.length);
     return parts;
 }
@@ -583,10 +591,7 @@ interface Listeners {
     braces?: (object: ObjectAttributes) => void;
     /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
     valueWord?: (word: ValueWord) => void;
-    /**
-     * Each part of the line. With it, the braces after any word of a value are read as those of an
-     * object, whether or not the word names one.
-     */
+    /** Each part of the line. */
     part?: (part: LinePart) => void;
 }
 
@@ -603,7 +608,12 @@ class Reader {
         /** The Nodes in use, whose Lambda Mechanics a line can name. */
         private readonly nodes: NodesInUse,
         private readonly lines?: ObjectTypeId,
-        private readonly listeners: Listeners = {}
+        private readonly listeners: Listeners = {},
+        /**
+         * Reads the line for its shape: in a value, the braces after any word are those of an
+         * object, whether or not the word names one, and a `[` after a later `=` opens a list.
+         */
+        private readonly forShape = false
     ) {
         this.stack = [this.rootFrame()];
         this.at = start;
@@ -659,9 +669,7 @@ class Reader {
             case 'skip':
                 if (char === frame.closer) {
                     this.stack.pop();
-                    if (char !== '"') {
-                        this.tellPart(char as LinePart['char'], 'text');
-                    }
+                    this.tellPart(char, 'text');
                     return;
                 }
                 if (isSpace(char) || char === ',') {
@@ -685,15 +693,16 @@ class Reader {
         const closer = { '{': '}', '[': ']', '"': '"' }[char];
         if (closer) {
             this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1 });
-            if (char !== '"') {
-                this.tellPart(char as LinePart['char'], 'text');
-            }
+            this.tellPart(char, 'text');
         }
         return closer !== undefined;
     }
 
-    private tellPart(char: LinePart['char'], of: LinePart['of']) {
-        this.listeners.part?.({ char, at: this.at, of });
+    /** Tells the character that is read, unless it is no part, as a quote. */
+    private tellPart(char: string, of: LinePart['of']) {
+        if (isPartChar(char)) {
+            this.listeners.part?.({ char, at: this.at, of });
+        }
     }
 
     private readList(frame: ListFrame, char: string, end: number) {
@@ -762,6 +771,7 @@ class Reader {
         } else if (char === '=') {
             frame.attribute ??= this.attributeOf(frame, '', this.at);
             frame.valueStart = this.at + 1;
+            this.tellPart(char, 'attributes');
             this.stack.push({
                 kind: 'value',
                 attribute: frame.attribute.attribute,
@@ -853,7 +863,7 @@ class Reader {
         }
         if (char === '{' && frame.word) {
             const object = this.objectOf(frame.word);
-            const hasAttributes = object !== undefined || this.listeners.part !== undefined;
+            const hasAttributes = object !== undefined || this.forShape;
             this.stack.push(
                 hasAttributes
                     ? { kind: 'args', object, written: [] }
@@ -865,13 +875,16 @@ class Reader {
         return false;
     }
 
-    /** Whether the parts of the line are asked for, and a `=` later in a value is before a `[`. */
+    /** Whether the line is read for its shape, and a `=` later in a value is before a `[`. */
     private startsLaterList(): boolean {
+        if (!this.forShape) {
+            return false;
+        }
         let before = this.at - 1;
         while (isSpace(this.text[before])) {
             before--;
         }
-        return this.listeners.part !== undefined && this.text[before] === '=';
+        return this.text[before] === '=';
     }
 
     /**

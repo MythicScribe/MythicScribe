@@ -23,15 +23,13 @@ interface Cut {
     blankRows?: number;
 }
 
-/** An attribute after one space: ` name=`. */
-const SPACED_ATTRIBUTE = / [\w-]+=/y;
+/** The name of an attribute, and one after one space. */
+const NAME = /^\s*[\w-]+$/;
+const SPACED_NAME = /^ [\w-]+$/;
 
-/** An attribute whose value starts with a space and a word before a `,`, and its last word. */
-const SPACED_VALUE = /\s*[\w-]+= (?=[\w-]+,)/y;
-const LAST_WORD = / [\w-]+ *$/;
-
-/** All that is before the `[` of a list which is the value of an attribute. */
-const LIST_ATTRIBUTE = /^\s*[^\s;{]*=\s*$/;
+/** How a value such as ` One, Two, Three` starts and ends. */
+const FIRST_OF_NAMES = /^ [\w-]+,/;
+const LAST_OF_NAMES = / [\w-]+ *$/;
 
 /** An entry of a list that starts with a name, and one that is a name alone. */
 const NAMED_ENTRY = /- [\w:-]+[\s{}\]]/y;
@@ -106,6 +104,8 @@ class LineCuts {
                 this.cutListStart(index);
             } else if (char === ']') {
                 this.cutListEnd(index);
+            } else if (char === '=') {
+                this.cutNames(index);
             } else {
                 this.cutAttribute(index);
             }
@@ -138,9 +138,10 @@ class LineCuts {
     private cutListStart(index: number): void {
         const { line, parts } = this;
         const { at } = parts[index];
-        const attribute = parts[index - 1].at + 1;
+        const last = parts[index - 1];
+        const attribute = last.char === '=' ? this.nameStart(index - 1) : last.at + 1;
         // Not a list later in the value, such as those of `cases= case A=[ ... ]`.
-        if (LIST_ATTRIBUTE.test(line.substring(attribute, at))) {
+        if (!/\s/.test(line.substring(attribute, at).trim())) {
             this.cut(attribute, blanksAfter(line, attribute));
             this.cut(blanksBefore(line, at), at, false);
             this.cut(at + 1, blanksAfter(line, at + 1));
@@ -171,12 +172,34 @@ class LineCuts {
         if (char === '}') {
             return;
         }
-        if (matchesAt(SPACED_ATTRIBUTE, line, at + 1)) {
+        const next = parts[index + 1];
+        if (next?.char === '=' && SPACED_NAME.test(line.substring(at + 1, next.at))) {
             this.cut(at + 1, at + 2);
         }
-        const end = parts[index + 1]?.at ?? line.length;
-        for (const space of spacesOfList(line, at + 1, end)) {
-            this.cut(space, space + 1);
+    }
+
+    /** Where the name of the attribute starts, with the blanks before it, from its `=`. */
+    private nameStart(index: number): number {
+        return this.parts[index - 1].at + 1;
+    }
+
+    /**
+     * In a value such as `skills= One, Two, Three`, each name gets its own row: a break takes the
+     * place of the space after the `=`, and of the one after each `,`.
+     */
+    private cutNames(index: number): void {
+        const { line, parts } = this;
+        const { at } = parts[index];
+        const value = line.substring(at + 1, parts[index + 1]?.at);
+        if (
+            NAME.test(line.substring(this.nameStart(index), at)) &&
+            FIRST_OF_NAMES.test(value) &&
+            LAST_OF_NAMES.test(value)
+        ) {
+            this.cut(at + 1, at + 2);
+            for (const { index: comma } of value.matchAll(/, /g)) {
+                this.cut(at + comma + 2, at + comma + 3);
+            }
         }
     }
 
@@ -213,25 +236,6 @@ function merged(cuts: Cut[]): Cut[] {
 function matchesAt(pattern: RegExp, line: string, at: number): boolean {
     pattern.lastIndex = at;
     return pattern.test(line);
-}
-
-/**
- * The spaces of a value such as `skills= a, b, c`, where each name gets its own row: the one after
- * the `=`, and the one after each `,`. None in a value without the space after the `=`.
- */
-function spacesOfList(line: string, start: number, end: number): number[] {
-    if (!matchesAt(SPACED_VALUE, line, start) || !LAST_WORD.test(line.substring(start, end))) {
-        return [];
-    }
-    const spaces = [line.indexOf('= ', start) + 1];
-    for (
-        let at = line.indexOf(', ', start);
-        at !== -1 && at < end;
-        at = line.indexOf(', ', at + 1)
-    ) {
-        spaces.push(at + 1);
-    }
-    return spaces;
 }
 
 function isBlank(char: string): boolean {
