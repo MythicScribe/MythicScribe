@@ -1,19 +1,24 @@
 import * as assert from 'assert';
 
 import { type CoreLogger, getLogger, setLogger } from '../../../src/core/log';
-import { differenceOf, formattedSafely, sayingOf } from '../../../src/core/whatFileSays';
+import { differenceOf, formattedSafely, readYaml } from '../../../src/core/whatFileSays';
 import { quiet } from '../quietLogger';
+
+/** The row of a text, from 1, that holds an offset. */
+const rowOf = (text: string, offset: number) => text.substring(0, offset).split('\n').length;
 
 /** The row, from 1, where the second text says something else than the first, if it does. */
 function differs(before: string[], after: string[]): number | undefined {
-    const problem = differenceOf(sayingOf(before.join('\n')), sayingOf(after.join('\n')));
-    return problem && problem.row + 1;
+    const text = before.join('\n');
+    const difference = differenceOf(readYaml(text), readYaml(after.join('\n')));
+    return difference && rowOf(text, difference.start);
 }
 
 /** The row, from 1, that keeps the server from loading the text, if one does. */
 function unloadable(...rows: string[]): number | undefined {
-    const { problem } = sayingOf(rows.join('\n'));
-    return problem && problem.row + 1;
+    const text = rows.join('\n');
+    const { fault } = readYaml(text);
+    return fault && rowOf(text, fault.start);
 }
 
 // Plain text in, plain data out: no document, no editor.
@@ -82,8 +87,8 @@ suite('What a file says', () => {
 
     suite('What is no difference', () => {
         const same = (before: string[], after: string[]) => {
-            assert.strictEqual(sayingOf(before.join('\n')).problem, undefined);
-            assert.strictEqual(sayingOf(after.join('\n')).problem, undefined);
+            assert.strictEqual(readYaml(before.join('\n')).fault, undefined);
+            assert.strictEqual(readYaml(after.join('\n')).fault, undefined);
             assert.strictEqual(differs(before, after), undefined);
         };
 

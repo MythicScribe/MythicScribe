@@ -70,7 +70,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which links of Tool hooks does the hover on a value show?                                     | `toolHookLinksAt` in `toolHooks.ts`                       |
 | Which Marks do the Tool hooks of form `mark` put in a file? (by row or by Node, `{i}`)        | `toolHookMarks` in `toolHooks.ts`                         |
 | Which file does a tool's icon give, if its `data:` URI decodes to a PNG or an SVG?            | `externalToolIconFile` in `datasets/externalTools.ts`     |
-| Can the server load this file, and does another text of it say the same?                      | `sayingOf` and `differenceOf` in `whatFileSays.ts`        |
+| Can the server load this file, and does another text of it say the same?                      | `readYaml` and `differenceOf` in `whatFileSays.ts`        |
 | What does the formatter make of this file?                                                    | `formattedText` in `formatter.ts`                         |
 | Where does a Mechanic line break into rows, and how deep is each?                             | `rowsOfValue` in `mechanicLineLayout.ts`                  |
 | Where are the brackets, `=`, `;` and entries of a Mechanic line, but those in a text?         | `partsOfLine` in `mechanicLine.ts`                        |

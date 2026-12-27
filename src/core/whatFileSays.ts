@@ -27,28 +27,24 @@ interface Part {
     start: number;
 }
 
-/** What is wrong at a place of a text. */
+/** A place of a text that keeps the server from loading it, or that says something else. */
 interface Fault {
     start: number;
     reason: string;
 }
 
-/** What is wrong in a text: the reason, and the row, counted from 0. */
-export interface Problem extends Fault {
-    row: number;
-}
-
-/** What a text says, in its order, and the first thing that keeps the server from loading it. */
-export interface Saying {
+/** A text read as YAML. */
+export interface YamlReading {
     text: string;
-    /** The YAML tokens of the text, with its blanks and comments, for a formatter to lay out. */
+    /** Its YAML tokens, with its blanks and comments, for a formatter to lay out. */
     tokens: CST.Token[];
+    /** What it says, in its order. With a `fault`, what could still be read of it. */
     parts: Part[];
-    problem?: Problem;
+    /** The first thing that keeps the server from loading it. */
+    fault?: Fault;
 }
 
-/** Reads what a text says. With a `problem`, the parts are those that could still be read. */
-export function sayingOf(text: string): Saying {
+export function readYaml(text: string): YamlReading {
     const { tokens, documents, faults } = yamlOf(text);
     const found: Found = { text, parts: [], faults, anchors: new Set() };
     if (documents.length > 0) {
@@ -59,7 +55,7 @@ export function sayingOf(text: string): Saying {
         return { text, tokens, parts };
     }
     const first = faults.reduce((a, b) => (b.start < a.start ? b : a));
-    return { text, tokens, parts, problem: problemAt(text, first) };
+    return { text, tokens, parts, fault: first };
 }
 
 /**
@@ -67,37 +63,37 @@ export function sayingOf(text: string): Saying {
  * the same ones in another order. When the server cannot load `after`, it is the first place that
  * it does not get to read. Nothing if the two say the same.
  */
-export function differenceOf(before: Saying, after: Saying): Problem | undefined {
-    const { problem } = after;
-    const read = problem ? after.parts.filter(({ start }) => start < problem.start) : after.parts;
+export function differenceOf(before: YamlReading, after: YamlReading): Fault | undefined {
+    const { fault } = after;
+    const read = fault ? after.parts.filter(({ start }) => start < fault.start) : after.parts;
     const count = Math.max(before.parts.length, read.length);
     let index = 0;
     while (index < count && before.parts[index]?.said === read[index]?.said) {
         index++;
     }
-    if (index === count && !problem) {
+    if (index === count && !fault) {
         return undefined;
     }
-    return problemAt(before.text, {
+    return {
         start: before.parts[index]?.start ?? before.text.length,
-        reason: problem ? 'the server could not load it any more' : 'it would say something else',
-    });
+        reason: fault ? 'the server could not load it any more' : 'it would say something else',
+    };
 }
 
 /**
- * What `format` makes of a config file, from what its text says, unless the server cannot load the file, or
+ * What `format` makes of a config file, from its reading, unless the server cannot load the file, or
  * the result does not say the same: then nothing, and the log says why. It shows no message, as
  * many people format on save.
  */
 export function formattedSafely(
     text: string,
     uri: string,
-    format: (saying: Saying) => string
+    format: (reading: YamlReading) => string
 ): string | undefined {
-    const before = sayingOf(text);
-    if (before.problem) {
-        const { row, reason } = before.problem;
-        logNotFormatted(uri, row, `the server cannot load it (${reason})`);
+    const before = readYaml(text);
+    if (before.fault) {
+        const { start, reason } = before.fault;
+        logNotFormatted(uri, text, { start, reason: `the server cannot load it (${reason})` });
         return undefined;
     }
     const formatted = format(before);
@@ -105,20 +101,17 @@ export function formattedSafely(
     if (rowsOf(formatted).join('\n') === rowsOf(text).join('\n')) {
         return formatted;
     }
-    const difference = differenceOf(before, sayingOf(formatted));
+    const difference = differenceOf(before, readYaml(formatted));
     if (difference) {
-        logNotFormatted(uri, difference.row, difference.reason);
+        logNotFormatted(uri, text, difference);
         return undefined;
     }
     return formatted;
 }
 
-function logNotFormatted(uri: string, row: number, reason: string): void {
-    getLogger().warn(`Not formatted: ${uri}, row ${row + 1}: ${reason}`, { silent: true });
-}
-
-function problemAt(text: string, { start, reason }: Fault): Problem {
-    return { start, reason, row: rangesOf(text)(start, start).start.line };
+function logNotFormatted(uri: string, text: string, { start, reason }: Fault): void {
+    const row = rangesOf(text)(start, start).start.line + 1;
+    getLogger().warn(`Not formatted: ${uri}, row ${row}: ${reason}`, { silent: true });
 }
 
 // --- What SnakeYAML takes ---

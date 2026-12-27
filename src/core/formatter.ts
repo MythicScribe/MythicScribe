@@ -10,8 +10,8 @@ import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { linesOfKeys, type LinesOfKey } from '@core/mechanicLine';
 import { rowsOfValue } from '@core/mechanicLineLayout';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
-import { rowsOf, rowStart, unquoted } from '@core/textPlaces';
-import { formattedSafely, type Saying } from '@core/whatFileSays';
+import { indentOf, rowsOf, rowStart, unquoted } from '@core/textPlaces';
+import { formattedSafely, type YamlReading } from '@core/whatFileSays';
 
 /** What the formatter is told of a file besides its text. */
 export interface FormatOptions {
@@ -29,7 +29,7 @@ export interface FormatOptions {
  */
 export function formattedText(text: string, options: FormatOptions): string {
     return (
-        formattedSafely(text, options.uri, (saying) => new Layout(saying, options).formatted()) ??
+        formattedSafely(text, options.uri, (reading) => new Layout(reading, options).formatted()) ??
         text
     );
 }
@@ -90,7 +90,7 @@ class Layout {
     private gap = 0;
 
     constructor(
-        private readonly saying: Saying,
+        private readonly reading: YamlReading,
         { indent, fileType, nodes }: FormatOptions
     ) {
         this.step = Math.max(indent, 1);
@@ -99,14 +99,14 @@ class Layout {
     }
 
     formatted(): string {
-        for (const token of this.saying.tokens) {
+        for (const token of this.reading.tokens) {
             this.addToken(token);
         }
         this.placeComments();
         const text = this.rows
             .map(({ text, column }) => (text === '' ? '' : blanks(column) + text))
             .join('\n');
-        const eol = this.saying.text.includes('\r\n') ? '\r\n' : '\n';
+        const eol = this.reading.text.includes('\r\n') ? '\r\n' : '\n';
         return text === '' ? '' : rowsOf(`${text}\n`).join(eol);
     }
 
@@ -126,7 +126,7 @@ class Layout {
     // --- Rows, blanks and comments ---
 
     private columnOf(offset: number): number {
-        return offset - rowStart(this.saying.text, offset);
+        return offset - rowStart(this.reading.text, offset);
     }
 
     /** Adds a text to the row of the last one, or in a row of its own at the column. */
@@ -231,7 +231,7 @@ class Layout {
                 this.addCollection(token, place);
                 break;
             case 'flow-collection':
-                this.addText(this.flowText(token, place), place.column, token.offset);
+                this.addText(this.flowText(token, place.key), place.column, token.offset);
                 this.addTrivia(token.end.slice(1));
                 break;
             case 'block-scalar':
@@ -241,7 +241,11 @@ class Layout {
             case 'scalar':
             case 'single-quoted-scalar':
             case 'double-quoted-scalar':
-                this.addText(this.scalarText(token, place), place.column, token.offset);
+                this.addText(
+                    this.scalarText(token, place.key, place.lines),
+                    place.column,
+                    token.offset
+                );
                 this.addTrivia(token.end);
         }
         this.glue = undefined;
@@ -322,15 +326,18 @@ class Layout {
         return key.type === 'alias' ? `${text} ` : text;
     }
 
-    /** The text of a scalar, or of a collection in brackets. */
+    /** The text of a scalar, or of a collection in brackets, whose key is in the column. */
     private inlineText(token: CST.Token, column: number): string {
-        const place = { key: column, column, written: 0 };
         return token.type === 'flow-collection'
-            ? this.flowText(token, place)
-            : this.scalarText(token as CST.FlowScalar, place);
+            ? this.flowText(token, column)
+            : this.scalarText(token as CST.FlowScalar, column);
     }
 
-    private scalarText({ type, source }: CST.FlowScalar, { key, lines }: ValuePlace): string {
+    private scalarText(
+        { type, source }: CST.FlowScalar,
+        key: number,
+        lines?: ObjectTypeId
+    ): string {
         if (type !== 'scalar') {
             return rowsOf(source).join('\n');
         }
@@ -340,7 +347,7 @@ class Layout {
                     ? text
                     : blanks(key + Math.max(depth, 1) * this.step) + text
             )
-            .map((text) => deeperThan(key, text, this.step))
+            .map((text) => movedRightOf(key, text, this.step))
             .join('\n');
     }
 
@@ -356,7 +363,7 @@ class Layout {
         // The header can say how much deeper than its key the text is.
         const given = Number(/[1-9]/.exec(header.source)?.[0] ?? 0);
         const first = rows.find((row) => row.trim() !== '') ?? '';
-        const written = given ? place.written + given : first.length - first.trimStart().length;
+        const written = given ? place.written + given : indentOf(first);
         const column = given ? place.key + given : place.column;
         const row = this.rows[this.rows.length - 1];
         for (const text of rows) {
@@ -373,7 +380,7 @@ class Layout {
      * comment or a blank row. Then each item is one indent deeper than the key, on its own row, and
      * the closing bracket level with the key.
      */
-    private flowText(token: CST.FlowCollection, { key }: ValuePlace): string {
+    private flowText(token: CST.FlowCollection, key: number): string {
         const column = key + this.step;
         const flow = new FlowRows(token.start.source);
         for (const { start, key: name, sep, value } of token.items) {
@@ -447,11 +454,9 @@ function blanks(count: number): string {
  * A row whose text in quotes goes on over other rows, which stay as written unless one of them is
  * not deeper than the key: YAML would then end the value there. All of them move together.
  */
-function deeperThan(key: number, text: string, step: number): string {
+function movedRightOf(key: number, text: string, step: number): string {
     const [first, ...others] = rowsOf(text);
-    const columns = others
-        .filter((row) => row.trim() !== '')
-        .map((row) => row.length - row.trimStart().length);
+    const columns = others.filter((row) => row.trim() !== '').map(indentOf);
     const missing = key - Math.min(...columns);
     if (missing < 0) {
         return text;

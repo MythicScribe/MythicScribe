@@ -8,7 +8,7 @@ import { formattedText } from '../../../src/core/formatter';
 import { getLogger, setLogger } from '../../../src/core/log';
 import { noNodesInUse } from '../../../src/core/mythicnodes/nodesInUse';
 import { setSettings } from '../../../src/core/settings';
-import { differenceOf, sayingOf } from '../../../src/core/whatFileSays';
+import { differenceOf, readYaml } from '../../../src/core/whatFileSays';
 import { defaultSettings } from '../defaultSettings';
 import { assertQuick, blankRows } from '../quick';
 import { quiet } from '../quietLogger';
@@ -56,7 +56,7 @@ suite('The formatter', () => {
         const text = rows.join('\n');
         const formatted = once(text);
         assert.strictEqual(once(formatted), formatted, 'formatting twice');
-        assert.strictEqual(differenceOf(sayingOf(text), sayingOf(formatted)), undefined);
+        assert.strictEqual(differenceOf(readYaml(text), readYaml(formatted)), undefined);
         assert.deepStrictEqual(commentsOf(formatted), commentsOf(text));
         assert.ok(formatted.endsWith('\n'), 'the last row ends');
         return formatted.split('\n').slice(0, -1);
