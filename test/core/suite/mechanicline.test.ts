@@ -687,9 +687,8 @@ suite('An entry of an inline skill after `<#>`', () => {
 
     test('gives the cursor nothing', () => {
         const line = 'Skills:\n- aura{ontick=[ - y <#> - damage{amount=1} @Self - damage{a=1} ]}';
-        for (const place of ['dam', 'dam|age{am', 'damage{am|ount=', '@Se']) {
-            const at = place.includes('|') ? place : `${place}|`;
-            const here = hereAt(line.replace(at.replace('|', ''), at));
+        for (const at of ['dam|', 'dam|age{am', 'damage{am|ount=', '@Se|']) {
+            const here = hereAt(line.replace(splitCursor(at).text, at));
             assert.deepStrictEqual(here, { key: 'Skills', lines: 'mechanic', on: 'line' }, at);
         }
         assert.strictEqual(read(line.replace('{a=1}', '{a|=1}')), 'attribute mechanic:damage.a');

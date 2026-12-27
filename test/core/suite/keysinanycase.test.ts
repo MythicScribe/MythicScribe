@@ -313,9 +313,9 @@ suite('Keys in any case', () => {
         });
 
         test('reads nothing under the other, as hover and completions', () => {
-            const text = 'a:\n  skills:\n  - message{|}\n  Skills:\n  - delay 1';
-            assert.deepStrictEqual(at(text).completions, []);
-            assert.strictEqual(at(text.replace('|', '').replace('sk', 's|k')).hover, undefined);
+            const rest = '\n  Skills:\n  - delay 1';
+            assert.deepStrictEqual(at(`a:\n  skills:\n  - message{|}${rest}`).completions, []);
+            assert.strictEqual(at(`a:\n  s|kills:\n  - message{}${rest}`).hover, undefined);
         });
 
         test('reads both in two sections, or in two entries of a list', () => {
