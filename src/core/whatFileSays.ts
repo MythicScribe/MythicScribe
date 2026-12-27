@@ -88,9 +88,9 @@ export function readYaml(text: string): YamlReading {
 
 /**
  * The first place of `before` that says something else in `after`: another key, value or list, or
- * the same ones in another order. When the server cannot load `after`, it is the first place that
- * it does not get to read. Nothing if the two say the same. Each part of `after` can also be as in
- * `right`, which is `before` with its bad styles {@link repaired}.
+ * the same ones in another order. When `after` has a fault, it is the first place that its reading
+ * does not get to. Nothing if the two say the same. Each part of `after` can also be as in `right`,
+ * which is `before` with its bad styles {@link repaired}.
  */
 export function differenceOf(
     before: YamlReading,

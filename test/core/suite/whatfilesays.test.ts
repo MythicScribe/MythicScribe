@@ -120,7 +120,7 @@ const DROPPED_BELOW_A_KEY: Record<string, [string[], number]> = {
     'an anchor with its value on the next row': [['A:', '? b', ' #c', '  &a', '  x'], 4],
 };
 
-/** The row, from 1, that keeps the server from loading the text, if one does. */
+/** The row, from 1, of the fault that `readYaml` finds in the text, if it finds one. */
 function unloadable(...rows: string[]): number | undefined {
     const text = rows.join('\n');
     const { fault } = readYaml(text);
