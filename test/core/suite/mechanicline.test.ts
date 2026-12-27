@@ -552,6 +552,56 @@ suite('Reading a mechanic line', () => {
     });
 });
 
+suite('The inline skill that a condition casts', () => {
+    // `strike` takes a `metaskill`, which draws from every metaskill while the Datasets say so.
+    suiteSetup(() =>
+        useObjects({
+            ...shippedComposedEnums((name) => name === 'metaskill'),
+            conditionaction: {
+                values: { strike: { argument: { type: 'enum', enum: 'metaskill' } }, grow: {} },
+            } as unknown as NonNullable<Datasets['enums']>[string],
+        })
+    );
+    suiteTeardown(() => useDatasets());
+
+    test('is read after the actions that the Datasets say take a metaskill', () => {
+        assert.strictEqual(
+            read('Conditions:\n- incombat strike [ - dam|age{a=1} ]'),
+            'object mechanic:damage'
+        );
+        assert.strictEqual(read('Conditions:\n- incombat grow [ - dam|age ]'), 'line');
+        assert.strictEqual(read('Conditions:\n- incombat cast [ - dam|age ]'), 'line');
+    });
+
+    test('its lines are mechanics, and those after it conditions again', () => {
+        const at = (rest: string) =>
+            hereAt(`Conditions:\n- ( incombat strike [ - damage{a=1} ${rest}`);
+        assert.deepStrictEqual([at('|')?.lines, at('|')?.list?.isCast], ['mechanic', true]);
+        assert.strictEqual(at('<#> - da|mage ]')?.lines, 'mechanic');
+        assert.deepStrictEqual([at('] |')?.lines, at('] |')?.list], ['condition', undefined]);
+        assert.strictEqual(at('] && hea|lth{h=1} )')?.object?.type, 'condition');
+    });
+
+    test('one that is not closed ends with its line', () => {
+        assert.strictEqual(
+            read('Conditions:\n- incombat strike [\n    - damage\n- heal|th'),
+            'object condition:health'
+        );
+    });
+
+    test('is read while the parentheses that join the conditions are not written yet', () => {
+        const line = 'Conditions:\n- incombat && health strike [ - damage ]';
+        assert.strictEqual(read(line.replace('dam', 'dam|')), 'object mechanic:damage');
+        assert.deepStrictEqual(objectsIn(line), ['condition:incombat']);
+    });
+
+    test('takes no longer when one row has many entries or many words', () => {
+        const entries = ' - damage{a=1}'.repeat(15_000);
+        assertQuick(() => objectsIn(`Conditions:\n- incombat strike [${entries} ]`));
+        assertQuick(() => objectsIn(`Conditions:\n- incombat${' strike ['.repeat(15_000)}`));
+    });
+});
+
 // Only the Schema of a file type says which keys hold lines; the extension runs on its data here.
 suite('An entry of an inline skill after `<#>`', () => {
     suiteSetup(() => useObjects(shippedComposedEnums((name) => name === 'metaskill')));

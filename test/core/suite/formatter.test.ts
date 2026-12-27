@@ -17,11 +17,29 @@ import { useDatasets } from '../useDatasets';
 /** A mob file holds Mechanic lines under `Skills`, where a `@` starts a targeter. */
 const mobs: Datasets = {
     objectTypes: {
-        mechanic: { followedBy: ['targeter'] },
+        mechanic: { followedBy: ['targeter', 'condition'] },
         targeter: { signs: { '@': '' } },
+        condition: { signs: { '?': '' } },
     },
-    fileTypes: { mob: { title: 'Mob', plugin: 'MythicMobs', folder: 'Mobs', schema: 'mob' } },
-    schemas: { mob: { Skills: { type: 'list', description: '', lines: 'mechanic' } } },
+    fileTypes: {
+        mob: { title: 'Mob', plugin: 'MythicMobs', folder: 'Mobs', schema: 'mob' },
+        metaskill: { title: 'Metaskill', plugin: 'MythicMobs', folder: 'Skills', nodes: true },
+    },
+    schemas: {
+        mob: {
+            Skills: { type: 'list', description: '', lines: 'mechanic' },
+            Conditions: { type: 'list', description: '', lines: 'condition' },
+        },
+    },
+    enums: {
+        conditionaction: {
+            values: {
+                cast: { description: '', argument: { type: 'enum', enum: 'metaskill' } },
+                power: { description: '', argument: { type: 'float' } },
+            },
+        },
+        metaskill: { parts: [{ source: 'nodes', fileType: 'metaskill' }] },
+    },
 };
 
 /** The comments of a text, in its order, without the blanks after them. */
@@ -704,6 +722,43 @@ suite('The formatter', () => {
                     '  Skills:',
                     '  - skill{conditions=[ - inblock{b=WATER} - ( day || night ) - "q" - <caster.name> ]} @self',
                     '  - skill{s=[ - delay 5 - remove - delay 5 ]} @self',
+                ]),
+                formatted
+            );
+        });
+
+        test('each entry of the skill that a condition casts gets its own row', () => {
+            const formatted = [
+                'Zed:',
+                '  Conditions:',
+                '  - day cast [',
+                '      - remove',
+                '      - skill:One',
+                '    ]',
+                '  - (day{x=1} 5 CAST [',
+                '      - skill{',
+                '          s=[',
+                '            - remove',
+                '          ]} @self',
+                '    ] && night)',
+                '  - day power [ - remove - damage{a=1} ]',
+                '  Skills:',
+                '  - damage{a=1} ?(day cast [',
+                '      - damage{a=1}',
+                '      <#> - remove',
+                '    ]) @self',
+            ];
+            isFormatted(formatted);
+            assert.deepStrictEqual(
+                format([
+                    'Zed:',
+                    '  Conditions:',
+                    '  - day cast [ - remove - skill:One ]',
+                    '  - (day{x=1} 5 CAST [- skill{s=[ - remove ]} @self] && night)',
+                    '  - day power [ - remove - damage{a=1} ]',
+                    '  Skills:',
+                    '  - damage{a=1} ?(day cast [',
+                    '    - damage{a=1} <#> - remove ]) @self',
                 ]),
                 formatted
             );

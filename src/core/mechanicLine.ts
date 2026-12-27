@@ -160,7 +160,7 @@ function isSameName(name: string, other: string): boolean {
 export interface MechanicLineHere {
     /** The key above the line, if there is one. */
     key?: string;
-    /** What the key above holds. */
+    /** What the key above holds; mechanics in the inline skill that a condition casts. */
     lines?: ObjectTypeId;
     /**
      * What the cursor is on: the name of an object (also where a name can start), the name
@@ -180,9 +180,10 @@ export interface MechanicLineHere {
     valueWordStart?: number;
     /**
      * In a list in a value, such as `conditions=[ - ... ]`: what its entries are, if they are
-     * objects, and the attribute, if the dataset knows it. See `Reader.listType`.
+     * objects, and the attribute, if the dataset knows it. See `Reader.listType`. Also in the inline
+     * skill that a condition casts, which `isCast` says.
      */
-    list?: { type?: ObjectTypeId; attribute?: MythicAttribute };
+    list?: { type?: ObjectTypeId; attribute?: MythicAttribute; isCast?: true };
     /**
      * Outside braces: the objects that the entry the cursor is in names before the word at the
      * cursor, such as the mechanic, the targeter and the conditions.
@@ -270,7 +271,11 @@ export function readMechanicLine(
     }
     const list = openList(text, start, linesOf, nodes);
     list.reader.readTo(endOfWord(text, offset));
-    return { ...list.about, ...list.reader.here(offset) };
+    return {
+        ...list.about,
+        ...list.reader.here(offset),
+        ...(list.reader.isInCastSkill && { lines: 'mechanic' as const }),
+    };
 }
 
 /**
@@ -286,8 +291,11 @@ const isPartChar = (char: string): char is PartChar => PART_CHARS.has(char);
 export interface LinePart {
     char: PartChar;
     at: number;
-    /** What it is of: the attributes of an object, a list in a value, or else a text. */
-    of: 'attributes' | 'list' | 'text';
+    /**
+     * What it is of: the attributes of an object, a list in a value, or else a text. The brackets of
+     * the inline skill that a condition casts are of a `cast`, and its dashes of a `list`.
+     */
+    of: 'attributes' | 'list' | 'cast' | 'text';
 }
 
 /**
@@ -628,6 +636,18 @@ const COMMENTS_OUT = '<#>';
 /** A text in `'` in one word, whose dashes MythicMobs does not see, as in `skill:'My-Skill'`. */
 const QUOTED_IN_WORD = /'[^'\s]*'/y;
 
+/** Whether a metaskill of any name is a value of the Enum: an inline skill goes there too. */
+export function takesAnyMetaskill(enumName: string | undefined): boolean {
+    return (
+        enumName !== undefined && drawsFromEveryNodeOf(datasetsInUse().enums, enumName, 'metaskill')
+    );
+}
+
+/** Whether an object can have an action after it: a condition in a list of them or in a group. */
+function canHaveAction({ type, sign }: LineObject): boolean {
+    return type === 'condition' && !sign;
+}
+
 /** Whether a word is the priority of an entry of AI goals or AI targets: a number before its name. */
 function isPriority(word: string, list: ListFrame): boolean {
     return (
@@ -638,7 +658,15 @@ function isPriority(word: string, list: ListFrame): boolean {
     );
 }
 
-/** A list of entries: the lines under a key, or a list in a value. */
+/** What is read after a condition and its braces, or after a group, up to the next condition. */
+interface AfterCondition {
+    /** How many words have started, as MythicMobs splits them. */
+    words: number;
+    /** The action, the first word or the second one, and the Enum that its argument is a value of. */
+    action?: { word: number; argumentEnum?: string };
+}
+
+/** A list of entries: the lines under a key, a list in a value, or the skill that a condition casts. */
 interface ListFrame {
     kind: 'list';
     /** What the first word of an entry is. */
@@ -654,6 +682,10 @@ interface ListFrame {
     objects: LineObject[];
     /** The group that the word is in, up to its last `)`. */
     group?: Group;
+    /** What is read after the last condition. */
+    after?: AfterCondition;
+    /** Whether it is the inline skill that a condition casts, as in `day cast [ - heal ]`. */
+    isCast?: true;
     /** The words of the entry that is read, for `Listeners.dropped`. */
     words?: WordsOfLine;
 }
@@ -743,7 +775,8 @@ class Reader {
         private readonly listeners: Listeners = {},
         /**
          * Reads the line for its shape: in a value, the braces after any word are those of an
-         * object, whether or not the word names one, and a `[` after a later `=` opens a list.
+         * object, whether or not the word names one, and a `[` after a later `=` opens a list. The
+         * line has no dash, so its first word is the name.
          */
         private readonly forShape = false
     ) {
@@ -752,7 +785,8 @@ class Reader {
     }
 
     private rootFrame(): ListFrame {
-        return { kind: 'list', type: this.lines, expectName: false, nested: false, objects: [] };
+        const { lines: type, forShape: expectName } = this;
+        return { kind: 'list', type, expectName, nested: false, objects: [] };
     }
 
     private get top(): Frame {
@@ -1003,20 +1037,35 @@ class Reader {
             this.tellPart(char, 'attributes');
             return;
         }
-        frame.words?.addWord(this.at, this.startsWord());
+        const startsWord = this.startsWord(this.at);
+        frame.words?.addWord(this.at, startsWord);
+        if (frame.after && startsWord) {
+            frame.after.words++;
+        }
         if (char === '(' || char === '|' || char === '&') {
             frame.expectName = true;
+            frame.after = undefined;
             if (char === '(' && frame.group) {
                 frame.group.open++;
             }
-        } else if (char === ')' && frame.group) {
-            this.closeInGroup(frame, frame.group);
+        } else if (char === ')') {
+            this.closeInList(frame);
         } else if (char === ']' && frame.nested) {
             frame.words?.end(this.at);
             this.stack.pop();
-            this.tellPart(char, 'list');
+            this.tellPart(char, frame.isCast ? 'cast' : 'list');
         } else if (char === '{') {
             this.skipOpened(char, this.at);
+        } else if (char === '[' && startsWord && this.isCastBefore(frame)) {
+            this.stack.push({
+                kind: 'list',
+                type: 'mechanic',
+                expectName: false,
+                nested: true,
+                objects: [],
+                isCast: true,
+            });
+            this.tellPart(char, 'cast');
         } else if (!this.skipOpened(char) && !STOPS.has(char)) {
             frame.word = { text: char, start: this.at };
         }
@@ -1049,16 +1098,44 @@ class Reader {
      */
     private conditionBefore({ objects }: ListFrame): LineObject | undefined {
         const last = objects.at(-1);
-        return last?.type === 'condition' &&
-            !last.sign &&
-            endOfSpaces(this.text, last.end) === this.at
+        return last && canHaveAction(last) && endOfSpaces(this.text, last.end) === this.at
             ? last
             : undefined;
     }
 
-    /** Whether the character that is read is after a blank that MythicMobs splits a line at. */
-    private startsWord(): boolean {
-        let before = this.at - 1;
+    /**
+     * Whether an action that casts any metaskill is just before the word that starts here, where a
+     * `[` then opens an inline skill. Not in a list in a value: MythicMobs cuts that one at the
+     * dashes of the skill.
+     */
+    private isCastBefore({ nested, after }: ListFrame): boolean {
+        return (
+            !nested &&
+            after?.action !== undefined &&
+            after.action.word === after.words - 1 &&
+            takesAnyMetaskill(after.action.argumentEnum)
+        );
+    }
+
+    /** Reads a word after a condition that names none: the value of the condition, or its action. */
+    private readAfterCondition(after: AfterCondition, { text, start }: Word) {
+        const { conditionActions } = datasetsInUse();
+        const next = this.text.charAt(start + text.length);
+        if (
+            !after.action &&
+            (after.words === 1 || after.words === 2) &&
+            this.startsWord(start) &&
+            (next === '' || isSpace(next)) &&
+            conditionActions.has(text)
+        ) {
+            const argumentEnum = conditionActions.argumentEnum(text);
+            after.action = { word: after.words, argumentEnum };
+        }
+    }
+
+    /** Whether the offset is after a blank that MythicMobs splits a line at. */
+    private startsWord(at: number): boolean {
+        let before = at - 1;
         if (this.text[before] === ' ') {
             return true;
         }
@@ -1069,13 +1146,17 @@ class Reader {
         return this.text[before] === '\n';
     }
 
-    /** Closes a `(` of the group, which ends once none is open. */
-    private closeInGroup(frame: ListFrame, group: Group) {
-        frame.expectName = false;
-        group.open--;
-        if (group.open === 0) {
-            frame.group = undefined;
+    /** Closes a `(`: a group after a sign ends once none is open. An action can follow any other. */
+    private closeInList(frame: ListFrame) {
+        const { group } = frame;
+        if (group) {
+            frame.expectName = false;
+            group.open--;
+            if (group.open === 0) {
+                frame.group = undefined;
+            }
         }
+        frame.after = frame.group || frame.type === 'condition' ? { words: 0 } : undefined;
     }
 
     /** Starts a new entry of the list, at a `-`. */
@@ -1089,6 +1170,7 @@ class Reader {
         }
         frame.objects = [];
         frame.group = undefined;
+        frame.after = undefined;
         frame.expectName = true;
         if (this.ofObjects.dropped && countsParentheses(frame.type)) {
             const signs = datasetsInUse().objectTypes.signsInEntry(frame.type);
@@ -1304,10 +1386,7 @@ class Reader {
         }
         // An inline skill is an anonymous metaskill: it goes where any metaskill does, not where
         // only some do, such as a spell.
-        return attribute.enumName &&
-            drawsFromEveryNodeOf(datasetsInUse().enums, attribute.enumName, 'metaskill')
-            ? 'mechanic'
-            : undefined;
+        return takesAnyMetaskill(attribute.enumName) ? 'mechanic' : undefined;
     }
 
     /** Ends the word at the end of the reading, which no space or line break ends. */
@@ -1326,7 +1405,10 @@ class Reader {
             if (object) {
                 frame.objects.push(object);
                 frame.expectName = false;
+                frame.after = canHaveAction(object) ? { words: 0 } : undefined;
                 this.ofObjects.object?.(object);
+            } else if (frame.after) {
+                this.readAfterCondition(frame.after, frame.word);
             }
             frame.word = undefined;
         } else if (frame.kind === 'value') {
@@ -1410,6 +1492,11 @@ class Reader {
         return { mechanic: registry?.mechanicNamed('skill', this.nodes), metaskill };
     }
 
+    /** Whether the reading stopped in the inline skill that a condition casts. */
+    get isInCastSkill(): boolean {
+        return this.stack.some((frame) => frame.kind === 'list' && frame.isCast);
+    }
+
     /** What the cursor is on, once the line is read up to the end of the word at it. */
     here(offset: number): Omit<MechanicLineHere, 'key' | 'lines'> {
         const frame = this.top;
@@ -1424,7 +1511,13 @@ class Reader {
             const about = {
                 objects: [...frame.objects],
                 ...(frame.group && { groupSign: frame.group.sign }),
-                ...(frame.nested && { list: { type: frame.type, attribute: frame.attribute } }),
+                ...(frame.nested && {
+                    list: {
+                        type: frame.type,
+                        attribute: frame.attribute,
+                        ...(frame.isCast && { isCast: frame.isCast }),
+                    },
+                }),
             };
             return object ? { on: 'object', object, ...about } : { on: 'line', ...about };
         }

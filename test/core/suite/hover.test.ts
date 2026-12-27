@@ -494,6 +494,18 @@ suite('The hover on the shipped data', () => {
         assert.doesNotMatch(potion, /Consume Effect/);
     });
 
+    test('the hovers in the inline skill that a condition casts', () => {
+        const line = (skill: string) =>
+            `a:\n  Conditions:\n  - day castinstead [\n    - ${skill} ]`;
+        assert.match(hover('Skills/hover.yml', line('dam|age{a=1} @self')), /Mechanics\/damage/i);
+        assert.match(hover('Skills/hover.yml', line('damage{ignore|armor=true}')), /`ignorearmor/i);
+        assert.match(hover('Skills/hover.yml', line('damage{a=1} @se|lf')), /Targeter/);
+        assert.strictEqual(
+            hover('Skills/hover.yml', line('dam|age{a=1}').replace('castinstead', 'power')),
+            ''
+        );
+    });
+
     test('the hover of an Attribute shows the Java class', () => {
         assert.match(
             hover('Skills/hover.yml', 'a:\n  Skills:\n  - damage{ignore|armor=true}'),

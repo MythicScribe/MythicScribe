@@ -34,6 +34,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which attributes does an object have twice, by one name or by two Aliases?                    | `repeatedAttributes` in `mechanicLine.ts`                 |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
 | Which entry of an inline skill does a `<#>` comment out, and where does it end?               | `Reader.startCommentedOut` in `mechanicLine.ts`           |
+| Where does a condition cast an inline skill, as in `- day cast [ - heal ]`?                   | `Reader.isCastBefore` in `mechanicLine.ts`                |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |
 | Which Enum names which kinds of Node, after which prefix? (its Composed Enum's `nodes` parts) | `nodeSourcesOf` in `datasets/composedEnums.ts`            |
@@ -135,6 +136,12 @@ Its partner is one in the same braces, in any order, or for a `(` outside braces
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 `WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and the rest of a line of conditions from the first `&&` or `||` in no parentheses (`dropRest`).
 Of that rest, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), and `findConditionActionLinks` in `links.ts`, which finds the metaskill of a `cast` in the text, leaves out those in a `droppedTexts`; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
+
+## The inline skill that a condition casts: `mechanicLine.ts`
+
+After a condition action whose argument can be any metaskill (`argumentEnum` of `datasets/conditionActions.ts`, `takesAnyMetaskill`), a `[` after a space opens an inline skill, up to its `]`: a list of mechanics as in an attribute, in which `readMechanicLine` says `lines: 'mechanic'`, so every reader takes it for one.
+The action is the first word after the condition, or the second one, after a value, as to MythicMobs (`AfterCondition`): in `day true cast [ ... ]`, `true` is the action and `cast` its text.
+A condition in a list in a value casts none (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
 
 ## What MythicMobs takes but is bad practice: `badStyle.ts`
 
@@ -338,7 +345,7 @@ Providers register once, in `src/common/providers/registerProviders.ts`, and ans
 
 `formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment: that module takes the ` #` of `"Wave #1"` for one, as it reads a row and not the YAML around it, and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
 
-`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` in `mechanicLine.ts` gives: from a `"`, a `'` or a backtick to the next one of its kind, where the other readings of a Mechanic line know `"` alone. The formatter keeps such a text as written, its rows too, and `whatFileSays.ts` compares it letter for letter.
+`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` in `mechanicLine.ts` gives: from a `"`, a `'` or a backtick to the next one of its kind, where the other readings of a Mechanic line know `"` alone. The formatter keeps such a text as written, its rows too, and `whatFileSays.ts` compares it letter for letter. The brackets of the inline skill that a condition casts are parts of a `cast`, and the space before its `[` stays: without it MythicMobs reads no skill, which `differenceOf` does not see.
 
 For `differenceOf`, a blank between two words is part of what a file says. Only a plain value may differ in its layout, outside its texts in quotes: in how many blanks there are, in those beside a bracket or a `;`, and in a `;` before a closing bracket (`withoutLayout`). A blank is a space, a tab or a row break, as in YAML: a no-break space is a letter. So a rule in `mechanicLineLayout.ts` may break a row only at a blank, or beside a bracket or a `;`. The formatter adds no blank without a purpose: a collection in brackets that stays on one row keeps its own (`flowRows.ts`).
 

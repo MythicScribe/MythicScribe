@@ -1,7 +1,7 @@
 /**
  * Where a Mechanic line breaks into rows, and how deep each row is: each attribute that holds a
- * list, each entry of the list, and each attribute after a space gets its own row. A value that
- * holds no brackets stays on one row, whatever it is.
+ * list, each entry of the list or of the inline skill that a condition casts, and each attribute
+ * after a space gets its own row. A value that holds no brackets stays on one row, whatever it is.
  */
 import { type LinePart, partsOfLine, quotedTexts, textsHidden } from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
@@ -39,7 +39,7 @@ export function rowsOfValue(written: string, nodes: NodesInUse, lines?: ObjectTy
     const { line, blankRows } = onOneRow(written);
     // Read with a space in place of each row break: one in a text in quotes, or a blank row.
     const shape = textsHidden(rowsOf(line).join(' '));
-    const parts = shape.includes('{') ? partsOfLine(shape, nodes, lines) : [];
+    const parts = /[{[]/.test(shape) ? partsOfLine(shape, nodes, lines) : [];
     return splitAt(line, merged([...blankRows, ...new LineCuts(shape, parts).cuts]), parts);
 }
 
@@ -98,6 +98,8 @@ class LineCuts {
             }
             if (char === '-') {
                 this.cutEntry(index);
+            } else if (of === 'cast') {
+                this.cutCast(index);
             } else if (char === '[') {
                 this.cutListStart(index);
             } else if (char === ']') {
@@ -139,6 +141,17 @@ class LineCuts {
             this.cut(attribute, blanksAfter(line, attribute));
             this.cut(blanksBefore(line, at), at, false);
             this.cut(at + 1, blanksAfter(line, at + 1));
+        }
+    }
+
+    /** The skill that a condition casts keeps the space before it, without which it is none. */
+    private cutCast(index: number): void {
+        const { line } = this;
+        const { char, at } = this.parts[index];
+        if (char === '[') {
+            this.cut(at + 1, blanksAfter(line, at + 1));
+        } else {
+            this.cut(blanksBefore(line, at), at);
         }
     }
 
@@ -265,12 +278,13 @@ function splitAt(line: string, cuts: Cut[], parts: LinePart[]): LineRow[] {
     let depth = 0;
     const endRow = (end: number) => {
         // A list is one indent deeper than its attribute, and attributes two deeper than their
-        // object. What a row closes counts for it, what it opens for the next.
+        // object, as is the skill that a condition casts. What a row closes counts for it, what it
+        // opens for the next.
         let lists = 0;
         let braces = 0;
         for (; part < parts.length && parts[part].at < end; part++) {
-            const { char } = parts[part];
-            lists += Number(char === '[') - Number(char === ']');
+            const { char, of } = parts[part];
+            lists += (of === 'cast' ? 2 : 1) * (Number(char === '[') - Number(char === ']'));
             braces += Number(char === '{') - Number(char === '}');
         }
         const row = text.substring(0, blanksBefore(text, text.length));

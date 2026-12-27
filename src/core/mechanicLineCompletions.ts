@@ -24,6 +24,7 @@ import {
     metaskillPrefixOf,
     readMechanicLine,
     type MechanicLineHere,
+    takesAnyMetaskill,
 } from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import { KeyNames } from '@core/schemas/keyNames';
@@ -40,7 +41,6 @@ import {
     symbolBefore,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
-import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
 
 /** A request for completions at an offset of a text. */
 class Request {
@@ -308,11 +308,11 @@ const conditionsOfGroup: Part = {
  */
 function afterCondition({ before, nodes }: Request): CompletionItem[] | undefined {
     const word = lastWord(before);
-    const { conditionActions, enums } = datasetsInUse();
+    const { conditionActions } = datasetsInUse();
     if (conditionActions.has(word)) {
-        const argument = conditionActions.argumentEnum(word);
-        const castsMetaskill = !!argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
-        return castsMetaskill ? metaskills(' $0', nodes) : operators();
+        return takesAnyMetaskill(conditionActions.argumentEnum(word))
+            ? metaskills(' $0', nodes)
+            : operators();
     }
     if (/[)}] $/.test(before) || endsWithCondition(before)) {
         return [
@@ -440,17 +440,19 @@ function canHoldObjects({ lines, list }: MechanicLineHere): boolean {
 
 /**
  * After `=[` on a mechanic line, the list that the attribute holds, such as an inline metaskill or
- * conditions, on rows of its own one level deeper by the editor's indent. The editor puts the rows
- * after the first at the indent of the row.
+ * conditions, on rows of its own one level deeper by the editor's indent, and after the `[` of
+ * `cast [` in a condition, an inline metaskill. The editor puts the rows after the first at the
+ * indent of the row.
  */
 const inlineList: Part = {
     triggers: ['['],
     offer(request) {
         const here = request.here;
+        const opensCast = here?.list?.isCast && request.charsBefore(1) === '[';
         if (
             !here ||
             !objectLines(here) ||
-            request.charsBefore(2) !== '=[' ||
+            !(request.charsBefore(2) === '=[' || opensCast) ||
             !canHoldObjects(here)
         ) {
             return undefined;

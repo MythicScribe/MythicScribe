@@ -580,6 +580,46 @@ suite('Completions', () => {
             ]);
         });
 
+        suite('in the skill that a condition casts', () => {
+            /** In the skill, on a row of its own, with the cursor at the end. */
+            const inCast = (skill: string) => conditions(`incombat cast [\n    ${skill}`);
+            const inAttribute = (skill: string) => skills(`skill{unknown=[\n    ${skill}`);
+            const NAMES = ['damage', 'message', 'skill'];
+            const AFTER_CONDITION = ['&&', 'cast', 'true', '||'];
+
+            test('what a skill in an attribute has', () => {
+                const places: [skill: string, trigger: string | undefined, labels: string[]][] = [
+                    ['- ', ' ', NAMES],
+                    ['- dam', undefined, NAMES],
+                    ['- damage{a=1} ', ' ', ['?', '@']],
+                    ['- damage @', '@', ['Self', 'Target']],
+                    ['- damage{', '{', ['amount, a', 'type, t']],
+                    ['- damage{t=', '=', ['BLUE', 'RED']],
+                    ['- damage{a=1; ', ' ', []],
+                    ['- message{m=hello ', ' ', []],
+                    ['- skill:', ':', ['Fireball', 'Icebolt']],
+                    ['- skill{conditions=[', '[', ['Conditions']],
+                    ['- damage ?(incombat ', ' ', AFTER_CONDITION],
+                ];
+                for (const [skill, trigger, labels] of places) {
+                    const labelsOf = (row: string) =>
+                        offered(row, { trigger }).map(({ label }) => label);
+                    assert.deepStrictEqual(labelsOf(inCast(skill)), labels, skill);
+                    // No condition runs on a Trigger.
+                    const others = labelsOf(inAttribute(skill)).filter((label) => label !== '~');
+                    assert.deepStrictEqual(others, labels, skill);
+                }
+            });
+
+            test('its list, after the bracket', () => {
+                const list = [again('Inline Metaskill', '\n  - $0\n  ')];
+                assertOffered(conditions('incombat cast ['), { trigger: '[' }, list);
+                assertOffered(conditions('incombat cast ['), {}, list);
+                assertOffered(conditions('incombat true ['), { trigger: '[' }, []);
+                assertOffered(conditions('incombat cast[ '), { trigger: ' ' }, []);
+            });
+        });
+
         test('in an open bracket, both brackets and the conditions', () => {
             assertOffered(conditions('( '), { trigger: ' ' }, [
                 again('(', '( $0 )'),
