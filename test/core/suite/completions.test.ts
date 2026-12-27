@@ -1116,6 +1116,7 @@ suite('Completions', () => {
         const check = (name: string) => ({ ...plain(name), range: '1:35-1:35' });
         const CHECKS = [
             check('disabled-plugin-name'),
+            check('duplicate-attribute'),
             check('duplicate-entry'),
             check('duplicate-key'),
             check('duplicate-template'),
