@@ -518,7 +518,7 @@ function readSkillParameters({ node, body, reading }: NodeReader): void {
         command: {
             title: `🛈 Create Metaskill Documentation`,
             command: 'MythicScribe.createMetaskillDocumentation',
-            arguments: [params, node.description.range.start],
+            arguments: [node.uri, params, node.description.range.start],
         },
     });
 }
