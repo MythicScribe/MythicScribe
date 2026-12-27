@@ -10,7 +10,7 @@ PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile
 
 Without the variable, the install also downloads Chromium, which only `pnpm run openweb` and the web tests need. To get it later, run `pnpm rebuild @playwright/browser-chromium` without the variable.
 
-The extension loads its built-in Datasets from `datasets-v4.json` at the root of the checkout, which git ignores. Get it once with `pnpm run data`, which always downloads the newest one; `pnpm run scripts` downloads it only when it is missing.
+The extension loads its built-in Datasets from `datasets-v4.json` at the root of the checkout, which git ignores. Get it once with `pnpm run data`, which always downloads the newest one; `pnpm run scripts` downloads it only when it is missing. When GitHub's host fails, both try again, 3 times in all; if a CI run still fails on it, re-run the job.
 
 To try Datasets that you made yourself, run MythicChecker's `pixi run start` next to this checkout: it writes over the file, with build number 0. A development window loads them when `MythicScribe.datasetSource` is `Local` there. `pnpm run data` brings back the published one.
 
