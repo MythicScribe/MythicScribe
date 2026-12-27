@@ -527,9 +527,9 @@ function readSkillParameters({ node, body, reading }: NodeReader): void {
 function readDelays({ body, bodyStart, range, reading }: NodeReader): void {
     type Delay = { integer: number; string: string; intra: number };
     const delays: Delay[] = [{ integer: 0, string: '', intra: 0 }];
-    // A key ends the list.
+    // A key ends the list. In an inline list, a dash starts an entry with no blank after it too.
     const regex = new RegExp(
-        String.raw`(- delay ([^\s]*))|\[|\]|(^${indentPattern}[^#:\s]+:)`,
+        String.raw`(-( |(?<=[\s{}[\]()|&;,="]-))delay (\S*))|\[|\]|(^${indentPattern}[^#:\s]+:)`,
         'gm'
     );
 
@@ -543,14 +543,14 @@ function readDelays({ body, bodyStart, range, reading }: NodeReader): void {
                 delays.pop();
             }
             return false;
-        } else if (match[3]) {
+        } else if (match[4]) {
             delays.length = 0;
             delays.push({ integer: 0, string: '', intra: 0 });
             return false;
-        } else if (!match[2]) {
+        } else if (!match[3] || (match[2] === '' && delays.length === 1)) {
             return false;
         }
-        const delayString = match[2].trim();
+        const delayString = match[3].trim();
         const delayInteger = Number.parseInt(delayString);
         if (Number.isNaN(delayInteger)) {
             last.string += (last.string.length > 0 ? '+' : '') + delayString;
