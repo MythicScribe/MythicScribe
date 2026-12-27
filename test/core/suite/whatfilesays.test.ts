@@ -14,6 +14,37 @@ function differs(before: string[], after: string[]): number | undefined {
     return difference && rowOf(text, difference.start);
 }
 
+/** Changes of one value that make it say something else, each as the rows before and after. */
+const CHANGED_VALUES: Record<string, [string[], string[]]> = {
+    'a blank between two words that goes': [['- delay 5'], ['- delay5']],
+    'a blank between two words that comes': [['- delay5'], ['- delay 5']],
+    'the blanks of a text in quotes in a line that go': [
+        ['- message{m="The boss is here"}'],
+        ['- message{m="Thebossishere"}'],
+    ],
+    'one of two blanks in a text in quotes in a line': [
+        ['- message{m="The  boss"}'],
+        ['- message{m="The boss"}'],
+    ],
+    "a blank beside a bracket in a text in `'` in a line": [
+        ["- message{m='a [b]'}"],
+        ["- message{m='a[b]'}"],
+    ],
+    'a blank beside a `(`': [['- message{m=Hello (you)}'], ['- message{m=Hello(you)}']],
+    'a blank that YAML takes for a letter': [['- message{m=a \u00a0 b}'], ['- message{m=a  b}']],
+    'a word that changes': [['- delay 5'], ['- delay 6']],
+    'a `;` dropped inside a text in quotes in a line': [
+        ['- message{m="a;]"}'],
+        ['- message{m="a]"}'],
+    ],
+    'a `;` dropped inside a value in quotes': [["- 'a{b=1;}'"], ["- 'a{b=1}'"]],
+    'a blank dropped inside a value in quotes': [['- "a { b"'], ['- "a {b"']],
+    'the rows of a `|` text joined': [
+        ['- |', '  one', '  two'],
+        ['- |', '  one two'],
+    ],
+};
+
 /** The row, from 1, that keeps the server from loading the text, if one does. */
 function unloadable(...rows: string[]): number | undefined {
     const text = rows.join('\n');
@@ -85,6 +116,14 @@ suite('What a file says', () => {
         });
     });
 
+    suite('What is a difference inside a value', () => {
+        for (const [change, [before, after]] of Object.entries(CHANGED_VALUES)) {
+            test(change, () =>
+                assert.strictEqual(differs(['Skills:', ...before], ['Skills:', ...after]), 2)
+            );
+        }
+    });
+
     suite('What is no difference', () => {
         const same = (before: string[], after: string[]) => {
             assert.strictEqual(readYaml(before.join('\n')).fault, undefined);
@@ -117,6 +156,13 @@ suite('What a file says', () => {
             same(
                 ['Skills:', '- a{b=1;c=[ - d{e=1;} ; ]; }'],
                 ['Skills:', '- a{b=1;c=[ - d{e=1} ]}']
+            );
+        });
+
+        test('how many blanks there are, and those beside a bracket or a `;`, in a plain value', () => {
+            same(
+                ['Skills:', '- a{ b=1 ; c=[ - "d" ; - e  5 ] }   @self ~onSpawn'],
+                ['Skills:', '- a{b=1;c=[- "d";- e 5]} @self', '    ~onSpawn']
             );
         });
 
@@ -295,6 +341,15 @@ suite('What a file says', () => {
                 [`Not formatted: ${uri}, row 4: it would say something else`, { silent: true }],
             ]);
         });
+
+        for (const [change, [before, after]] of Object.entries(CHANGED_VALUES)) {
+            test(`is not given with ${change}, and the log names the row`, () => {
+                assert.strictEqual(given(['Skills:', ...before], ['Skills:', ...after]), undefined);
+                assert.deepStrictEqual(warnings, [
+                    [`Not formatted: ${uri}, row 2: it would say something else`, { silent: true }],
+                ]);
+            });
+        }
 
         test('is not given when the server could not load it, and the log names the row of the file', () => {
             const written = [

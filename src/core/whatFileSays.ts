@@ -19,6 +19,7 @@ import {
 } from 'yaml';
 
 import { getLogger } from './log';
+import { quotedTexts } from './mechanicLine';
 import { lineStarts, rangesOf, rowsOf } from './textPlaces';
 
 /** One thing that a file says: a key, a value, or where a section or a list starts or ends. */
@@ -240,7 +241,7 @@ function addParts(node: ParsedNode | null, found: Found, isKey = false): void {
     } else if (isScalar(node)) {
         const { source = '', type } = node;
         // In a key, a blank is part of the name.
-        const value = isKey ? source : withoutLayout(source);
+        const value = isKey || type !== Scalar.PLAIN ? source : withoutLayout(source);
         // A plain `20` is a number, and one in quotes a text.
         const style = type === Scalar.PLAIN ? PLAIN : 'text ';
         parts.push({ said: `${properties}${style}${value}`, start });
@@ -256,10 +257,25 @@ const PLAIN = 'plain ';
 const NOTHING = PLAIN;
 
 /**
- * A value without what a layout may change in it: its blanks, and a `;` before a closing bracket.
+ * A plain value without what a layout may change in it, outside its texts in quotes: how many blanks
+ * there are between two words, those beside a bracket or a `;`, and a `;` before a closing bracket.
  */
 function withoutLayout(value: string): string {
-    return value.replace(/\s+/g, '').replace(/(?<!;);+(?=[}\]])/g, '');
+    let text = '';
+    let at = 0;
+    for (const { start, end } of quotedTexts(value)) {
+        text += withoutBlanks(value.substring(at, start)) + value.substring(start, end);
+        at = end;
+    }
+    return text + withoutBlanks(value.substring(at));
+}
+
+function withoutBlanks(text: string): string {
+    return rowsOf(text)
+        .join(' ')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/ ?([{}[\];]) ?/g, '$1')
+        .replace(/(?<!;);+(?=[}\]])/g, '');
 }
 
 /** Where a row of a plain scalar, after its first one, has a tab in its indent, or -1. */

@@ -57,8 +57,9 @@ function onOneRow(written: string): { line: string; blankRows: Cut[] } {
         const last = rows.length - 1;
         let blanks = 0;
         rows.forEach((row, index) => {
-            const start = index === 0 ? row : row.trimStart();
-            const text = index === last ? start : start.trimEnd();
+            const start = index === 0 ? 0 : blanksAfter(row, 0);
+            const end = index === last ? row.length : blanksBefore(row, row.length);
+            const text = row.substring(start, Math.max(start, end));
             if (index === 0) {
                 line += text;
             } else if (text === '' && index < last) {
@@ -226,8 +227,9 @@ function merged(cuts: Cut[]): Cut[] {
     return found;
 }
 
+/** A blank as YAML knows it. Another one, such as a no-break space, is a letter of a text. */
 function isBlank(char: string): boolean {
-    return char.trim() === '';
+    return char === ' ' || char === '\t' || char === '\n';
 }
 
 function blanksBefore(line: string, at: number): number {
@@ -271,7 +273,8 @@ function splitAt(line: string, cuts: Cut[], parts: LinePart[]): LineRow[] {
             lists += Number(char === '[') - Number(char === ']');
             braces += Number(char === '{') - Number(char === '}');
         }
-        rows.push({ text: text.trimEnd(), depth: depth + Math.min(lists, 0) });
+        const row = text.substring(0, blanksBefore(text, text.length));
+        rows.push({ text: row, depth: depth + Math.min(lists, 0) });
         depth += lists + 2 * braces;
         text = '';
     };

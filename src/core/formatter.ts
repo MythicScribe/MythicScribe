@@ -11,7 +11,7 @@ import { blanks, FlowRows, Spacing } from '@core/flowRows';
 import { linesOfKeys, type LinesOfKey } from '@core/mechanicLine';
 import { rowsOfValue } from '@core/mechanicLineLayout';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
-import { indentOf, rowsOf, rowStart, unquoted } from '@core/textPlaces';
+import { rowsOf, rowStart, unquoted } from '@core/textPlaces';
 import { formattedSafely, type YamlReading } from '@core/whatFileSays';
 
 /** What the formatter is told of a file besides its text. */
@@ -357,8 +357,7 @@ class Layout {
         }
         // The header can say how much deeper than its key the text is.
         const given = Number(/[1-9]/.exec(header.source)?.[0] ?? 0);
-        const first = rows.find((row) => row.trim() !== '') ?? '';
-        const written = given ? place.written + given : indentOf(first);
+        const written = given ? place.written + given : (columnsOf(rows)[0] ?? 0);
         const column = given ? place.key + given : place.column;
         const row = this.rows[this.rows.length - 1];
         for (const text of rows) {
@@ -447,12 +446,16 @@ const BLANK_ROW: Row = { kind: 'blank', text: '', written: 0, column: 0 };
  */
 function movedRightOf(key: number, text: string, step: number): string {
     const [first, ...others] = rowsOf(text);
-    const columns = others.filter((row) => row.trim() !== '').map(indentOf);
-    const missing = key - Math.min(...columns);
+    const missing = key - Math.min(...columnsOf(others));
     if (missing < 0) {
         return text;
     }
     return [first, ...others.map((row) => blanks(missing + step) + row)].join('\n');
+}
+
+/** The column of each row that is not blank, which YAML counts in spaces alone. */
+function columnsOf(rows: string[]): number[] {
+    return rows.map((row) => row.search(/[^ ]/)).filter((column) => column !== -1);
 }
 
 /** Whether a value is a section or a list on rows of its own. */

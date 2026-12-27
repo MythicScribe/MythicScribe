@@ -148,6 +148,19 @@ suite('The formatter', () => {
             ]);
         });
 
+        test('a blank that YAML takes for a letter, such as a no-break space', () => {
+            isFormatted([
+                'Zed:',
+                '  Skills:',
+                '  - message{m=one\u00a0;sync=true;n=two\u00a0} @self',
+            ]);
+            assert.deepStrictEqual(
+                format(['Zed:', '  Skills:', '  - message{m=one\u00a0', '      \u00a0two} @self']),
+                ['Zed:', '  Skills:', '  - message{m=one\u00a0 \u00a0two} @self']
+            );
+            isFormatted(['Zed:', '  Lore: |', '    \u00a0', '    \u00a0 one', '     two']);
+        });
+
         test('the rows of a text after a `|`, moved together', () => {
             assert.deepStrictEqual(
                 format([
