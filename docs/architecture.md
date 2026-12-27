@@ -29,6 +29,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What does a file's text hold, read once? (blanked, its Nodes, its Mechanic lines' objects)    | `FileText`, made by `fileTextOf` in `mechanicLine.ts`     |
 | Which attributes, with which values, do the Mechanic lines of a text write?                   | `attributes` of `fileTextOf` in `mechanicLine.ts`         |
 | Which value has an attribute of an object, by any Alias, as written or by default?            | `attributeValueOf` in `mechanicLine.ts`                   |
+| Which attributes does an object have twice, by one name or by two Aliases?                    | `repeatedAttributes` in `mechanicLine.ts`                 |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |

@@ -317,6 +317,7 @@ suite('Config Migration', () => {
                         'name-case': 'off',
                         'unknown-name': 'off',
                         'disabled-plugin-name': 'off',
+                        'duplicate-attribute': 'off',
                     },
                     workspace,
                 ],

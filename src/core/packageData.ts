@@ -32,6 +32,7 @@ export const Check = [
     'name-case',
     'unknown-name',
     'disabled-plugin-name',
+    'duplicate-attribute',
 ] as const;
 export type Check = (typeof Check)[number];
 
@@ -49,6 +50,8 @@ export const checkDescriptions: Record<Check, string> = {
         'A name on a mechanic line that no dataset knows. `warning` is suggested: MythicMobs rejects an unknown mechanic.',
     'disabled-plugin-name':
         'A name on a mechanic line that only a plugin disabled in `MythicScribe.enabledPlugins` knows. `information` is suggested: you chose to disable the plugin.',
+    'duplicate-attribute':
+        'An attribute written twice in the same braces on a mechanic line, by one name or by two of its aliases, such as `m` in `message{m=a;m=b}`. `warning` is suggested: MythicMobs uses only one of them.',
 };
 
 /** The levels of a Check, from none to the highest. */
@@ -64,6 +67,7 @@ export const defaultCheckLevels: Record<Check, CheckLevel> = {
     'name-case': 'information',
     'unknown-name': 'warning',
     'disabled-plugin-name': 'information',
+    'duplicate-attribute': 'warning',
 };
 
 /** A kind of mark that `MythicScribe.decorationOptions` turns on, by its name there. */
