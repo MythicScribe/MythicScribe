@@ -15,6 +15,7 @@
 - The `unknown-name` Check, `warning` by default: a mechanic, targeter, trigger, condition, AI goal, AI target, consume effect or aura component on a mechanic line that no dataset knows, also in lists such as `conditions=[ - ... ]` and inline skills. It suggests the known name one or two letters away, if only one is. See the Checks page of MythicScribe's wiki
 - The `name-case` Check, `information` by default: a name written with other capital letters than in the file that defines it, of a kind whose plugin ignores them: archetypes, talent trees, reagents, experience curves and sources, points, fonts, waystones, graveyards and enchantments. It suggests the defined spelling, as in "Reagent `RAGE` is written `rage` where it is defined". It is no `warning`, since the name works. See the Checks page of MythicScribe's wiki
 - The `disabled-plugin-name` Check, `information` by default: a name on a mechanic line that only plugins disabled in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine disabled. Such a name is never an `unknown-name`. See the Checks page of MythicScribe's wiki
+- The `duplicate-attribute` Check, `warning` by default: an attribute written twice in the same braces on a mechanic line. Of one name, as in `message{m=a;m=b}`, MythicMobs uses the last one only; of two aliases, as in `message{m=a;msg=b}`, only one of them. See the Checks page of MythicScribe's wiki
 - `MythicScribe.wikiSource` configuration: the site that the links to a plugin's wiki page open, in hovers and in the documentation of completions. `Stellius` (the default) opens them on wiki.stellius.studio, `MythicCraft` on MythicCraft's GitLab. A plugin whose wiki the chosen site does not publish keeps its link. A custom dataset can add the wikis of its plugins with `wikiSources`
 
 ```yaml
@@ -227,6 +228,7 @@ ExampleMetaskill:
 - A suggested value with a `.` or a `:` in it being written after what was typed of it: with `stat.he` typed in a reagent's `MaxValue`, picking `stat.HEALTH` wrote `stat.stat.HEALTH`. It now takes the place of what was typed
 - The values of a list or an attribute, such as the sounds of `sound{s=ambient.ca`, not being suggested after a `.` in them or between quotes, nor those of a tuple, such as a mob's `Disguise`, once one was begun
 - The name of a mechanic, an aura component or a trigger with a prefix being written after what was typed of it: with `- effect:gey` typed, picking `effect:geyser` wrote `- effect:effect:geyser`, and with `- skill:Fire`, a metaskill with a `@mechanic` comment wrote `- skill:skill:FireStrike`. It now takes the place of what was typed, and after `- meta:` it leaves the `meta:`
+- The conditions of a group on a mechanic line, such as `?(day && night)` or `?~!(day || (night && raining))`, being read as mechanics: each had an `unknown-name` entry, and no hover or completions of its own. After `?(` and in the group, completions now offer the conditions, the brackets, the operators and the actions, as under `Conditions`
 
 ## [1.7.8]
 

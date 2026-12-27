@@ -172,6 +172,34 @@ suite('unknown-name', () => {
         );
     });
 
+    test('a wrong name in a group after a sign is one, of a condition', () => {
+        const groups = ['?(incombat && incombatt)', '?!((incombatt) || incombat{a=1}) @self'];
+        for (const group of groups) {
+            const found = unknownNames(`a:\n  Skills:\n  - damage{a=1} ${group}`);
+
+            assert.strictEqual(found.length, 1, group);
+            assert.strictEqual(found[0].name, 'incombatt');
+            assert.match(
+                found[0].message,
+                /^Unknown condition `incombatt`\. Did you mean `incombat`\?/
+            );
+        }
+    });
+
+    test('in a group after a sign, a `!` is part of the name', () => {
+        assert.deepStrictEqual(names('a:\n  Skills:\n  - damage{a=1} ?(night && !night)'), [
+            '!night',
+        ]);
+    });
+
+    test('in an inline skill, a group is of the conditions of its entry', () => {
+        const inline = (group: string) =>
+            names(`a:\n  Skills:\n  - skill{s=[ - damage{a=1} ?${group} - heal{a=1} ]}`);
+
+        assert.deepStrictEqual(inline('(day && night)'), []);
+        assert.deepStrictEqual(inline('(day && zzzqqqxxx)'), ['zzzqqqxxx']);
+    });
+
     test('names in the lists of a value are found', () => {
         const text = [
             'a:',

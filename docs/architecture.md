@@ -30,6 +30,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What does a file's text hold, read once? (blanked, its Nodes, its Mechanic lines' objects)    | `FileText`, made by `fileTextOf` in `mechanicLine.ts`     |
 | Which attributes, with which values, do the Mechanic lines of a text write?                   | `attributes` of `fileTextOf` in `mechanicLine.ts`         |
 | Which value has an attribute of an object, by any Alias, as written or by default?            | `attributeValueOf` in `mechanicLine.ts`                   |
+| Which attributes does an object have twice, by one name or by two Aliases?                    | `repeatedAttributes` in `mechanicLine.ts`                 |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |
@@ -188,6 +189,7 @@ The Object types of the built-in Datasets and of every Custom dataset are built 
 A Custom dataset can add a type, and signs and followers to any; a sign that another type has, or of a character that no sign can have, is left out and logged.
 A Mechanic line counts the signs of the types that its own type's `followedBy` names; where the Datasets say nothing of what follows, every sign counts: in an entry of a type with no `followedBy`, and in a list of no known type.
 Completions offer none of them in the first; in the second, where it is a list in a value, they offer those that can follow the type of the line around it, and under a key that holds no lines, none.
+In a group after the sign of a condition, as `?(day && night)`, no sign counts: each name there is a condition (`Group` in `mechanicLine.ts`).
 
 ### What a Custom dataset merges into or replaces: `schemaDatasets.ts`, `wikiSources.ts`, `externalTools.ts`
 
