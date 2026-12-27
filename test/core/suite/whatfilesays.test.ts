@@ -1,0 +1,260 @@
+import * as assert from 'assert';
+
+import { differenceOf, sayingOf } from '../../../src/core/whatFileSays';
+
+/** The row, from 1, where the second text says something else than the first, if it does. */
+function differs(before: string[], after: string[]): number | undefined {
+    const problem = differenceOf(sayingOf(before.join('\n')), sayingOf(after.join('\n')));
+    return problem && problem.row + 1;
+}
+
+/** The row, from 1, that keeps the server from loading the text, if one does. */
+function unloadable(...rows: string[]): number | undefined {
+    const { problem } = sayingOf(rows.join('\n'));
+    return problem && problem.row + 1;
+}
+
+// Plain text in, plain data out: no document, no editor.
+suite('What a file says', () => {
+    suite('What is a difference', () => {
+        test('a key moved to another section', () => {
+            const zed = ['Zed:', '  Options:', '    Silent: true', '  Health: 20'];
+            const moved = ['Zed:', '  Options:', '    Silent: true', '    Health: 20'];
+            assert.strictEqual(differs(zed, moved), 4);
+        });
+
+        test('an entry moved out of its list', () => {
+            const combo = [
+                'Combo:',
+                '  Skills:',
+                '  - delay 5',
+                '  - damage{a=1} @target',
+                'Next: 1',
+            ];
+            const joined = [
+                'Combo:',
+                '  Skills:',
+                '  - delay 5',
+                '    - damage{a=1} @target',
+                'Next: 1',
+            ];
+            const nested = [
+                'Combo:',
+                '  Skills:',
+                '  - delay 5',
+                '  - - damage{a=1} @target',
+                'Next: 1',
+            ];
+            assert.strictEqual(differs(combo, joined), 3);
+            assert.strictEqual(differs(combo, nested), 4);
+        });
+
+        test('a value that is changed, dropped or added', () => {
+            const zed = ['Zed:', '  Type: ZOMBIE', '  Health: 20'];
+            assert.strictEqual(differs(zed, ['Zed:', '  Type: ZOMBIE', '  Health: 21']), 3);
+            assert.strictEqual(differs(zed, ['Zed:', '  Type: ZOMBIE']), 3);
+            assert.strictEqual(differs(zed, [...zed, '  Damage: 1']), 3);
+        });
+
+        test('the first of two equal keys, which the last one hides from who reads the file', () => {
+            const zed = ['Zed:', '  Health: 20', '  Health: 30'];
+            assert.strictEqual(differs(zed, ['Zed:', '  Health: 21', '  Health: 30']), 2);
+            assert.strictEqual(differs(zed, ['Zed:', '  Health: 30']), 2);
+        });
+
+        test('two keys that change places', () => {
+            assert.strictEqual(differs(['a: 1', 'b: 2'], ['b: 2', 'a: 1']), 1);
+        });
+
+        test('a text in quotes that loses them, as it may be read as a number', () => {
+            assert.strictEqual(differs(['Zed:', '  Display: "20"'], ['Zed:', '  Display: 20']), 2);
+        });
+
+        test('an anchor, a tag or an alias that changes', () => {
+            const rows = ['a: &one 1', 'b: *one', 'c: !!str 3'];
+            assert.strictEqual(differs(rows, ['a: 1', 'b: *one', 'c: !!str 3']), 1);
+            assert.strictEqual(differs(rows, ['a: &one 1', 'b: "*one"', 'c: !!str 3']), 2);
+            assert.strictEqual(differs(rows, ['a: &one 1', 'b: *one', 'c: 3']), 3);
+        });
+    });
+
+    suite('What is no difference', () => {
+        const same = (before: string[], after: string[]) => {
+            assert.strictEqual(sayingOf(before.join('\n')).problem, undefined);
+            assert.strictEqual(sayingOf(after.join('\n')).problem, undefined);
+            assert.strictEqual(differs(before, after), undefined);
+        };
+
+        test('comments, blank rows and the indent', () => {
+            same(
+                ['Zed: # a mob', '    Skills:', '', '    - delay 5', '    # wait', '    - delay 6'],
+                ['Zed:', '  Skills: # its skills', '    - delay 5', '    - delay 6', '']
+            );
+        });
+
+        test('blanks inside a value', () => {
+            same(
+                ['Combo:', '  Skills:', '  - skill{s=[ - delay 5 ]} @self'],
+                [
+                    'Combo:',
+                    '  Skills:',
+                    '  - skill{',
+                    '      s=[',
+                    '      - delay 5',
+                    '      ]} @self',
+                ]
+            );
+        });
+
+        test('a `;` dropped before a closing bracket', () => {
+            same(
+                ['Skills:', '- a{b=1;c=[ - d{e=1;} ; ]; }'],
+                ['Skills:', '- a{b=1;c=[ - d{e=1} ]}']
+            );
+        });
+
+        test('a text over several rows inside `[ ]`, deeper than its key or level with it', () => {
+            same(
+                [
+                    'Zed:',
+                    '  Variables:',
+                    '    Peace: [',
+                    '      "',
+                    '      - setspeed{speed=1;type=walking}',
+                    '      "',
+                    '    ]',
+                    '    Combat: 1',
+                ],
+                [
+                    'Zed:',
+                    '  Variables:',
+                    '    Peace: [',
+                    '    "',
+                    '      - setspeed{speed=1;type=walking}',
+                    '      "',
+                    '    ]',
+                    '    Combat: 1',
+                ]
+            );
+        });
+
+        test('a key written twice in a section', () => {
+            same(
+                ['Zed:', '  Health: 20', '  Health: 30'],
+                ['Zed:', '    Health: 20', '    Health: 30']
+            );
+        });
+
+        test('rows that end with `\\r\\n`', () => {
+            same(
+                ['Zed:\r', '  Lore: "a\r', '    b"\r', '  Skills:\r', '  - a{\r', '    b}'],
+                ['Zed:', '  Lore: "a', '    b"', '  Skills:', '  - a{', '    b}']
+            );
+        });
+    });
+
+    // Each case was run through SnakeYAML 2.2, a YAML reader of Minecraft servers.
+    suite('What the server can load', () => {
+        test('a key written twice, in a section or in the whole file', () => {
+            assert.strictEqual(
+                unloadable('Zed:', '  Health: 20', '  Health: 30', 'Zed: 1'),
+                undefined
+            );
+        });
+
+        test('the rows inside `[ ]` and `{ }` at any indent', () => {
+            assert.strictEqual(
+                unloadable(
+                    'Zed:',
+                    '  Variables:',
+                    '    Lists: [',
+                    'one, "two',
+                    'rows", [ three,',
+                    '  four ],',
+                    ']',
+                    '    Map: {',
+                    'a: 1,',
+                    '  b: [',
+                    '] }',
+                    '    Last: |',
+                    '      a text',
+                    '  Health: 20'
+                ),
+                undefined
+            );
+        });
+
+        test('a text in quotes whose rows are at any indent', () => {
+            assert.strictEqual(
+                unloadable(
+                    'Zed:',
+                    '  Lore: "one',
+                    'two"',
+                    "  Display: 'three",
+                    " four'",
+                    '  Health: 20'
+                ),
+                undefined
+            );
+        });
+
+        test('a comment just after a text in quotes or a closing bracket', () => {
+            assert.strictEqual(
+                unloadable('Zed:', '  Display: "Zed"# his name', '  Lore: []#'),
+                undefined
+            );
+        });
+
+        test('a tab in a comment, in a text and after a value', () => {
+            assert.strictEqual(
+                unloadable(
+                    'Zed:',
+                    '  Health: 20\t# much\tlife',
+                    '  Lore: |',
+                    '    a\tb',
+                    '    \tc'
+                ),
+                undefined
+            );
+        });
+
+        test('an empty file, and one of comments', () => {
+            assert.strictEqual(unloadable(''), undefined);
+            assert.strictEqual(unloadable('# nothing yet'), undefined);
+        });
+    });
+
+    suite('What the server cannot load, with its row', () => {
+        test('an entry of a list that is deeper than the one before it, a text in quotes', () => {
+            assert.strictEqual(
+                unloadable('Zed:', '  Skills:', "  - 'delay 5'", '      - delay 6', '  Health: 20'),
+                4
+            );
+        });
+
+        test('a bracket or a quote that is never closed', () => {
+            assert.strictEqual(unloadable('Zed:', '  List: [ a,', '  Health: 20'), 3);
+            assert.strictEqual(unloadable('Zed:', '  Display: "Zed', '  Health: 20'), 3);
+        });
+
+        test('a tab where only spaces can be', () => {
+            assert.strictEqual(unloadable('Zed:', '\tHealth: 20'), 2);
+            assert.strictEqual(unloadable('Zed:', '  Health:\t20'), 2);
+            assert.strictEqual(unloadable('Zed:', '  Health: 20', '\t', '  Damage: 1'), 3);
+            assert.strictEqual(unloadable('Skills:', '- skill{s=[', '  \t- delay 5', '  ]}'), 3);
+        });
+
+        test('a tag or an alias that nothing defines', () => {
+            assert.strictEqual(unloadable('Zed:', '  Conditions:', '  - !sunny true'), 3);
+            assert.strictEqual(unloadable('Zed:', '  Display: *bold*'), 2);
+        });
+
+        test('a control character', () => {
+            assert.strictEqual(unloadable('Zed:', '  Display: a\u0007'), 2);
+        });
+
+        test('two documents', () => {
+            assert.strictEqual(unloadable('Zed: 1', '---', 'Bob: 2'), 2);
+        });
+    });
+});
