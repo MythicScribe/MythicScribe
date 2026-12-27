@@ -180,6 +180,7 @@ ExampleMetaskill:
 - Completions on a new line writing an option, a `-` or a key at an indent that breaks the file: deeper than the rows above it, at the editor's indent where the rows of the section have another, or beside the key of a list whose dashes are deeper. They now go in the column of the rows that are there, and a line deeper than those offers nothing. On an empty line between two rows, also one with no spaces, they offer what goes in the column of the row below it
 - Completions being offered after a `#` in the first column of a line
 - The variables offered below a mob's `Variables` coming from the file open in the editor instead of the one being asked about
+- The variables that a mob takes from its `Template` not being offered below its `Variables`, when any mob of the file, itself included, already had a variable written there
 - The variables offered below a mob's `Variables` coming from another file that defines a mob of the same name, and leaving out the changes not yet saved
 - With two editors side by side, the one not in focus getting the completions and hovers of the other one's file type
 - With two editors side by side, the colours of one file being drawn on the rows of the other, and an editor not in focus keeping old colours or having none

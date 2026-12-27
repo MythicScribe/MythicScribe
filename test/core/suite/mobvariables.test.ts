@@ -1,10 +1,19 @@
 import * as assert from 'assert';
 
 import { completionsAt } from '../../../src/core/completions';
+import { datasetsInUse } from '../../../src/core/datasets/datasetsInUse';
+import type { SchemaDataset } from '../../../src/core/datasets/types/Schema';
+import { setLogger } from '../../../src/core/log';
+import type { ToolHook } from '../../../src/core/datasets/types/generated';
+import { hoverAt } from '../../../src/core/hover';
 import { MobMythicNode } from '../../../src/core/mythicnodes/MythicNode';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
 import { getMobVariables } from '../../../src/core/schemas/actions/getMobVariables';
+import { setSettings } from '../../../src/core/settings';
+import { splitCursor } from '../cursorMarker';
+import { defaultSettings } from '../defaultSettings';
 import { mobType, nodeFileType } from '../nodeFileType';
+import { quiet } from '../quietLogger';
 import { shippedComposedEnums } from '../shippedDatasets';
 import { useDatasets } from '../useDatasets';
 
@@ -101,6 +110,99 @@ suite('Variables of a mob', () => {
         test('come from the store when the document does not define the mob', () => {
             assert.deepStrictEqual(offered({ uri: second, text: 'Other:\n  Health: 1\n' }), ['y']);
             assert.deepStrictEqual(offered(), ['y']);
+        });
+    });
+
+    // The document is read again for its mob, by the Schema that the completions are asked of.
+    suite('complete in the document they are asked in', () => {
+        const uri = 'file:///w/MythicMobs/Mobs/a.yml';
+        const description = '';
+        const mob: SchemaDataset = {
+            Template: { type: 'csv', of: 'mob', template: true, description },
+            Variables: { type: 'section', extends: 'mobvariables', maxDepth: true, description },
+        };
+        let warnings: string[];
+        /** The mobs whose variables were asked for in the document, each a read of it. */
+        let asked: string[];
+
+        class AskedStore extends NodeStore {
+            override variablesOfMob(mob: string, document?: { uri: string; text: string }) {
+                if (document) {
+                    asked.push(mob);
+                }
+                return super.variablesOfMob(mob, document);
+            }
+        }
+
+        // The settings say which files are of mobs.
+        suiteSetup(() => setSettings(defaultSettings()));
+        setup(() => {
+            // The log names a loop once for the Schemas in use, so each test has its own.
+            useDatasets(
+                { schemas: { mob }, enums: shippedComposedEnums() },
+                { shipped: ['fileTypes'] }
+            );
+            warnings = [];
+            asked = [];
+            setLogger({ ...quiet, warn: (message) => warnings.push(message) });
+        });
+        teardown(() => setLogger(quiet));
+
+        /** The variables offered at the `|` of the text, which the store holds too. */
+        function offered(marked: string): string[] {
+            const { text, offset } = splitCursor(marked);
+            const fileType = datasetsInUse().fileTypes.getNodeFileType(uri)!;
+            const store = new AskedStore();
+            store.replaceDocument(uri, fileType, text);
+            const items = completionsAt(text, offset, fileType, undefined, store, { uri });
+            return (items ?? []).map(({ label }) => label);
+        }
+
+        const inherited = 'a:\n  Variables:\n    One: 1\nb:\n  Template: a\n  Variables:\n    |';
+
+        test('when the template of the mob is in it too', () => {
+            assert.deepStrictEqual(offered(inherited), ['One']);
+        });
+
+        test('and the log names no section that extends itself', () => {
+            offered(inherited);
+            assert.deepStrictEqual(warnings, []);
+        });
+
+        test('and the document is read again for that mob alone, not for each one above it', () => {
+            offered(`c:\n  Variables:\n    Two:\n      x: 1\n    Three:\n    - x: 1\n${inherited}`);
+            assert.deepStrictEqual(asked, ['b']);
+        });
+
+        test('and with a Tool hook that marks the values of the document', () => {
+            const marking: ToolHook = {
+                name: 'edit',
+                form: 'mark',
+                title: 'Edit',
+                shown: true,
+                match: { text: true },
+                scope: 'line',
+            };
+            const tool = { name: 'Tool', author: '', url: 'https://tool.example', description };
+            useDatasets(
+                {
+                    schemas: { mob },
+                    enums: shippedComposedEnums(),
+                    externalTools: [{ ...tool, hooks: [marking] }],
+                },
+                { shipped: ['fileTypes'] }
+            );
+            assert.deepStrictEqual(offered(inherited), ['One']);
+            assert.deepStrictEqual(asked, ['b']);
+        });
+
+        test('and a hover reads the document again for no mob but its own', () => {
+            const text = `${inherited.replace('|', 'Own: 1')}\n`;
+            const store = new AskedStore();
+            const fileType = datasetsInUse().fileTypes.getNodeFileType(uri)!;
+            store.replaceDocument(uri, fileType, text);
+            hoverAt(text, text.indexOf('Own'), fileType, store, uri);
+            assert.deepStrictEqual(asked, ['b']);
         });
     });
 });
