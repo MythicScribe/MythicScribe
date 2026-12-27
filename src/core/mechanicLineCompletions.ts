@@ -30,6 +30,7 @@ import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
     endOfValue,
+    hasNoBlank,
     isInComment,
     rangesOf,
     rowAt,
@@ -92,9 +93,13 @@ interface Part {
     offer(request: Request): CompletionItem[] | undefined;
 }
 
-/** The completions of the objects of a type, the Lambda Mechanics in use included. */
+/**
+ * The completions of the objects of a type, the Lambda Mechanics in use included, but for one of a
+ * metaskill with a blank in its name, which ends at the blank there.
+ */
 function objectsOf(type: ObjectTypeId, nodes: NodesInUse): CompletionItem[] {
-    return datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
+    const items = datasetsInUse().registries.of(type)?.completionsWith(nodes) ?? [];
+    return items.filter(({ label }) => !metaskillPrefixOf(label) || hasNoBlank(label));
 }
 
 /**
@@ -239,9 +244,14 @@ const nextOfLine: Part = {
     },
 };
 
-/** The metaskills of the Nodes in use, each with the snippet text after its name. */
+/**
+ * The metaskills of the Nodes in use, each with the snippet text after its name. One with a blank
+ * in its name is left out: MythicMobs would read the first word alone.
+ */
 function metaskills(after: string, nodes: NodesInUse): CompletionItem[] {
-    return [...nodes.namedNodesOf('metaskill').keys()].map((name) => snippet(name, name + after));
+    return [...nodes.namedNodesOf('metaskill').keys()]
+        .filter(hasNoBlank)
+        .map((name) => snippet(name, name + after));
 }
 
 /**

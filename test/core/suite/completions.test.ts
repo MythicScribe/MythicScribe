@@ -774,6 +774,22 @@ suite('Completions', () => {
             }
         });
 
+        test('a metaskill whose name has a blank is not offered where a blank ends the name', () => {
+            const old = 'file:///srv/MythicMobs/Skills/old.yml';
+            const text = '# @mechanic\n# Burns\nBig Fire:\n  Skills: []\n';
+            store.replaceDocument(old, datasetsInUse().fileTypes.getNodeFileType(old)!, text);
+            try {
+                assert.ok(store.getNode('metaskill', 'Big Fire'));
+                for (const row of [skills('skill:'), conditions('incombat cast '), skills('')]) {
+                    const labels = offered(row).map(({ label }) => label);
+                    assert.ok(labels.length > 0, row);
+                    assert.ok(!labels.some((label) => label.includes('Big')), row);
+                }
+            } finally {
+                store.forgetDocument(old);
+            }
+        });
+
         test('after another mechanic and `:`, or in a list of conditions, nothing', () => {
             assertOffered(skills('damage:'), { trigger: ':' }, []);
             assertOffered(conditions('skill:'), { trigger: ':' }, []);
