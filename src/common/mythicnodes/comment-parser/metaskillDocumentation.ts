@@ -1,12 +1,16 @@
 import * as vscode from 'vscode';
 import type { Position } from 'vscode-languageserver-types';
-import { toVsPosition } from '@common/utils/vscodeValues';
+import { toVsPosition, toVsUri } from '@common/utils/vscodeValues';
 
 /**
- * Writes a comment that documents the parameters of a metaskill at the position, in the active
- * editor. The CodeLens of a `createMetaskillDocumentation` mark runs it.
+ * Writes a comment that documents the parameters of a metaskill at the position, in the
+ * metaskill's document. The CodeLens of a `createMetaskillDocumentation` mark runs it.
  */
-export function createDocumentationFromSkillParameters(parameters: string[], position: Position) {
+export async function createDocumentationFromSkillParameters(
+    documentUri: string,
+    parameters: ReadonlySet<string>,
+    position: Position
+): Promise<void> {
     let doc = '@mechanic  ';
     doc += '\nDescribe the metaskill here.  \n';
     doc += '\n';
@@ -24,12 +28,7 @@ export function createDocumentationFromSkillParameters(parameters: string[], pos
         .join('\n');
     doc += '\n';
 
-    const editor = vscode.window.activeTextEditor;
-    if (editor) {
-        editor.edit((editBuilder) => {
-            editBuilder.insert(toVsPosition(position), doc);
-        });
-    }
-
-    return doc;
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(toVsUri(documentUri), toVsPosition(position), doc);
+    await vscode.workspace.applyEdit(edit);
 }
