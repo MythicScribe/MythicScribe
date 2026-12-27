@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import * as vscode from 'vscode';
 
-import { waitFor, waitForMythicScript } from '..';
+import { waitFor, waitForKeys, waitForMythicScript } from '..';
 import type { Datasets } from '../../../src/core/datasets/types/generated';
 import { splitCursor } from '../../core/cursorMarker';
 import { customDatasetFile } from '../../core/testDatasets';
@@ -77,6 +77,7 @@ suite('A value taken after its prefix', () => {
         const document = await vscode.workspace.openTextDocument(file);
         const editor = await vscode.window.showTextDocument(document);
         await waitForMythicScript(document);
+        await waitForKeys(document);
         await editor.edit((edit) =>
             edit.replace(new vscode.Range(0, 0, document.lineCount, 0), text)
         );
