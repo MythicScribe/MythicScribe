@@ -93,6 +93,19 @@ suite('An entry in quotes', () => {
         }
     });
 
+    test('a metaskill that a condition casts at its end is a Link', () => {
+        for (const quote of [`'`, `"`]) {
+            for (const line of ['day cast Gone', 'day true', 'day cast [ - skill:Gone ]']) {
+                assert.deepStrictEqual(
+                    readUnder('Conditions', `- ${quote}${line}${quote}`),
+                    readUnder('Conditions', `- ${line}`)
+                );
+            }
+            const { links } = readUnder('Conditions', `- ${quote}day cast Gone${quote}`);
+            assert.deepStrictEqual(links, ['Gone']);
+        }
+    });
+
     test("ends where YAML ends it: not at a `''` in `'`, nor at a `\\\"` in `\"`", () => {
         const single = `- 'message{m="It''s one"} @self'`;
         assert.deepStrictEqual(read(single), read(`- message{m="It's one"} @self`));
