@@ -14,6 +14,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                                |
 | Which values are written under the Options of a text, on the key's row or in its list?        | `findOptionValues` in `schemas/schemaElement.ts`          |
 | Which keys does a section of a file repeat, whatever the Schema?                              | `findRepeatedKeys` in `schemas/schemaElement.ts`          |
+| Which name is a key in any case, and which of two spellings in a section is read?             | `KeyNames` in `schemas/keyNames.ts`                       |
 | What can be written here?                                                                     | `completionsAt` in `completions.ts`                       |
 | What is at this offset? (a key, a Mechanic, an attribute, a Link and its Nodes, Tool hooks)   | `whatIsAt` in `whatIsAt.ts`                               |
 | What does the hover here say?                                                                 | `hoverAt` in `hover.ts`                                   |
@@ -144,6 +145,19 @@ The Reader in `mechanicLine.ts` finds those of the lines, and reads them as Myth
 - Braces after a blank hold the attributes of the condition before them (`conditionBefore`), in a list of conditions and in a group. After a tab or a blank row they do not, as to MythicMobs those are in the name; nor on a Mechanic line, where they are a `dropped-text`.
 
 `partsOfLine` reads both in the same way, so the formatter gives such an entry its own row; it writes the spelling as it is.
+
+The search of the Schema in `schemas/schemaElement.ts` finds the keys: see [the next section](#keys-in-any-case-keynamests).
+
+## Keys in any case: `keyNames.ts`
+
+MythicMobs finds a key by the name it asks for: the key spelled so, else the first of the section that differs only in case. `KeyNames` in `schemas/keyNames.ts` is that rule, and whatever finds a key by its name asks it:
+
+- The search of the Schema (`lookup` in `schemas/schemaElement.ts`), for the Options and Aliases that the Schema spells out. A `SchemaKey` has the documented spelling as its `right`, which `fileTextOf` makes a `style`; or, where another key of the section is read for the Option, that key as `readInstead`, which `readNodes` makes a `duplicate-key`, and no element, so that nothing under it is read.
+- The keys of Mechanic lines (`linesOfKeys` in `mechanicLine.ts`), and the types of the Triggers that they run on.
+- The top-level options of a Node that `readNodes` keeps, the variables of a mob and the `where` of a Composed Enum: it finds them in the `keys` of the `FileText`.
+
+A name that the user chooses is another name in another case: a Node, a key below `<name>`, a name that an Enum lists, and the variables of a mob, which are Options with `ofUser`.
+The Datasets do not say which files a plugin reads by the exact key alone, so every file is read in this way.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 
