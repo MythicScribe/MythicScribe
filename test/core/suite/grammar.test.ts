@@ -69,6 +69,29 @@ suite('The grammar of comment tags', () => {
     }
 });
 
+// `nameids` in `syntaxes/mythicscript.tmLanguage.json`: the key that starts a Node.
+suite('The grammar of the name of a Node', () => {
+    const nameScope = 'entity.name.type.class.mythicscript';
+    let grammar: textmate.IGrammar;
+
+    suiteSetup(async () => {
+        grammar = await loadGrammar();
+    });
+
+    test('colours each word of a name with blanks in it', () => {
+        for (const word of ['Skeleton', 'King']) {
+            assert.ok(scopesAt(grammar, 'Skeleton King:', word).includes(nameScope), word);
+        }
+        assert.ok(scopesAt(grammar, 'Zed:', 'Zed').includes(nameScope));
+    });
+
+    test('leaves a row that is no key plain', () => {
+        for (const line of ['- Skeleton King: 1', '  Skeleton King:', 'Skeleton King at 12:30']) {
+            assert.ok(!scopesAt(grammar, line, 'King').includes(nameScope), line);
+        }
+    });
+});
+
 // `inlineCondition` and `targeters` in `syntaxes/mythicscript.tmLanguage.json`: the name after
 // each sign of a condition has one scope, and `@name` alone is a targeter.
 suite('The grammar of inline conditions', () => {

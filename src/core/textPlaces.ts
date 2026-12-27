@@ -371,6 +371,16 @@ export function endOfValue(text: string, offset: number): number {
     return length === -1 ? text.length : offset + length;
 }
 
+/**
+ * Where the value of a completion ends where a blank is a part of it, as in `Skeleton King`: before
+ * the blanks that end the row or come before its comment, or at a character that no such value has.
+ */
+export function endOfWholeValue(text: string, offset: number): number {
+    const row = blankComments(rowAt(text, offset)).substring(offset - rowStart(text, offset));
+    const [value] = /^[^,;"'=<>()[\]{}|&]*/.exec(row)!;
+    return offset + value.trimEnd().length;
+}
+
 /** Whether a row holds nothing but blanks, or a comment. */
 function isBlankOrComment(row: string): boolean {
     return row.trim() === '' || isCommentRow(row);
@@ -487,8 +497,29 @@ export function lineCommentNameAt(
 
 // --- Nodes ---
 
-/** A key in the first column starts a Node. It can be in quotes, and have a namespace. */
-const NODE_KEY = /^(["']?)((?:[\w-]+:)?)([\w-]+)\1(?=:)/gm;
+/** The words of the name of a Node after the first, each with the blanks before it. */
+const MORE_WORDS = String.raw`(?:[ \t]+[\w-]+)`;
+
+const NODE_NAME = new RegExp(String.raw`^[\w-]+${MORE_WORDS}*$`);
+
+/** Whether a text can name a Node: words of word characters and `-`, as `Skeleton King`. */
+export function isNodeName(text: string): boolean {
+    return NODE_NAME.test(text);
+}
+
+/** Whether a name can be written where a blank ends it, as after `skill:` or in a drop. */
+export function hasNoBlank(name: string): boolean {
+    return !/\s/.test(name);
+}
+
+/**
+ * A key in the first column starts a Node. It can be in quotes, and have a namespace. One with
+ * blanks in it ends with a `:` and a blank, as YAML asks, and starts with no dash of an entry.
+ */
+const NODE_KEY = new RegExp(
+    String.raw`^(["']?)((?:[\w-]+:)?)([\w-]+(?=\1:)|(?!-[ \t])[\w-]+${MORE_WORDS}+(?=\1:(?:\s|$)))`,
+    'gm'
+);
 
 /**
  * The name of each key in the first column of a text, without the quotes around it and without its

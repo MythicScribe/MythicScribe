@@ -22,6 +22,7 @@ import {
     blankComments,
     isCommentRow,
     lineStarts,
+    nodeKeys,
     rowsOf,
     trimmedWord,
     unquoted,
@@ -97,7 +98,10 @@ interface YamlLine {
 
 const KEY = /^(?:([^\s#:'"{}[\],]+)|"([^"]*)"|'([^']*)'):(?=\s|$)/;
 
-/** A key, also after the dash of a list entry, or nothing if the line holds no YAML. */
+/**
+ * A key, also after the dash of a list entry, or nothing if the line holds no YAML. Of the keys
+ * with a `:` or a blank in them, it reads only one that starts a Node, such as `Skeleton King`.
+ */
 function readLine(text: string): YamlLine | undefined {
     const indent = text.length - text.trimStart().length;
     const rest = text.substring(indent);
@@ -115,7 +119,9 @@ function readLine(text: string): YamlLine | undefined {
         key:
             match && name !== undefined
                 ? { name, start: content, end: content + match[0].length - 1 }
-                : undefined,
+                : indent === 0 && nodeKeys(text).length > 0
+                  ? keyOfAnyName(text, content)
+                  : undefined,
     };
 }
 
@@ -131,16 +137,17 @@ export function keyOfLine(line: string): { name: string; start: number; end: num
  */
 function readLineOfAnyKey(text: string): YamlLine | undefined {
     const read = readLine(text);
-    if (!read || read.key) {
-        return read;
-    }
-    const content = blankComments(text).substring(read.content);
+    return !read || read.key ? read : { ...read, key: keyOfAnyName(text, read.content) };
+}
+
+/** The key that starts at a column of a row, as {@link readLineOfAnyKey} reads it. */
+function keyOfAnyName(text: string, start: number): YamlLine['key'] {
+    const content = blankComments(text).substring(start);
     const colon = content.search(/:(?:\s|$)/);
     const name = content.substring(0, colon).trimEnd();
-    if (name === '' || /^['"]/.test(name) || /[{}[\]]/.test(name)) {
-        return read;
-    }
-    return { ...read, key: { name, start: read.content, end: read.content + colon } };
+    return name === '' || /^['"]/.test(name) || /[{}[\]]/.test(name)
+        ? undefined
+        : { name, start, end: start + colon };
 }
 
 // --- The plugin rule ---

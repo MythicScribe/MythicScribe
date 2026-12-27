@@ -20,6 +20,7 @@ import {
 } from '../../../src/core/links';
 import { fileTextOf } from '../../../src/core/mechanicLine';
 import { NodeStore } from '../../../src/core/mythicnodes/nodeStore';
+import { whatIsAt } from '../../../src/core/whatIsAt';
 import { nodeFileType } from '../nodeFileType';
 import { shippedBuiltInNames, shippedDatasets } from '../shippedDatasets';
 import { listing, useDatasets, useNodeDatasets } from '../useDatasets';
@@ -168,6 +169,46 @@ suite('Links', () => {
             ]);
         });
 
+        test('an option that holds one name names it whole, blanks and all', () => {
+            assert.deepStrictEqual(
+                links(
+                    mob,
+                    'a:',
+                    '  Mount: Skeleton King',
+                    '  Set: "Old Iron" # worn',
+                    "  Skill: 'Big Fire'  "
+                ),
+                [
+                    'option mob Skeleton King',
+                    'option equipmentset Old Iron',
+                    'option metaskill Big Fire',
+                ]
+            );
+        });
+
+        test('so does each name of an option whose names are split at commas', () => {
+            assert.deepStrictEqual(links(mob, 'a:', '  Template: Skeleton King, Zed ,"Old One"'), [
+                'template mob Skeleton King',
+                'template mob Zed',
+                'template mob Old One',
+            ]);
+        });
+
+        test('a name in an entry of a list, or in a part of a line, ends at the blank', () => {
+            assert.deepStrictEqual(
+                links(mob, 'a:', '  Stats:', '  - HEALTH 5', '  Pairs:', '  - 5 Skeleton King'),
+                ['option stat HEALTH', 'option mob Skeleton']
+            );
+        });
+
+        test('the options of a Node whose key has blanks in it, the first of the text too', () => {
+            assert.deepStrictEqual(
+                links(mob, 'Skeleton King:', '  Mount: Zed', '"Old One":', '  Mount: Ann'),
+                ['option mob Zed', 'option mob Ann']
+            );
+            assert.deepStrictEqual(links(mob, 'two:The Boss:', '  Mount: Zed'), ['option mob Zed']);
+        });
+
         test('a list ends at the next key, and a comment does not end it', () => {
             const found = links(
                 mob,
@@ -257,6 +298,28 @@ suite('Links', () => {
 
     suite('Options, as the Bundled copy writes their Schemas', () => {
         const shipped = (key: string) => fileType(key, shippedDatasets().schemas[key]);
+
+        test('a mount and the templates of a mob are whole names, a drop and an equipped item a word', () => {
+            assert.deepStrictEqual(
+                links(
+                    shipped('mob'),
+                    'Old Rider:',
+                    '  Mount: Skeleton King',
+                    '  Template: Skeleton King, Zed',
+                    '  Drops:',
+                    '  - Old Sword 1 0.5',
+                    '  Equipment:',
+                    '  - Old Sword HAND'
+                ),
+                [
+                    'option mob Skeleton King',
+                    'template mob Skeleton King',
+                    'template mob Zed',
+                    'option item|droptable Old',
+                    'option item Old',
+                ]
+            );
+        });
 
         test('the first word of an entry of `Drops` names an item or a droptable', () => {
             const drops = ['option item|droptable exp', 'option item|droptable MyTable'];
@@ -526,6 +589,12 @@ suite('Links', () => {
         test('`skill:`', () => {
             assert.deepStrictEqual(links(skills, 'a:', '  Skills:', '  - skill:Fire @Self'), [
                 'skill metaskill Fire',
+            ]);
+        });
+
+        test('a name after `skill:` ends at the blank, as MythicMobs splits the line there', () => {
+            assert.deepStrictEqual(links(skills, 'a:', '  Skills:', '  - skill:Skeleton King'), [
+                'skill metaskill Skeleton',
             ]);
         });
 
@@ -824,9 +893,42 @@ suite('Links', () => {
             assert.strictEqual(linkAt(mob, text.replace('Mount: A', 'Mo|unt: A')), undefined);
         });
 
+        test('reads a name with blanks in it, in a Node whose key has blanks too', () => {
+            const type = fileType('mob', {
+                Mount: { type: 'enum', enum: 'mob', description },
+                Template: { type: 'csv', of: 'mob', template: true, description },
+            });
+            const king = 'mob Skeleton King';
+            assert.strictEqual(
+                linkAt(type, 'a:\n  Mount: A\nMy Mob:\n  Mount: Skeleton Ki|ng'),
+                king
+            );
+            assert.strictEqual(linkAt(type, 'My Mob:\n  Template: Zed, Skel|eton King\nb:'), king);
+        });
+
         test('reads a Node whose key is in quotes', () => {
             assert.strictEqual(linkAt(mob, 'a:\n  Mount: A\n"b":\n  Mount: B|\n'), 'mob B');
         });
+    });
+
+    test('Go to Definition finds a Node whose key has blanks in it, in quotes or not', () => {
+        const type = fileType('mob', {
+            Mount: { type: 'enum', enum: 'mob', description },
+            Template: { type: 'csv', of: 'mob', template: true, description },
+        });
+        const store = new NodeStore();
+        const mobs = 'Skeleton King:\n  Health: 1\n"Old Zed":\n  Health: 1\n';
+        store.replaceDocument('untitled:mobs.yml', nodeFileType('mob'), mobs);
+        const definitionsAt = (row: string) => {
+            const { text, offset } = splitCursor(`My Mob:\n${row}`);
+            const link = whatIsAt(text, offset, { ...type, triggerTypes: new Map() }, store).link;
+            return link?.nodes.map(({ name }) => `${name.text}:${name.range.start.line}`);
+        };
+
+        assert.deepStrictEqual(definitionsAt('  Mount: Skeleton K|ing'), ['Skeleton King:0']);
+        assert.deepStrictEqual(definitionsAt('  Mount: "O|ld Zed"'), ['Old Zed:2']);
+        assert.deepStrictEqual(definitionsAt('  Template: Ann, Old Ze|d'), ['Old Zed:2']);
+        assert.deepStrictEqual(definitionsAt('  Mount: Skeleton Q|ueen'), undefined);
     });
 
     suite('Built-in names', () => {
