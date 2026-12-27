@@ -13,6 +13,7 @@ import type { SchemaElement } from './objectInfos';
 import { findElement } from './schemas/schemaElement';
 import { lineStarts, rowStart, type TextPlace } from './textPlaces';
 import { toolHookLinksAt, type ToolHookLinks } from './toolHooks';
+import { once } from './utils/once';
 
 /** A key of the Schema whose name the offset is on, and its element, if the Schema has one. */
 interface KeyAt extends TextPlace {
@@ -154,10 +155,4 @@ function linkAt(
         .map((kind) => nodes.getNodes(kind, found.name))
         .find((defined) => defined.length > 0);
     return named && { link: found, nodes: named };
-}
-
-/** A read that runs the first time it is asked for, and gives the same thing after. */
-function once<T>(read: () => T): () => T {
-    let result: { value: T } | undefined;
-    return () => (result ??= { value: read() }).value;
 }

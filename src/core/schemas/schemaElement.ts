@@ -30,6 +30,7 @@ import {
     type Word,
 } from '../textPlaces';
 import { datasetsInUse } from '../datasets/datasetsInUse';
+import { once } from '../utils/once';
 import { KeyNames } from './keyNames';
 
 export interface SearchOptions {
@@ -181,6 +182,7 @@ type Scope =
     | { kind: 'list'; element: SchemaElement }
     | { kind: 'map'; element: SchemaElement };
 
+/** A key or a dash that the walk is below. What the Schema says of it is found when asked for. */
 interface Frame {
     /** The name of its key. None for the root, and for the dash of a list entry. */
     name?: string;
@@ -309,8 +311,7 @@ function scopeBelow(element: SchemaElement | undefined, context: SchemaContext):
     switch (element?.type) {
         case SchemaElementTypes.KEY: {
             const keys = element.keys;
-            let schema: Schema | undefined;
-            return { kind: 'options', schema: () => (schema ??= getKeySchema(keys, context)) };
+            return { kind: 'options', schema: once(() => getKeySchema(keys, context)) };
         }
         case SchemaElementTypes.LIST:
             return { kind: 'list', element };
@@ -328,7 +329,8 @@ function keyFrame(
     column: number,
     spellings: () => readonly string[]
 ): Frame {
-    const scope = parent.scope;
+    // Only the root holds names: of any other frame, the scope is not asked for yet.
+    const scope = parent.line < 0 ? parent.scope : undefined;
     if (scope?.kind === 'names') {
         const context = { ...parent.context, node: name };
         return {
@@ -341,38 +343,60 @@ function keyFrame(
             context,
         };
     }
-    const { element, right, readInstead }: KeyFound =
-        scope?.kind === 'options'
-            ? lookup(scope.schema(), name, parent.context.nodes, spellings)
+    // Found only when asked for: the options of a mob's `Variables` can take a read of the whole
+    // document, and a walk passes those of each mob above the row that it goes to.
+    const found = once((): KeyFound => {
+        const holder = parent.scope;
+        return holder?.kind === 'options'
+            ? lookup(holder.schema(), name, parent.context.nodes, spellings)
             : {};
+    });
+    const below = once(() => scopeBelow(found().element, parent.context));
     return {
         name,
         column,
         entry: false,
         line,
-        element,
-        right,
-        readInstead,
-        scope: scopeBelow(element, parent.context),
-        offered: parent.offered && isOffered(element),
+        get element() {
+            return found().element;
+        },
+        get right() {
+            return found().right;
+        },
+        get readInstead() {
+            return found().readInstead;
+        },
+        get scope() {
+            return below();
+        },
+        get offered() {
+            return parent.offered && isOffered(found().element);
+        },
         context: parent.context,
     };
 }
 
 function entryFrame(parent: Frame, line: number, column: number, content: number): Frame {
-    const list = parent.scope?.kind === 'list' ? parent.scope.element : undefined;
-    const keys = list?.type === SchemaElementTypes.LIST ? list.keys : undefined;
-    let schema: Schema | undefined;
+    const list = once(() => (parent.scope?.kind === 'list' ? parent.scope.element : undefined));
+    const below = once((): Scope | undefined => {
+        const element = list();
+        const keys = element?.type === SchemaElementTypes.LIST ? element.keys : undefined;
+        return keys && { kind: 'options', schema: once(() => getKeySchema(keys, parent.context)) };
+    });
     return {
         column,
         entry: true,
         line,
-        element: list,
-        scope: keys
-            ? { kind: 'options', schema: () => (schema ??= getKeySchema(keys, parent.context)) }
-            : undefined,
+        get element() {
+            return list();
+        },
+        get scope() {
+            return below();
+        },
         childColumn: content,
-        offered: parent.offered,
+        get offered() {
+            return parent.offered;
+        },
         context: parent.context,
     };
 }
