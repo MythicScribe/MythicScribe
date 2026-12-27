@@ -1028,6 +1028,24 @@ suite('The formatter', () => {
             assert.strictEqual(formatted, text);
         });
 
+        test('a file with something below a `? ` key with no `:` stays as it was', () => {
+            for (const text of [
+                'A:\n? b\n #c\n  x\n',
+                'A:\n? b\n # c\n  x\n',
+                'A:\n? b\n#c\n  x\n',
+                'A:\n? b\n #c\n  x\nd: 1\n',
+                'A:\n? b #c\n  x\n',
+                'A:\n? b\n #c\n  x: 1\n',
+                'A:\n? b\n #c\n  - x\n',
+            ]) {
+                const uri = 'file:///w/MythicMobs/Mobs/zed.yml';
+                assert.strictEqual(
+                    formattedText(text, { uri, indent: 2, nodes: noNodesInUse }),
+                    text
+                );
+            }
+        });
+
         test('long runs of blanks, rows and letters are formatted at once', () => {
             for (const long of [
                 `${blankRows}Zed: 1`,

@@ -13,6 +13,7 @@ import {
     isScalar,
     isSeq,
     Lexer,
+    type Pair,
     type ParsedNode,
     Parser,
     Scalar,
@@ -54,6 +55,12 @@ interface Fault {
     reason: string;
 }
 
+/** What is wrong with a text as YAML, at its place. */
+interface YamlFault extends Fault {
+    /** Set when it is only that the `yaml` package drops what is there: the server may load it. */
+    isDropped?: boolean;
+}
+
 /** A text read as YAML. */
 export interface YamlReading {
     text: string;
@@ -61,8 +68,8 @@ export interface YamlReading {
     tokens: CST.Token[];
     /** What it says, in its order. With a `fault`, what could still be read of it. */
     parts: Part[];
-    /** The first thing that keeps the server from loading it. */
-    fault?: Fault;
+    /** The first thing that keeps the server from loading it, or `parts` from having all it says. */
+    fault?: YamlFault;
 }
 
 export function readYaml(text: string): YamlReading {
@@ -184,10 +191,10 @@ function isSameKey(key: string, name: string, section: readonly string[]): boole
 }
 
 /**
- * What `format` makes of a config file, from its reading, unless the server cannot load the file, or
- * the result does not say the same: then nothing, and the log says why. It shows no message, as
- * many people format on save. What `badStylesOf` finds in the result is made right in it, and that
- * is formatted again: only then is each key where the reader of the rows finds it.
+ * What `format` makes of a config file, from its reading, unless that has a fault, or the result
+ * does not say the same: then nothing, and the log says why. It shows no message, as many people
+ * format on save. What `badStylesOf` finds in the result is made right in it, and that is formatted
+ * again: only then is each key where the reader of the rows finds it.
  */
 export function formattedSafely(
     text: string,
@@ -197,8 +204,11 @@ export function formattedSafely(
 ): string | undefined {
     const before = readYaml(text);
     if (before.fault) {
-        const { start, reason } = before.fault;
-        logNotFormatted(uri, text, { start, reason: `the server cannot load it (${reason})` });
+        const { start, reason, isDropped } = before.fault;
+        logNotFormatted(uri, text, {
+            start,
+            reason: isDropped ? reason : `the server cannot load it (${reason})`,
+        });
         return undefined;
     }
     const saysTheSame = (after: YamlReading, right?: YamlReading) => {
@@ -237,15 +247,21 @@ const TAB_IN_INDENT = / *\t/y;
 
 const TAB_REASON = 'A tab where only spaces can be';
 
+const DROPPED_REASON = 'the formatter cannot read what is below a `? ` key with no `:`';
+
 /** The YAML of a text, as tokens and as documents, and what keeps SnakeYAML from loading it. */
 function yamlOf(text: string): {
     tokens: CST.Token[];
     documents: Document.Parsed[];
-    faults: Fault[];
+    faults: YamlFault[];
 } {
-    const faults: Fault[] = [];
-    // SnakeYAML takes a key written twice.
-    const composer = new Composer({ schema: 'failsafe', uniqueKeys: false });
+    const faults: YamlFault[] = [];
+    // SnakeYAML takes a key written twice. `droppedAt` reads the source tokens.
+    const composer = new Composer({
+        schema: 'failsafe',
+        uniqueKeys: false,
+        keepSourceTokens: true,
+    });
     const tokens = [...tokensOf(text, faults)];
     const documents = [...composer.compose(tokens)] as Document.Parsed[];
     for (const { errors, warnings } of documents) {
@@ -320,7 +336,7 @@ function* tokensOf(text: string, faults: Fault[]): Generator<CST.Token> {
 interface Found {
     text: string;
     parts: Part[];
-    faults: Fault[];
+    faults: YamlFault[];
     anchors: Set<string>;
 }
 
@@ -347,12 +363,17 @@ function addParts(node: ParsedNode | null, found: Found, place: YamlPlace): void
         parts.push({ said: `${properties}{`, start });
         const { under } = place;
         const section = node.items.map(({ key }) => (isScalar(key) ? (key.source ?? '') : ''));
-        for (const { key, value } of node.items) {
+        for (const pair of node.items) {
+            const { key, value } = pair;
             addParts(key, found, { under, section });
             if (value) {
                 addParts(value, found, { under: [...under, key.range[0]] });
             } else {
                 parts.push({ said: NOTHING, start: key.range[1] });
+                const dropped = droppedAt(pair);
+                if (dropped !== undefined) {
+                    faults.push({ start: dropped, reason: DROPPED_REASON, isDropped: true });
+                }
             }
         }
         parts.push({ said: '}', start: end });
@@ -376,6 +397,16 @@ function addParts(node: ParsedNode | null, found: Found, place: YamlPlace): void
             faults.push({ start: start + tab, reason: TAB_REASON });
         }
     }
+}
+
+/**
+ * Where the `yaml` package drops what is below a `? ` key with no `:`, with no error: a value, or
+ * the anchor or the tag of one. SnakeYAML takes a text there for the value of the key.
+ */
+function droppedAt({ srcToken }: Pair<ParsedNode, ParsedNode | null>): number | undefined {
+    const { sep = [], value } = srcToken ?? {};
+    const property = sep.find(({ type }) => type === 'anchor' || type === 'tag');
+    return (property ?? value)?.offset;
 }
 
 /**

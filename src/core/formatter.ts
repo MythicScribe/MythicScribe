@@ -28,7 +28,8 @@ export interface FormatOptions {
 
 /**
  * The text of a config file, formatted. It is the text as it was, with a line in the log, when the
- * server cannot load the file or the formatted one would say something else.
+ * server cannot load the file, when `readYaml` cannot read all of it, or when the formatted one
+ * would say something else.
  */
 export function formattedText(text: string, options: FormatOptions): string {
     const formatted = formattedSafely(
