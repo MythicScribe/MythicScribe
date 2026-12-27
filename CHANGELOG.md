@@ -215,6 +215,11 @@ ExampleMetaskill:
 - Opening AuraFX adding `#?` to the end of its URL
 - The formatter changing what a file says, so that the server read it wrong or could not load it. For instance, with `- 'message{m="Wave #1 starts"} @self'` or `- message{m=:[} @self` in a list, the entry below it moved out of the list. When the formatted file would not say the same, or the server cannot load the file as it is, the formatter now leaves it alone, and the log names the row
 - The formatter showing an error message for a key written twice in a section, or for a list in `[ ]` whose rows are level with its key, which the server accepts
+- The formatter laying out only half of a file with a key written twice in a section, or with a list in `[ ]` whose rows are level with its key
+- The formatter moving comments to a column that no key or entry has, or next to a key of another section, and writing `__MYTHICSCRIBE_COMMENT__` or `__MYTHICSCRIBE_INLINECOMMENT__` in place of some. A comment on its own row now lines up with the next row of its section, or with the row above it after the last one; one in the first column stays there
+- The formatter moving the opening quote of a text over several rows inside `[ ]`: it is now one indent deeper than its key, and the closing `]` level with the key
+- The formatter dropping the `;` before a closing bracket only on the first mechanic line that had one, each time it ran
+- The formatter using the indent of the active editor, not the one of the file that it formats
 - The `setvariable` shortcut with no type letter, as in `c.foo=`, writing `type=integer`. It now writes `type=INTEGER`, as `c.i.foo=` does
 - A suggested value with a `.` or a `:` in it being written after what was typed of it: with `stat.he` typed in a reagent's `MaxValue`, picking `stat.HEALTH` wrote `stat.stat.HEALTH`. It now takes the place of what was typed
 - The values of a list or an attribute, such as the sounds of `sound{s=ambient.ca`, not being suggested after a `.` in them or between quotes, nor those of a tuple, such as a mob's `Disguise`, once one was begun
