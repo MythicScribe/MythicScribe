@@ -26,6 +26,7 @@ import {
     type MechanicLineHere,
 } from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
+import { KeyNames } from '@core/schemas/keyNames';
 import type { attributeAliasUsedInCompletions } from '@core/packageData';
 import { getSettings } from '@core/settings';
 import {
@@ -197,7 +198,11 @@ function signsHere({ lines, list }: MechanicLineHere): Sign[] {
  * the Schema of the file: none when it runs on no Trigger.
  */
 function triggerTypesHere({ here, fileType }: Request): string[] | undefined {
-    return here?.key === undefined ? undefined : fileType?.triggerTypes.get(here.key);
+    if (here?.key === undefined || !fileType) {
+        return undefined;
+    }
+    const found = new KeyNames(fileType.triggerTypes.keys()).find(here.key);
+    return found && fileType.triggerTypes.get(found.name);
 }
 
 /**

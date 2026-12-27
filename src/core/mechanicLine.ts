@@ -7,15 +7,18 @@ import { type ObjectTypeId, type Sign, signOf } from '@core/datasets/objectTypes
 import { MythicAttribute, MythicMechanic } from '@core/datasets/ScribeMechanic';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { FileTypeInfo } from '@core/fileType';
-import { keyOfLine } from '@core/schemas/schemaElement';
+import { KeyNames } from '@core/schemas/keyNames';
+import { findKeys, keyOfLine, type SchemaKey, spellingsIn } from '@core/schemas/schemaElement';
 import {
     blankComments,
     blankPlaces,
     endOfSpaces,
     isCommentRow,
+    lineStarts,
     type NodePlace,
     nodePlaces,
     rowEnd,
+    rowsOf,
     rowStart,
     startsComment,
     type TextPlace,
@@ -25,7 +28,12 @@ import {
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
 import { drawsFromEveryNodeOf } from '@core/datasets/composedEnums';
-import { type BadStyle, blanksBeforeBraces, dashWithNoBlank } from '@core/badStyle';
+import {
+    type BadStyle,
+    blanksBeforeBraces,
+    dashWithNoBlank,
+    keyInAnotherCase,
+} from '@core/badStyle';
 import {
     countsParentheses,
     droppedFor,
@@ -36,9 +44,13 @@ import {
 
 /**
  * The Object type of the lines under a key, whose entries start with one of it, or undefined if
- * they are not mechanic lines.
+ * they are not mechanic lines, or the section has the key in another case too and that one is read.
+ * `spellings`: see `KeyNames.find`.
  */
-export type LinesOfKey = (key: string) => ObjectTypeId | undefined;
+export type LinesOfKey = (
+    key: string,
+    spellings?: () => readonly string[]
+) => ObjectTypeId | undefined;
 
 /** A mechanic, targeter, trigger, condition and so on, that a line names. */
 export interface LineObject {
@@ -223,7 +235,8 @@ export function keysOfLines(
 
 /**
  * What the lines under a key are in a file of the type, by the Datasets in use now: ask it again for
- * each reading. Of a key that holds lines of two Object types, the first. See `keysOfLines`.
+ * each reading. Of a key that holds lines of two Object types, the first. See `keysOfLines`. The key
+ * is in any case, as `schemas/keyNames.ts` says.
  */
 export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): LinesOfKey {
     const linesByKey = new Map<string, ObjectTypeId>();
@@ -234,7 +247,11 @@ export function linesOfKeys(type?: Pick<FileTypeInfo, 'lineKeys'> | null): Lines
             }
         }
     }
-    return (key) => linesByKey.get(key);
+    const names = new KeyNames(linesByKey.keys());
+    return (key, spellings) => {
+        const found = names.find(key, spellings);
+        return found?.read === key ? linesByKey.get(found.name) : undefined;
+    };
 }
 
 /**
@@ -381,6 +398,8 @@ function rowOf(text: string, start: number): Row {
 interface ListStart {
     from: number;
     key?: string;
+    /** Where the row of the key starts. */
+    keyRow?: number;
     /** The key is on the row of the offset, which holds the list after it. */
     onRow: boolean;
 }
@@ -397,7 +416,12 @@ function listStart(text: string, offset: number, row: Row): ListStart | undefine
             : { from: row.start + row.key.end + 1, key: row.key.name, onRow: true };
     }
     const key = keyAbove(text, row.start);
-    return { from: key ? rowEnd(text, key.at) : 0, key: key?.name, onRow: false };
+    return {
+        from: key ? rowEnd(text, key.at) : 0,
+        key: key?.name,
+        keyRow: key?.at,
+        onRow: false,
+    };
 }
 
 /** A list of lines to read, and what `readMechanicLine` says of all of it. */
@@ -416,15 +440,19 @@ function openList(
     if (start.onRow) {
         return { reader: new Reader(text, start.from, nodes), about: { key: start.key } };
     }
-    const lines = start.key === undefined ? undefined : linesOf(start.key);
+    const spellings = () => {
+        const before = text.substring(0, start.keyRow);
+        return spellingsIn(text)(rowsOf(before).length - 1);
+    };
+    const lines = start.key === undefined ? undefined : linesOf(start.key, spellings);
     return {
         reader: new Reader(text, start.from, nodes, lines),
         about: { key: start.key, lines },
     };
 }
 
-/** What a file type gives the reading of its text: its keys of Mechanic lines. */
-type LinesFileType = Pick<FileTypeInfo, 'lineKeys'>;
+/** What a file type gives the reading of its text: its Schema, and its keys of Mechanic lines. */
+type LinesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
 
 /** A list of Mechanic lines: the rows under a key that holds them, up to the next key. */
 interface ListOfLines {
@@ -464,6 +492,8 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
     readonly blanked: string;
     /** Each Node of the text (`nodePlaces`). */
     readonly nodePlaces: readonly NodePlace[];
+    /** Each key of the text (`findKeys`), with its element in the Schema of the file type. */
+    readonly keys: readonly SchemaKey[];
     /**
      * Every name that its Mechanic lines give an Object type, in the order of the text: the first
      * word of each entry, each word after a sign, such as `@targeter`, and the same in the lists of
@@ -492,7 +522,10 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
      * lists of a value too, in the order of the text.
      */
     readonly droppedTexts: readonly DroppedText[];
-    /** What its Mechanic lines and lines of conditions write in bad style, in the order of the text. */
+    /**
+     * What its keys, its Mechanic lines and its lines of conditions write in bad style, in the order
+     * of the text.
+     */
     readonly badStyles: readonly BadStyle[];
 }
 
@@ -513,6 +546,7 @@ export function fileTextOf<T extends LinesFileType>(
         nodes,
         blanked,
         nodePlaces: nodePlaces(text),
+        keys: findKeys(blanked, fileType.schema ?? {}, { nodes }),
         objects: [] as LineObject[],
         attributes: [] as ObjectAttributes[],
         listsOfLines: [] as ListOfLines[],
@@ -521,6 +555,8 @@ export function fileTextOf<T extends LinesFileType>(
         badStyles: [] as BadStyle[],
     };
     const linesOf = linesOfKeys(fileType);
+    const starts = lineStarts(blanked);
+    const spellings = spellingsIn(blanked);
     const commentedOut: TextPlace[] = [];
     const ofValues: Listeners = {
         valueWord: (word) => file.valueWords.push(word),
@@ -538,13 +574,17 @@ export function fileTextOf<T extends LinesFileType>(
         reader.readTo(to);
         reader.finish();
     };
-    const keys = allKeys(blanked);
-    read(0, keys[0]?.at ?? blanked.length);
-    keys.forEach((key, index) => {
-        const endOfRow = rowEnd(blanked, key.at);
-        read(key.at + key.end + 1, endOfRow);
-        const lines = linesOf(key.name);
-        const end = keys[index + 1]?.at ?? blanked.length;
+    const rowOfKey = (key: SchemaKey | undefined) => (key ? starts[key.line] : blanked.length);
+    read(0, rowOfKey(file.keys[0]));
+    file.keys.forEach((key, index) => {
+        const row = rowOfKey(key);
+        const endOfRow = rowEnd(blanked, row);
+        if (key.right !== undefined) {
+            file.badStyles.push(keyInAnotherCase(row + key.start, row + key.end, key.right));
+        }
+        read(row + key.end + 1, endOfRow);
+        const lines = linesOf(key.name, () => spellings(key.line));
+        const end = rowOfKey(file.keys[index + 1]);
         if (lines) {
             file.listsOfLines.push({ lines, start: endOfRow, end });
         }
@@ -552,18 +592,6 @@ export function fileTextOf<T extends LinesFileType>(
     });
     file.blanked = blankPlaces(blanked, commentedOut);
     return file;
-}
-
-/** Each key of the text, in order. */
-function allKeys(text: string): KeyOfRow[] {
-    const keys: KeyOfRow[] = [];
-    for (let start = 0; start < text.length; start = rowEnd(text, start) + 1) {
-        const key = keyOfLine(text.substring(start, rowEnd(text, start)));
-        if (key) {
-            keys.push({ name: key.name, at: start, end: key.end });
-        }
-    }
-    return keys;
 }
 
 /** The nearest key in a row above the row that starts at `below`, read up from that row. */

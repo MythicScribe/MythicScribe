@@ -18,7 +18,7 @@ import {
 } from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import type { DecorationKind } from '@core/packageData';
-import { findRepeatedKeys } from '@core/schemas/schemaElement';
+import { findRepeatedKeys, type SchemaKey } from '@core/schemas/schemaElement';
 import { getSettings } from '@core/settings';
 import { isToolHookShown, type ToolHookMark, toolHookMarks } from '@core/toolHooks';
 import {
@@ -138,8 +138,35 @@ interface NodeReader {
     bodyStart: number;
     range: (start: number, end: number) => Range;
     reading: FileReading;
+    /** Its top-level options, in their order. */
+    options: TopLevelOption[];
     /** The top-level options that the Composed Enums ask of a Node of its kind. */
     askedOptions: string[];
+}
+
+/** A top-level option of a Node. */
+interface TopLevelOption {
+    key: SchemaKey;
+    /** Where its row starts in the file. */
+    row: number;
+}
+
+/** The top-level options of each Node of the file, in the order of its `nodePlaces`. */
+function topLevelOptions({ blanked, keys, nodePlaces }: FileText): TopLevelOption[][] {
+    const starts = lineStarts(blanked);
+    let next = 0;
+    return nodePlaces.map(({ keyRow, end }) => {
+        const options: TopLevelOption[] = [];
+        for (; next < keys.length && starts[keys[next].line] < end; next++) {
+            const key = keys[next];
+            const row = starts[key.line];
+            // The first key below the name says how deep the options are.
+            if (row > keyRow && key.indent === (options[0]?.key ?? key).indent) {
+                options.push({ key, row });
+            }
+        }
+        return options;
+    });
 }
 
 /**
@@ -171,11 +198,12 @@ export function readNodes(
     for (const { start, end, message } of file.badStyles) {
         reading.findings.push({ check: 'style', range: range(start, end), message });
     }
-    readRepeatedKeys(text, fileType, range, reading);
+    readRepeatedKeys(file, range, reading);
     const links = findLinks(file);
+    const options = topLevelOptions(file);
     const askedOptions = optionsAskedOf(datasetsInUse().enums, fileType.kind);
     readToolHookMarks(file, uri, range, reading);
-    for (const { start, keyRow, key, end } of file.nodePlaces) {
+    for (const [index, { start, keyRow, key, end }] of file.nodePlaces.entries()) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
         const node = new (fileType.kind === 'mob' ? MobMythicNode : MythicNode)(
@@ -194,6 +222,7 @@ export function readNodes(
             bodyStart,
             range,
             reading,
+            options: options[index],
             askedOptions,
         };
         readLinks(
@@ -329,15 +358,31 @@ function readRepeatedAttributes(
 
 // --- Keys that a section repeats ---
 
-/** Each key that its section has already is a Finding, a top-level key that names a Node too. */
+/**
+ * Each key that its section has already is a Finding, a top-level key that names a Node too. So is
+ * one of an Option that its section has in another case too, where that one is read.
+ */
 function readRepeatedKeys(
-    text: string,
-    { kind }: NodeFileType,
+    { text, fileType: { kind }, keys }: FileText<NodeFileType>,
     range: (start: number, end: number) => Range,
     reading: FileReading
 ): void {
     const starts = lineStarts(text);
+    const notRead = new Set<number>();
+    for (const { name, line, start, end, readInstead } of keys) {
+        if (readInstead !== undefined) {
+            notRead.add(line);
+            reading.findings.push({
+                check: 'duplicate-key',
+                range: range(starts[line] + start, starts[line] + end),
+                message: `\`${name}\` is not read: MythicMobs reads the \`${readInstead}\` of the same section`,
+            });
+        }
+    }
     for (const { name, line, start, end, section } of findRepeatedKeys(text)) {
+        if (notRead.has(line)) {
+            continue;
+        }
         reading.findings.push({
             check: 'duplicate-key',
             range: range(starts[line] + start, starts[line] + end),
@@ -359,7 +404,7 @@ function readBody(reader: NodeReader): void {
         return;
     }
     for (const option of reader.askedOptions) {
-        const value = firstEntry(body, option);
+        const value = valueOf(reader, option);
         if (value !== undefined) {
             node.options.set(option, value);
         }
@@ -370,7 +415,7 @@ function readBody(reader: NodeReader): void {
             readSkillParameters(reader);
             break;
         case 'mob': {
-            const variables = readVariables(body);
+            const variables = readVariables(reader);
             if (variables) {
                 node.metadata.set('variables', variables);
             }
@@ -379,16 +424,25 @@ function readBody(reader: NodeReader): void {
     }
 }
 
+/** The first top-level option of the name, by its key in any case, or by that of an Alias. */
+function optionOf({ options }: NodeReader, name: string): TopLevelOption | undefined {
+    return options.find(({ key }) => (key.element?.aliasOf ?? key.right ?? key.name) === name);
+}
+
+/** What is written after the colon of a key. */
+const VALUE = /\s*(.*)/y;
+
 /**
- * The value of the first `Key: value` of the body, without the quotes around it (see
+ * The value of the first top-level option of the name, without the quotes around it (see
  * `unquoted`): `"FURNITURE"`, `'FURNITURE'` and `FURNITURE` all give `FURNITURE`.
  */
-function firstEntry(body: string, key: string): string | undefined {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const entry = body
-        .match(new RegExp(`^${indentPattern}${escaped}:\\s*(?<entry>.*)`, 'm'))
-        ?.groups?.entry.trim();
-    return entry === undefined ? undefined : unquoted(entry);
+function valueOf(reader: NodeReader, name: string): string | undefined {
+    const option = optionOf(reader, name);
+    if (!option) {
+        return undefined;
+    }
+    VALUE.lastIndex = option.row - reader.bodyStart + option.key.end + 1;
+    return unquoted(VALUE.exec(reader.body)?.[1].trim() ?? '');
 }
 
 /**
@@ -560,8 +614,11 @@ function readDelays({ body, bodyStart, range, reading }: NodeReader): void {
 const variableEntryRegex = new RegExp(String.raw`^${indentPattern}(?<variable>[\w-]+)\s*:`, 'gm');
 
 /** The names under the first `Variables` key. */
-function readVariables(body: string): Set<string> | undefined {
-    const variables = keyRows(body, 'Variables')[0]?.text;
+function readVariables(reader: NodeReader): Set<string> | undefined {
+    const option = optionOf(reader, 'Variables');
+    const variables =
+        option &&
+        keyRows(reader.body.substring(option.row - reader.bodyStart), option.key.name)[0]?.text;
     if (variables === undefined) {
         return undefined;
     }

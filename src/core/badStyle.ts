@@ -1,7 +1,7 @@
 /**
  * The spellings that MythicMobs accepts but that are bad practice: what the Finding of each says,
  * and what is right in its place. What reads a file finds where they are: `mechanicLine.ts` those of
- * its lines.
+ * its lines, and `schemas/schemaElement.ts` its keys.
  */
 import type { TextPlace } from './textPlaces';
 
@@ -20,4 +20,10 @@ export function dashWithNoBlank(at: number): BadStyle {
 /** Blanks before the braces of a condition, which holds the attributes in them all the same. */
 export function blanksBeforeBraces(start: number, end: number): BadStyle {
     return { start, end, message: 'Write no space before the `{`', right: '' };
+}
+
+/** A key of an Option, or of an Alias, in another case than the Schema has it. */
+export function keyInAnotherCase(start: number, end: number, right: string): BadStyle {
+    const message = `Write \`${right}\`: MythicMobs read keys in any case only from April 2026 on.`;
+    return { start, end, message, right };
 }

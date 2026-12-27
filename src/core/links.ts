@@ -6,8 +6,8 @@
 import { type FileTypeInfo, type NodeKind } from '@core/fileType';
 import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
 import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
-import { Schema, SchemaElement, SchemaElementTypes } from '@core/objectInfos';
-import { findKeys } from '@core/schemas/schemaElement';
+import { SchemaElement, SchemaElementTypes } from '@core/objectInfos';
+import type { SchemaKey } from '@core/schemas/schemaElement';
 import {
     isNodeName,
     lineStarts,
@@ -181,9 +181,9 @@ export function isNamed(
  * depends on the other files: see `isLink`.
  */
 export function findLinks(file: FileText<LinkFileType>): Link[] {
-    const { blanked, fileType, nodes } = file;
+    const { blanked, nodes } = file;
     return [
-        ...findOptionLinks(blanked, fileType, nodes),
+        ...findOptionLinks(file),
         ...findAttributeLinks(file),
         ...findSkillLinks(file.objects),
         ...findConditionActionLinks(file),
@@ -229,22 +229,17 @@ function newLink(kind: LinkKind, nodeKinds: NodeKind[], name: string, start: num
 
 // --- Options ---
 
-function findOptionLinks(text: string, fileType: LinkFileType, nodes: NodesInUse): Link[] {
-    if (!fileType.schema) {
-        return [];
-    }
-    const starts = lineStarts(text);
+function findOptionLinks({ blanked, fileType, keys }: FileText<LinkFileType>): Link[] {
+    const starts = lineStarts(blanked);
     const ownKind = datasetsInUse().fileTypes.isNodeKind(fileType.key) ? fileType.key : undefined;
-    return findSchemaLinks(text, fileType.schema, ownKind, nodes).map(
-        ({ named, option, line, element }) => ({
-            ...enumLink(element.template ? 'template' : 'option', {
-                ...named,
-                word: { ...named.word, start: starts[line] + named.word.start },
-            }),
-            option,
-            ...(element.unique && { unique: true }),
-        })
-    );
+    return findSchemaLinks(blanked, keys, ownKind).map(({ named, option, line, element }) => ({
+        ...enumLink(element.template ? 'template' : 'option', {
+            ...named,
+            word: { ...named.word, start: starts[line] + named.word.start },
+        }),
+        option,
+        ...(element.unique && { unique: true }),
+    }));
 }
 
 interface SchemaLink {
@@ -256,19 +251,18 @@ interface SchemaLink {
 }
 
 /**
- * What the options of a text name, by the Enums in the Schema. The values of an option whose
- * Schema says `template` name Nodes of the file's own kind, whatever its Enum: none in a file
- * whose File type has no Nodes.
+ * What the options of a text, which are among its `keys`, name, by the Enums in the Schema. The
+ * values of an option whose Schema says `template` name Nodes of the file's own kind, whatever its
+ * Enum: none in a file whose File type has no Nodes.
  */
 function findSchemaLinks(
     text: string,
-    schema: Schema,
-    ownKind: NodeKind | undefined,
-    nodes: NodesInUse
+    keys: readonly SchemaKey[],
+    ownKind: NodeKind | undefined
 ): SchemaLink[] {
     const lines = rowsOf(text);
     const links: SchemaLink[] = [];
-    for (const { name: option, line, element } of findKeys(text, schema, { nodes })) {
+    for (const { name, right: option = name, line, element } of keys) {
         if (!element) {
             continue;
         }
