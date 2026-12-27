@@ -370,41 +370,26 @@ class Layout {
     // --- Collections in brackets ---
 
     /**
-     * A collection in `[ ]` or `{ }`: on one row, unless it holds a text over several rows, a
-     * comment or a blank row. Then each item is one indent deeper than the key, on its own row, and
-     * the closing bracket level with the key.
+     * A collection in `[ ]` or `{ }`: on one row with its blanks as written, unless it holds a text
+     * over several rows, a comment or a blank row. Then each item is one indent deeper than the key,
+     * on its own row, and the closing bracket level with the key.
      */
     private flowText(token: CST.FlowCollection, key: number): string {
         const column = key + this.step;
-        const flow = new FlowRows(token.start.source);
+        const flow = new FlowRows(token, this.reading.text);
         for (const { start, key: name, sep, value } of token.items) {
-            let text = flow.addTrivia(start);
-            const add = (part: string, glue = ' ') => (text += (text && glue) + part);
-            const isSaid = Boolean(name ?? sep?.length ?? value);
-            if (start.some(({ type }) => type === 'explicit-key-ind')) {
-                add('?');
-            }
+            flow.addTrivia(start);
             if (name) {
-                add(this.keyText(name, column));
+                flow.addPart(this.inlineText(name, column), name);
             }
-            if (sep) {
-                const properties = flow.addTrivia(sep);
-                if (sep.some(({ type }) => type === 'map-value-ind')) {
-                    add(':', '');
-                }
-                if (properties) {
-                    add(properties);
-                }
-            }
+            flow.addTrivia(sep ?? []);
             if (value) {
-                add(this.inlineText(value, column));
+                flow.addPart(this.inlineText(value, column), value);
             }
-            if (isSaid || text) {
-                flow.addItem(text);
-            }
+            flow.endItem();
             flow.addTrivia(value?.type === 'flow-collection' ? value.end.slice(1) : endOf(value));
         }
-        return flow.text(token.start.source === '[' ? ']' : '}', key, column);
+        return flow.text(key, column);
     }
 
     // --- Where comments go ---

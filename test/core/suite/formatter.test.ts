@@ -495,14 +495,60 @@ suite('The formatter', () => {
                 ]),
                 [
                     'Zed:',
-                    '  Lore: [ a, "b", [] ]',
-                    '  Slots: { HEAD: 1, "FEET": 2 }',
+                    '  Lore: [a, "b" , []]',
+                    '  Slots: {HEAD:   1, "FEET":2}',
                     '  Types: [ # two of them',
                     '    A, # the first',
                     '    # the second',
                     '    B',
                     '  ]',
                 ]
+            );
+        });
+
+        test('a collection in brackets that stays on one row keeps its blanks', () => {
+            isFormatted([
+                'Zed:',
+                '  Lore: [a,b]',
+                '  Drops: [ a, b ]',
+                '  Slots: {a: 1}',
+                '  Options: { a: 1 , "b":2,c : [  ] }',
+                '  Tags: [&a  !!str a, *a , &b [b]]',
+                '  Types: [? a : b, c: d]',
+            ]);
+        });
+
+        test('a `,` after the last item goes, with the blanks before it', () => {
+            assert.deepStrictEqual(format(['A: [a, b , ]', 'B: [a,]', 'C: {a: 1 ,}']), [
+                'A: [a, b ]',
+                'B: [a]',
+                'C: {a: 1}',
+            ]);
+        });
+
+        test('rows of a collection in brackets that are joined get a blank only between two texts', () => {
+            assert.deepStrictEqual(
+                format([
+                    'Zed: &zed',
+                    '  Lore: [',
+                    '    a,',
+                    '    b',
+                    '    , c',
+                    '  ]',
+                    '  Slots: {',
+                    '    a:',
+                    '      1,',
+                    '    *zed',
+                    '    : 2 }',
+                ]),
+                ['Zed: &zed', '  Lore: [a, b, c]', '  Slots: {a: 1, *zed : 2 }']
+            );
+        });
+
+        test('a blank row in a collection in brackets stays, and gives each item its row', () => {
+            assert.deepStrictEqual(
+                format(['Zed:', '  Lore: [a,', '', '  b', '  , c:', '', '    1 ]', '  Slots: [ ]']),
+                ['Zed:', '  Lore: [', '    a,', '', '    b,', '', '    c: 1', '  ]', '  Slots: [ ]']
             );
         });
 
