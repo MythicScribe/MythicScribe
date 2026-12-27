@@ -127,6 +127,30 @@ suite('The text of a hover', () => {
             assert.strictEqual(mechanicHoverText(heal), lines(...healText('HoverTextPlugin')));
         });
 
+        test('with no link: its heading and names as plain text, and no line about its wiki page', () => {
+            const heal = added({ name: ['heal', 'h'], description: 'Heals.', link: '' });
+            assert.strictEqual(
+                mechanicHoverText(heal),
+                lines(
+                    '',
+                    `### ${heading()}`,
+                    '`heal, h`',
+                    '',
+                    '',
+                    '### Description',
+                    'Heals.',
+                    '',
+                    '---',
+                    '',
+                    '',
+                    '',
+                    '##### Plugin: HoverTextPlugin',
+                    '',
+                    ''
+                )
+            );
+        });
+
         test('tags each link of its description for the wiki and the hover, and no image', () => {
             const heal = added({ name: ['heal'], description: DESCRIPTION_WITH_LINKS, link: 'L' });
             const text = mechanicHoverText(heal).split('\n');
@@ -224,6 +248,28 @@ suite('The text of a hover', () => {
                 )
             );
         });
+
+        test('with no link, of a Mechanic with none: its heading and names as plain text', () => {
+            const power = attribute(
+                { name: ['power', 'p'], description: 'How hard', default_value: '1', link: '' },
+                ''
+            );
+            assert.strictEqual(
+                attributeHoverText(power),
+                lines(
+                    '',
+                    '## Attribute',
+                    '### `power, p`',
+                    '',
+                    '#### Type `Unknown`',
+                    '#### Default `1`',
+                    '### Description',
+                    '',
+                    'How hard',
+                    ''
+                )
+            );
+        });
     });
 
     suite('of a Schema option', () => {
@@ -242,6 +288,8 @@ suite('The text of a hover', () => {
                 link: 'https://wiki/armor',
             },
             Mode: { type: 'string', description: '', link: 'https://wiki/mode' },
+            Speed: { type: 'string', description: 'How fast it runs', link: '' },
+            Size: { type: 'string', description: 'How big it is' },
         };
         const schema = convertSchema('test', data, {
             getSchema: () => ({}),
@@ -330,6 +378,18 @@ suite('The text of a hover', () => {
                 )
             );
         });
+
+        for (const [title, link] of [
+            ['Speed', 'an empty link'],
+            ['Size', 'no link'],
+        ]) {
+            test(`with ${link}: its name as plain text`, () => {
+                assert.strictEqual(
+                    optionHoverText(title, schema[title]).split('\n')[1],
+                    `## ${title}`
+                );
+            });
+        }
     });
 });
 
@@ -389,11 +449,8 @@ function healText(plugin: string): string[] {
     ];
 }
 
-/** The attribute of a Mechanic of link `https://wiki/hovered` that has it alone. */
-function attribute(fields: Attribute): MythicAttribute {
-    const owner = new MythicMechanic(
-        { ...mechanic({ link: 'https://wiki/hovered' }), attributes: [fields] },
-        registry()
-    );
+/** The attribute of a Mechanic of the link that has it alone. */
+function attribute(fields: Attribute, link = 'https://wiki/hovered'): MythicAttribute {
+    const owner = new MythicMechanic({ ...mechanic({ link }), attributes: [fields] }, registry());
     return owner.getMyAttributes()[0];
 }

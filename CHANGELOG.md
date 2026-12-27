@@ -241,6 +241,7 @@ ExampleMetaskill:
 - The conditions of a group on a mechanic line, such as `?(day && night)` or `?~!(day || (night && raining))`, being read as mechanics: each had an `unknown-name` entry, and no hover or completions of its own. After `?(` and in the group, completions now offer the conditions, the brackets, the operators and the actions, as under `Conditions`
 - The inline skill that a condition casts, as in `- day castinstead [ - damage{a=1} - skill:Foo ]`, not being read: no hovers, completions, links or problems in it. It is now an inline skill as in an attribute, after `cast`, `castinstead` and `orelsecast`, also in a group such as `?(day cast [ - damage{a=1} ])`. After the `[`, completions offer an inline metaskill, and the formatter gives each entry its own row
 - The metaskill after a `cast` that MythicMobs drops, as the `Foo` of `- day && night cast Foo`, being linked and reported as missing: `day` is the only condition there, as the `dropped-text` on the `&&` says
+- The hover of a mechanic, an attribute or an option with no wiki page, such as one of a Custom Dataset with `"link": ""` or a metaskill whose `@mechanic` comment has no `@link`, showing links that open nothing. Its heading and names are now plain text, and the line "Get More Information By Visiting Its Wiki Page" is left out
 
 ## [1.7.8]
 
