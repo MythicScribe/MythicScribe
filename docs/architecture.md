@@ -32,6 +32,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which value has an attribute of an object, by any Alias, as written or by default?            | `attributeValueOf` in `mechanicLine.ts`                   |
 | Which attributes does an object have twice, by one name or by two Aliases?                    | `repeatedAttributes` in `mechanicLine.ts`                 |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
+| Which entry of an inline skill does a `<#>` comment out, and where does it end?               | `Reader.startCommentedOut` in `mechanicLine.ts`           |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |
 | Which Enum names which kinds of Node, after which prefix? (its Composed Enum's `nodes` parts) | `nodeSourcesOf` in `datasets/composedEnums.ts`            |
@@ -127,7 +128,7 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 ## What MythicMobs drops of a line: `droppedText.ts`
 
 The Reader in `mechanicLine.ts` hands `WordsOfLine` where each word of an entry starts and where its parentheses are, those in braces and in quotes too, and `fileTextOf` gives what comes of it as its `droppedTexts`, each with its message, which `readNodes` makes the Findings of `dropped-text`.
-A parenthesis in an entry of an inline list counts in that entry and in each line around it, and is one Finding with the words that all of them lose.
+A parenthesis in an entry of an inline list counts in that entry and in each line around it, and is one Finding with the words that all of them lose. One in an entry that a `<#>` comments out counts for the lines around the list alone.
 Its partner is one in the same braces, in any order, or for a `(` outside braces, the `)` there that closes it: MythicMobs only counts them, so one of other braces makes it split the line again, but too late.
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 `WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and the rest of a line of conditions from the first `&&` or `||` in no parentheses (`dropRest`).

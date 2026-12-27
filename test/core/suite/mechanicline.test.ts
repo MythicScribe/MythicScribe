@@ -552,6 +552,93 @@ suite('Reading a mechanic line', () => {
 });
 
 // Only the Schema of a file type says which keys hold lines; the extension runs on its data here.
+suite('An entry of an inline skill after `<#>`', () => {
+    suiteSetup(() => useObjects(shippedComposedEnums((name) => name === 'metaskill')));
+    suiteTeardown(() => useDatasets());
+
+    /** The objects of the inline skill of an `aura` with these rows in its brackets. */
+    const objectsOf = (...rows: string[]) => {
+        const text = `a:\n  Skills:\n  - aura{ontick=[${rows.join('\n    ')}]}`;
+        const objects = objectsIn(text);
+        assert.strictEqual(objects.shift(), 'mechanic:aura');
+        return objects.map((name) => name.replace('mechanic:', ''));
+    };
+
+    test('has no objects, first, in the middle and last', () => {
+        for (const out of ['<#> - x{a=1}', '<#>- x{a=1}', '<#>   -x{a=1} @Self']) {
+            assert.deepStrictEqual(objectsOf(` ${out} - y{b=2} - z `), ['y', 'z'], out);
+            assert.deepStrictEqual(objectsOf(` - y{b=2} ${out} - z `), ['y', 'z'], out);
+            assert.deepStrictEqual(objectsOf(` - y{b=2} - z ${out} `), ['y', 'z'], out);
+            assert.deepStrictEqual(objectsOf(` ${out} ${out} - z ${out}`), ['z'], out);
+        }
+    });
+
+    test('has none over several rows', () => {
+        for (const out of [['<#> - x{a=1}'], ['<#>', '- x{a=1;', '  b=2}', '  @Self']]) {
+            assert.deepStrictEqual(objectsOf('', ...out, '- y{b=2}', '- z', ''), ['y', 'z']);
+            assert.deepStrictEqual(objectsOf('', '- y{b=2}', ...out, '- z', ''), ['y', 'z']);
+            assert.deepStrictEqual(objectsOf('', '- y{b=2}', '- z', ...out, ''), ['y', 'z']);
+        }
+    });
+
+    test('goes on after a dash in its braces or in quotes', () => {
+        for (const out of ['x{a=b - c}', 'x{s=[ - v - w{b=1} ]} @Self', 'x "b - c"', "x:'b-c'"]) {
+            assert.deepStrictEqual(objectsOf(` - y <#> - ${out} - z `), ['y', 'z'], out);
+        }
+    });
+
+    test('ends at any other dash, and where the brackets of the skill close', () => {
+        assert.deepStrictEqual(objectsOf(' <#> - skill:My-Skill @Self - z '), [
+            'targeter:Self',
+            'z',
+        ]);
+        const text = 'a:\n  Skills:\n  - aura{ontick=[ <#> - x{a=[b} ]} @Self\n  - y';
+        assert.deepStrictEqual(objectsIn(text), ['mechanic:aura', 'targeter:Self', 'mechanic:y']);
+    });
+
+    test('ends with its line where the skill does not close', () => {
+        for (const next of ['\n  - y', '\n  Conditions:\n  - y']) {
+            const objects = objectsIn(`a:\n  Skills:\n  - aura{ontick=[ <#> - x{a=1${next}`);
+            assert.strictEqual(objects.length, 2);
+            assert.match(objects[1], /:y$/);
+        }
+        assert.deepStrictEqual(objectsIn('a:\n  Skills:\n  - aura{ontick=[ <#>\n  - y'), [
+            'mechanic:aura',
+            'mechanic:y',
+        ]);
+    });
+
+    test('is read where MythicMobs reads it: a tab or a blank row is in the way', () => {
+        assert.deepStrictEqual(objectsOf(' <#>\t- x{a=1} - z '), ['x', 'z']);
+        assert.deepStrictEqual(objectsOf('', '<#> - x{a=1}', '', '- z', ''), ['x', 'z']);
+        // A blank row that is last, or before the `<#>`, does nothing.
+        assert.deepStrictEqual(objectsOf('', '- y', '', '<#> - x{a=1}', '', ''), ['y']);
+    });
+
+    test('is one in an inline skill alone', () => {
+        const conditions = 'a:\n  Skills:\n  - skill{conditions=[ <#> - x{a=1} - y ]}';
+        assert.deepStrictEqual(objectsIn(conditions), [
+            'mechanic:skill',
+            'condition:x',
+            'condition:y',
+        ]);
+        assert.deepStrictEqual(objectsIn('a:\n  Skills:\n  - y <#> x{a=1}'), [
+            'mechanic:y',
+            'mechanic:x',
+        ]);
+    });
+
+    test('gives the cursor nothing', () => {
+        const line = 'Skills:\n- aura{ontick=[ - y <#> - damage{amount=1} @Self - damage{a=1} ]}';
+        for (const place of ['dam', 'dam|age{am', 'damage{am|ount=', '@Se']) {
+            const at = place.includes('|') ? place : `${place}|`;
+            const here = hereAt(line.replace(at.replace('|', ''), at));
+            assert.deepStrictEqual(here, { key: 'Skills', lines: 'mechanic', on: 'line' }, at);
+        }
+        assert.strictEqual(read(line.replace('{a=1}', '{a|=1}')), 'attribute mechanic:damage.a');
+    });
+});
+
 suite('The keys that hold lines', () => {
     suiteSetup(() => useDatasets({}, { shipped: ['objectTypes'] }));
     suiteTeardown(() => useDatasets());

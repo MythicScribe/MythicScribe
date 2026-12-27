@@ -59,6 +59,8 @@ It shows on four more spellings:
 
 The names after a `&&` or `||` in no parentheses are no conditions to MythicMobs, so they are never an `unknown-name`.
 
+In an inline skill, `<#>` before the `-` of an entry comments it out, as in `skill{s=[ - message{m=a} <#> - oldthing{a=1} ]}`: MythicMobs drops the entry up to the next `-` or `<#>` outside braces and quotes, so no Check reads it. It works with spaces or a row break between the two, not with a blank row between the entry and the next one, nor in a list of conditions such as `conditions=[ ... ]`: in both, MythicMobs uses the entry, and the Checks read it.
+
 A comment on its own row silences Checks on the line below it: on the next row that is not a comment, and on every row of a mechanic line that spans several. Name the Checks after it, separated by commas or blanks; with no name, it silences every Check.
 
 ```yaml

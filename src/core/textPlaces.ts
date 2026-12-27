@@ -178,6 +178,20 @@ function indentOf(row: string): number {
     return row.length - row.replace(indentRegex, '').length;
 }
 
+/** One row break with the blanks around it, or else spaces. */
+const SPACES = /[ \t]*\r?\n[ \t]*| */y;
+
+/**
+ * Where the blanks at the offset end that are spaces alone in what YAML reads of a plain text or one
+ * in quotes: it reads a row break, with the blanks around it, as a space. The break of a blank row
+ * stays one, so they end before it.
+ */
+export function endOfSpaces(text: string, offset: number): number {
+    SPACES.lastIndex = offset;
+    SPACES.test(text);
+    return SPACES.lastIndex;
+}
+
 // --- Comments ---
 
 /** Whether a comment starts at the offset: a `#` at the start of a row, or after a space or a tab. */
@@ -241,6 +255,18 @@ export function blankComments(text: string): string {
         const end = endOfComment(text, at);
         blanked += text.substring(from, at) + ' '.repeat(end - at);
         from = at = end;
+    }
+    return blanked + text.substring(from);
+}
+
+/** The text with each of the places, in its order, turned to spaces, but for its row breaks. */
+export function blankPlaces(text: string, places: readonly TextPlace[]): string {
+    let blanked = '';
+    let from = 0;
+    for (const { start, end } of places) {
+        blanked += text.substring(from, start);
+        blanked += text.substring(start, end).replace(/[^\r\n]/g, ' ');
+        from = end;
     }
     return blanked + text.substring(from);
 }

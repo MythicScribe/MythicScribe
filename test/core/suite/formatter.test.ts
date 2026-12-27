@@ -709,6 +709,55 @@ suite('The formatter', () => {
             );
         });
 
+        test('an entry after `<#>` stays commented out: the two are on one row', () => {
+            const formatted = [
+                'Combo:',
+                '  Skills:',
+                '  - skill{',
+                '      s=[',
+                '        <#> - remove',
+                '        - delay 5',
+                '        <#>- skill{',
+                '            s=[',
+                '              - damage{a=1}',
+                '              - remove',
+                '            ]} @self',
+                '        <#> - damage{a=1}',
+                '      ]} @self',
+            ];
+            isFormatted(formatted);
+            assert.deepStrictEqual(
+                format([
+                    'Combo:',
+                    '  Skills:',
+                    '  - skill{s=[ <#> - remove - delay 5 <#>- skill{s=[ - damage{a=1} - remove ]} @self',
+                    '    <#> - damage{a=1} ]} @self',
+                ]),
+                formatted
+            );
+            // As it was written before: a row break between the two is a space.
+            assert.deepStrictEqual(
+                format([
+                    'Combo:',
+                    '  Skills:',
+                    '  - skill{',
+                    '      s=[',
+                    '        - delay 5 <#>',
+                    '        - remove',
+                    '      ]}',
+                ]),
+                [
+                    'Combo:',
+                    '  Skills:',
+                    '  - skill{',
+                    '      s=[',
+                    '        - delay 5',
+                    '        <#> - remove',
+                    '      ]}',
+                ]
+            );
+        });
+
         test('a dash that starts no entry breaks nothing', () => {
             isFormatted([
                 'Combo:',

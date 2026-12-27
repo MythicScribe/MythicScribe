@@ -10,6 +10,8 @@ import type { FileTypeInfo } from '@core/fileType';
 import { keyOfLine } from '@core/schemas/schemaElement';
 import {
     blankComments,
+    blankPlaces,
+    endOfSpaces,
     isCommentRow,
     type NodePlace,
     nodePlaces,
@@ -274,7 +276,8 @@ export interface LinePart {
  * The parts of a Mechanic line, on one row and without the dash before it, in its order. The
  * braces after any word hold attributes here, whether or not the word names an object. A bracket in
  * a text in quotes (`quotedTexts`), or with no partner in the braces, brackets or line around it, is
- * none: it is a part of a text. One that an unfinished line does not close yet is one.
+ * none: it is a part of a text. One that an unfinished line does not close yet is one. The dash of an
+ * entry that a `<#>` comments out is where the `<#>` starts: the two stay together.
  */
 export function partsOfLine(line: string, nodes: NodesInUse, lines?: ObjectTypeId): LinePart[] {
     const parts: LinePart[] = [];
@@ -454,7 +457,8 @@ export interface FileText<T extends LinesFileType = LinesFileType> {
     readonly nodes: NodesInUse;
     /**
      * With each comment blanked (`blankComments`), which the rest is read from: an inline comment
-     * before a value that goes on to another row hides that row's objects.
+     * before a value that goes on to another row hides that row's objects. So is each entry of an
+     * inline skill that a `<#>` comments out.
      */
     readonly blanked: string;
     /** Each Node of the text (`nodePlaces`). */
@@ -513,7 +517,11 @@ export function fileTextOf<T extends LinesFileType>(
         droppedTexts: [] as DroppedText[],
     };
     const linesOf = linesOfKeys(fileType);
-    const ofValues: Listeners = { valueWord: (word) => file.valueWords.push(word) };
+    const commentedOut: TextPlace[] = [];
+    const ofValues: Listeners = {
+        valueWord: (word) => file.valueWords.push(word),
+        commentedOut: (place) => commentedOut.push(place),
+    };
     const ofLines: Listeners = {
         ...ofValues,
         object: (object) => file.objects.push(object),
@@ -537,6 +545,7 @@ export function fileTextOf<T extends LinesFileType>(
         }
         read(endOfRow, end, lines);
     });
+    file.blanked = blankPlaces(blanked, commentedOut);
     return file;
 }
 
@@ -579,6 +588,12 @@ function endOfWord(text: string, offset: number): number {
     }
     return end;
 }
+
+/** What comments out an entry of an inline skill, before its dash. */
+const COMMENTS_OUT = '<#>';
+
+/** A text in `'` in one word, whose dashes MythicMobs does not see, as in `skill:'My-Skill'`. */
+const QUOTED_IN_WORD = /'[^'\s]*'/y;
 
 /** Whether a word is the priority of an entry of AI goals or AI targets: a number before its name. */
 function isPriority(word: string, list: ListFrame): boolean {
@@ -663,10 +678,12 @@ interface Listeners {
     braces?: (object: ObjectAttributes) => void;
     /** Each word of the value of an attribute that a blank, a `,` or the end of the value ends. */
     valueWord?: (word: ValueWord) => void;
-    /** Each part of the line. */
+    /** Each part of the line. The dash of an entry commented out is at the `<#>` before it. */
     part?: (part: LinePart) => void;
     /** What makes MythicMobs drop a part of an entry, once the entry under the key ends. */
     dropped?: (dropped: DroppedText) => void;
+    /** Each entry of an inline skill that a `<#>` comments out, from there: of it, only parts are told. */
+    commentedOut?: (place: TextPlace) => void;
 }
 
 /** Reads a mechanic line from its start, and keeps what it is in as a stack of frames. */
@@ -679,6 +696,8 @@ class Reader {
     private parentheses: Parenthesis[] = [];
     /** What else MythicMobs drops of the entry, for the same. */
     private dropped: DroppedText[] = [];
+    /** The entry that a `<#>` comments out, while it is read: where it ends, and its list. */
+    private commentedOut?: { end: number; list: ListFrame };
 
     constructor(
         private readonly text: string,
@@ -705,8 +724,17 @@ class Reader {
         return this.stack[this.stack.length - 1];
     }
 
+    /** What to tell of the objects that are read: nothing of those in an entry commented out. */
+    private get ofObjects(): Omit<Listeners, 'part'> {
+        return this.commentedOut ? {} : this.listeners;
+    }
+
     readTo(end: number) {
         for (; this.at < end; this.at++) {
+            if (this.commentedOut && this.at >= this.commentedOut.end) {
+                this.stack.length = this.stack.indexOf(this.commentedOut.list) + 1;
+                this.commentedOut = undefined;
+            }
             const char = this.text[this.at];
             if (char === '\n') {
                 this.newRow(end);
@@ -733,13 +761,92 @@ class Reader {
             this.at = nextEnd - 1;
             return;
         }
-        const row = this.text.substring(next, Math.min(nextEnd, end));
-        const content = row.trimStart();
-        const indent = row.length - content.length;
-        if (/^-(\s|$)/.test(content) && indent <= this.entryIndent) {
+        if (this.isNewEntry(this.text.substring(next, Math.min(nextEnd, end)))) {
             this.endEntry();
             this.stack = [this.rootFrame()];
         }
+    }
+
+    /** Whether a row starts an entry under the key, and not one of a list in a value. */
+    private isNewEntry(row: string): boolean {
+        const content = row.trimStart();
+        return /^-(\s|$)/.test(content) && row.length - content.length <= this.entryIndent;
+    }
+
+    /**
+     * Reads the start of an entry that a `<#>` comments out, up to its dash, if one is here. Its own
+     * frame holds what is in it, for its shape, and goes with it: the entry before it may go on.
+     */
+    private startCommentedOut(list: ListFrame): boolean {
+        const { text, at: start } = this;
+        if (!text.startsWith(COMMENTS_OUT, start)) {
+            return false;
+        }
+        const dash = endOfSpaces(text, start + COMMENTS_OUT.length);
+        const end = text[dash] === '-' ? this.endOfCommentedOut(start, dash) : undefined;
+        if (end === undefined) {
+            return false;
+        }
+        this.endWord();
+        this.tellPart('-', 'list');
+        this.listeners.commentedOut?.({ start, end });
+        this.stack.push({
+            kind: 'list',
+            type: list.type,
+            expectName: true,
+            nested: true,
+            objects: [],
+        });
+        this.commentedOut = { end, list };
+        this.at = dash;
+        return true;
+    }
+
+    /**
+     * Where the entry of an inline skill that is commented out ends: at the next `-` or `<#>` outside
+     * braces and quotes, at the `]` of the list, or with a line that is not finished. Undefined where
+     * MythicMobs does not comment it out: YAML keeps the break of a blank row, which stops it, unless
+     * that row is the last of the list.
+     */
+    private endOfCommentedOut(start: number, dash: number): number | undefined {
+        const { text } = this;
+        const dashRow = rowStart(text, dash);
+        if (dashRow > start && this.isNewEntry(text.substring(dashRow, rowEnd(text, dashRow)))) {
+            return undefined;
+        }
+        let braces = 0;
+        let isQuoted = false;
+        for (let at = dash + 1; at < text.length; at++) {
+            const char = text[at];
+            if (char === '\n') {
+                const next = endOfSpaces(text, at);
+                if (text[next] === '\r' || text[next] === '\n') {
+                    const isLast = text[endOfSpaces(text, next)] === ']';
+                    return isLast && braces === 0 && !isQuoted ? at : undefined;
+                }
+                const row = text.substring(at + 1, rowEnd(text, at + 1));
+                if (this.isNewEntry(row) || keyOfLine(row)) {
+                    return at;
+                }
+            } else if (char === '"') {
+                isQuoted = !isQuoted;
+            } else if (isQuoted) {
+                continue;
+            } else if (char === '{') {
+                braces++;
+            } else if (char === '}') {
+                braces = Math.max(0, braces - 1);
+            } else if (braces === 0) {
+                if (char === '-' || char === ']' || text.startsWith(COMMENTS_OUT, at)) {
+                    return at;
+                }
+                QUOTED_IN_WORD.lastIndex = at;
+                if (QUOTED_IN_WORD.test(text)) {
+                    at = QUOTED_IN_WORD.lastIndex - 1;
+                }
+            }
+        }
+        return text.length;
     }
 
     private read(char: string, end: number) {
@@ -778,7 +885,8 @@ class Reader {
         const parenthesis: Parenthesis = { char, at: this.at, lost: [] };
         this.parentheses.push(parenthesis);
         for (const frame of this.stack) {
-            if (frame.kind === 'list') {
+            // One of an entry commented out counts for the lines around its list alone.
+            if (frame.kind === 'list' && frame !== this.commentedOut?.list) {
                 frame.words?.addParenthesis(parenthesis, frame !== this.top);
             }
         }
@@ -804,11 +912,18 @@ class Reader {
     private readList(frame: ListFrame, char: string, end: number) {
         if (isSpace(char)) {
             this.endWord();
+        } else if (char === '<' && this.canCommentOut(frame) && this.startCommentedOut(frame)) {
+            return;
         } else if (frame.word) {
             this.readListWord(frame, frame.word, char, end);
         } else {
             this.readListStart(frame, char, end);
         }
+    }
+
+    /** Whether a `<#>` can comment out an entry of the list: of an inline skill alone. */
+    private canCommentOut(frame: ListFrame): boolean {
+        return frame.nested && frame.type === 'mechanic' && !this.commentedOut;
     }
 
     /** Goes on with the word that is being read in a list. */
@@ -894,7 +1009,7 @@ class Reader {
         frame.objects = [];
         frame.group = undefined;
         frame.expectName = true;
-        if (this.listeners.dropped && countsParentheses(frame.type)) {
+        if (this.ofObjects.dropped && countsParentheses(frame.type)) {
             const signs = datasetsInUse().objectTypes.signsInEntry(frame.type);
             frame.words = new WordsOfLine(this.text, frame.type, signs, (dropped) =>
                 this.dropped.push(dropped)
@@ -922,7 +1037,7 @@ class Reader {
             this.stack.pop();
             this.tellPart(char, 'attributes');
             if (frame.object) {
-                this.listeners.braces?.({ object: frame.object, attributes: frame.written });
+                this.ofObjects.braces?.({ object: frame.object, attributes: frame.written });
             }
         } else if (char === ';') {
             frame.attribute = undefined;
@@ -1061,13 +1176,13 @@ class Reader {
         const blank = word.text.search(/\s/);
         const after = this.text.charAt(this.at);
         if (blank !== -1) {
-            this.listeners.valueWord?.({
+            this.ofObjects.valueWord?.({
                 ...word,
                 text: word.text.substring(0, blank),
                 attribute: frame.attribute,
             });
         } else if (isSpace(after) || (after !== '' && ',;}'.includes(after))) {
-            this.listeners.valueWord?.({ ...word, attribute: frame.attribute });
+            this.ofObjects.valueWord?.({ ...word, attribute: frame.attribute });
         }
     }
 
@@ -1130,7 +1245,7 @@ class Reader {
             if (object) {
                 frame.objects.push(object);
                 frame.expectName = false;
-                this.listeners.object?.(object);
+                this.ofObjects.object?.(object);
             }
             frame.word = undefined;
         } else if (frame.kind === 'value') {
@@ -1217,6 +1332,9 @@ class Reader {
     /** What the cursor is on, once the line is read up to the end of the word at it. */
     here(offset: number): Omit<MechanicLineHere, 'key' | 'lines'> {
         const frame = this.top;
+        if (this.commentedOut) {
+            return { on: 'line' };
+        }
         if (frame.kind === 'list') {
             const object = frame.word
                 ? frame.word.start <= offset && this.objectOf(frame.word, frame)
