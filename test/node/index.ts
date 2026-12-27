@@ -123,6 +123,33 @@ export async function waitForMythicScript(document: vscode.TextDocument) {
     );
 }
 
+/**
+ * Waits until a key typed in the editor reaches the document, whose editor has the focus, and takes
+ * the key back. In some windows, when several VS Code test windows run at once, the editor takes no
+ * keys, and `type` and the commands of the suggestions do nothing there and throw nothing: a test
+ * that uses them calls this first, so that it fails saying why. `state.focused` does not tell.
+ */
+export async function waitForKeys(document: vscode.TextDocument, ms?: number): Promise<void> {
+    const before = document.getText();
+    const send = async (command: string, argument?: object) => {
+        await vscode.commands.executeCommand(command, argument);
+        return document.getText();
+    };
+    await waitFor(
+        `a typed key to reach ${path.basename(document.uri.path)}: the editor takes no keys, ` +
+            'and another VS Code window may have the focus',
+        // A `%` opens no completions, is in no shortcut, and the editor adds no partner to it.
+        () => send('type', { text: '%' }),
+        (text) => text !== before,
+        ms
+    );
+    await waitFor(
+        'the typed key to be undone',
+        () => send('undo'),
+        (text) => text === before
+    );
+}
+
 export function getDocumentLastPosition(document: vscode.TextDocument) {
     return document.positionAt(document.getText().length);
 }
