@@ -227,6 +227,43 @@ suite('The formatter', () => {
             }
         });
 
+        test('one after the last entry of a list level with its key moves with the list', () => {
+            assert.deepStrictEqual(
+                format([
+                    'Zed:',
+                    '  Drops:',
+                    '  - Type: A',
+                    '  #- Type: B',
+                    '  Health: 20',
+                    'Bob:',
+                    '  Drops:',
+                    '  - Type: A',
+                    '    Amount: 1',
+                    '   # Chance: 1',
+                    '  Skills:',
+                    '  - delay 5',
+                    '  #- delay 6',
+                    '  Health: 20',
+                ]),
+                [
+                    'Zed:',
+                    '  Drops:',
+                    '    - Type: A',
+                    '    #- Type: B',
+                    '  Health: 20',
+                    'Bob:',
+                    '  Drops:',
+                    '    - Type: A',
+                    '      Amount: 1',
+                    '    # Chance: 1',
+                    '  Skills:',
+                    '  - delay 5',
+                    '  #- delay 6',
+                    '  Health: 20',
+                ]
+            );
+        });
+
         test('one in the first column stays there', () => {
             isFormatted([
                 'Zed:',

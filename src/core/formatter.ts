@@ -476,27 +476,27 @@ function startOf({ items: [first], offset }: CST.BlockMap | CST.BlockSequence): 
 }
 
 /**
- * The column of a comment that is written after the first column, between two rows. The sections
- * that end before the next row have it when it is deeper than that row: the deepest of them that
- * it is not left of, or else the first. Else it is of the section of the next row.
+ * The column of a comment that is written after the first column, between two rows. It is of the
+ * deepest section that ends before the next row and that it is not left of. So one level with the
+ * entries of a list and with the key after the list is of the list. When it is left of them all, it
+ * is of the first of them if it is deeper than the next row, or else of the section of that row.
  */
 function columnOfComment(written: number, before?: Row, next?: Row): number {
     const following = new Set<Section>();
     for (let section = next?.starts; section; section = section.parent) {
         following.add(section);
     }
-    let column = next?.column ?? 0;
     const nextWritten = next?.written ?? 0;
-    if (written <= nextWritten) {
-        return column;
-    }
+    let column = next?.column ?? 0;
     for (let section = before?.ends; section; section = section.parent) {
-        if (following.has(section) || section.written <= nextWritten) {
+        if (following.has(section) || section.written < nextWritten) {
             break;
         }
-        column = section.column;
         if (section.written <= written) {
-            break;
+            return section.column;
+        }
+        if (written > nextWritten) {
+            column = section.column;
         }
     }
     return column;
