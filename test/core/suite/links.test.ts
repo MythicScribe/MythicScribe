@@ -505,6 +505,8 @@ suite('Links', () => {
             assertAttributeLinks('  - rally{types="Foo"}');
             assertAttributeLinks('  - rally{types="A,B,C";types=«D»}');
             assertAttributeLinks('  - rally{types=«D»,"A, B ,C",«E»}');
+            assertAttributeLinks("  - rally{types='A,B,C';types=«D»}");
+            assertAttributeLinks("  - rally{types=«D»,'A; mob=B ,C',«E»}");
             assertAttributeLinks('  - dropitem{items=Sword{lore=a,b,c} 1,«E»}');
             assertAttributeLinks('  - dropitem{items=Sword[a,b,c] 1,«E»}');
         });

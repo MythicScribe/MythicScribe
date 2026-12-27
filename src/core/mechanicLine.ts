@@ -24,7 +24,6 @@ import {
     saidInEntry,
     type TextPlace,
     trimmedWord,
-    unquoted,
     type Word,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
@@ -316,30 +315,127 @@ export function partsOfLine(line: string, nodes: NodesInUse, lines?: ObjectTypeI
     const parts: LinePart[] = [];
     const listeners: Listeners = { part: (part) => parts.push(part) };
     const shape = withoutLoneSigns(textsHidden(line));
-    const reader = new Reader(shape, 0, nodes, lines, listeners, true);
+    const reader = new Reader(shape, 0, line.length, nodes, lines, listeners, true);
     reader.readTo(line.length);
     return parts;
 }
 
-/** What a text in quotes starts and ends with. */
-const QUOTE = /["'`]/g;
+/** A text in quotes on a Mechanic line, with its quotes, and what is between them. */
+interface QuotedText extends TextPlace {
+    inner: TextPlace;
+}
+
+/** The quotes of a Mechanic line. */
+interface LineQuotes {
+    /** The texts in quotes, in the order of the line: of one that holds another, the outer alone. */
+    texts: QuotedText[];
+    /** The quotes with no partner, in none of the texts: the last of each kind at most. */
+    lone: TextPlace[];
+}
+
+/** The quotes of a Mechanic line, in the order in which MythicMobs pairs them up. */
+const QUOTES = [/"/g, /'/g];
+/** The same in an entry in the `'` of YAML, where `''` is one `'`. */
+const QUOTES_IN_SINGLE = [/"/g, /''/g];
+/** The layout also keeps a text in backticks, which are letters to MythicMobs. */
+const QUOTES_OF_LAYOUT = [...QUOTES, /`/g];
+
+/** Those of the places that are in none of the texts, both in the order of the line. */
+function outside<T extends TextPlace>(places: T[], texts: TextPlace[]): T[] {
+    let next = 0;
+    return places.filter(({ start }) => {
+        while (next < texts.length && texts[next].end <= start) {
+            next++;
+        }
+        return next === texts.length || start < texts[next].start;
+    });
+}
 
 /**
- * The texts in quotes of a Mechanic line, with their quotes, in its order: from a `"`, a `'` or a
- * backtick to the next one of its kind. One with no other after it, as in `don't`, is a letter. This
- * is for the shape of the line: what `readMechanicLine` and `fileTextOf` say knows `"` alone.
+ * The quotes of a Mechanic line, paired up as MythicMobs does over the whole line, wherever they are:
+ * those of the first kind from the left, then those of the next kind that are in none of its texts.
+ */
+function quotesOf(line: string, kinds: readonly RegExp[] = QUOTES): LineQuotes {
+    let texts: QuotedText[] = [];
+    let lone: TextPlace[] = [];
+    for (const kind of kinds) {
+        const places = [...line.matchAll(kind)].map(({ 0: quote, index: start }) => ({
+            start,
+            end: start + quote.length,
+        }));
+        const quotes = outside(places, texts);
+        const found: QuotedText[] = [];
+        for (let i = 1; i < quotes.length; i += 2) {
+            const [opening, closing] = [quotes[i - 1], quotes[i]];
+            const inner = { start: opening.end, end: closing.start };
+            found.push({ start: opening.start, end: closing.end, inner });
+        }
+        texts = [...outside(texts, found), ...found].sort((a, b) => a.start - b.start);
+        lone = [...outside(lone, found), ...quotes.slice(found.length * 2)];
+    }
+    return { texts, lone };
+}
+
+/**
+ * The texts in quotes of a Mechanic line, with their quotes, in its order, for its layout: those of
+ * MythicMobs, and those in backticks, which the layout leaves as written too.
  */
 export function quotedTexts(line: string): TextPlace[] {
-    const texts: TextPlace[] = [];
-    let end = 0;
-    for (const { 0: quote, index: start } of line.matchAll(QUOTE)) {
-        const closing = start < end ? -1 : line.indexOf(quote, start + 1);
-        if (closing !== -1) {
-            end = closing + 1;
-            texts.push({ start, end });
+    return quotesOf(line, QUOTES_OF_LAYOUT).texts;
+}
+
+/** The texts in quotes of the lines of a stretch that have a `'`, by where their two quotes start. */
+type TextsByQuote = ReadonlyMap<number, QuotedText>;
+
+const NO_TEXTS: TextsByQuote = new Map();
+
+/** What is before the value of a line: blanks, and the dash of its entry. */
+const BEFORE_LINE = /^\s*(?:-\s+)*/;
+
+/**
+ * The texts in quotes of each Mechanic line with a `'` from `start` to `end`, where no key is: a line
+ * is an entry with all its rows, as YAML gives it. In one with no `'`, each `"` pairs up with the next
+ * one, which needs no search before the reading. `written`: see {@link Reader}. The `'` that a line
+ * starts with is YAML's, whether or not it closes on its row, so in that line `''` is a quote.
+ */
+function textsByQuote(text: string, written: string, start: number, end: number): TextsByQuote {
+    if (!text.substring(start, end).includes("'")) {
+        return NO_TEXTS;
+    }
+    const texts = new Map<number, QuotedText>();
+    const addLine = (from: number, to: number) => {
+        if (!text.substring(from, to).includes("'")) {
+            return;
+        }
+        const value = from + BEFORE_LINE.exec(written.substring(from, to))![0].length;
+        const isInSingle = written[value] === "'";
+        const first = isInSingle ? value + 1 : from;
+        const line = text.substring(first, to);
+        for (const found of quotesOf(line, isInSingle ? QUOTES_IN_SINGLE : QUOTES).texts) {
+            const inner = { start: first + found.inner.start, end: first + found.inner.end };
+            const quoted = { start: first + found.start, end: first + found.end, inner };
+            texts.set(quoted.start, quoted);
+            texts.set(inner.end, quoted);
+        }
+    };
+    let from = start;
+    let indent = Infinity;
+    for (let at = rowEnd(text, start) + 1; at < end; at = rowEnd(text, at) + 1) {
+        const row = text.substring(at, rowEnd(text, at));
+        if (startsEntryWithin(row, indent)) {
+            addLine(from, at);
+            from = at;
+            indent = row.length - row.trimStart().length;
         }
     }
+    addLine(from, end);
     return texts;
+}
+
+/** Whether a row starts an entry whose dash is no deeper than the indent. */
+function startsEntryWithin(row: string, indent: number): boolean {
+    const content = row.trimStart();
+    return /^-(\s|$)/.test(content) && row.length - content.length <= indent;
 }
 
 /** The line, as long as it is, with letters in place of what its texts in quotes hold. */
@@ -353,13 +449,9 @@ export function textsHidden(line: string): string {
     return hidden + line.substring(from);
 }
 
-/** A line whose texts are hidden, with a letter in place of each `"` and bracket with no partner. */
+/** A line whose texts are hidden, with a letter in place of each quote and bracket with no partner. */
 function withoutLoneSigns(line: string): string {
-    const lone: number[] = [];
-    // Each text has two, and only the last one can have no other after it.
-    if (line.split('"').length % 2 === 0) {
-        lone.push(line.lastIndexOf('"'));
-    }
+    const lone = quotesOf(line).lone.map(({ start }) => start);
     const open: { closer: string; at: number }[] = [];
     const waiting = new Map([
         ['}', 0],
@@ -452,14 +544,14 @@ function openList(
     linesOf: LinesOfKey,
     nodes: NodesInUse
 ): OpenList {
-    // Its rows as `fileTextOf` reads them, up to that of the offset: the rest stays as written.
+    // Its rows as `fileTextOf` reads them: the partner of a quote may be on a row after the offset.
     const from = start.keyRow ?? start.from;
-    const end = rowEnd(text, offset);
+    const end = start.onRow ? rowEnd(text, offset) : keyRowBelow(text, offset);
     const rows = blankQuotesOfEntries(blankComments(text.substring(from, end)));
     const read = text.substring(0, from) + rows + text.substring(end);
     const readerOf = (lines?: ObjectTypeId) => {
-        const reader = new Reader(read, start.from, nodes, lines, {}, false, text);
-        reader.readTo(endOfWord(read, offset));
+        const reader = new Reader(read, start.from, end, nodes, lines, {}, false, text);
+        reader.readTo(reader.endOfWord(offset));
         return reader;
     };
     // The value of a key on its own row, such as `Disguise: x{a=1}`, holds no lines.
@@ -609,7 +701,7 @@ export function fileTextOf<T extends LinesFileType>(
     const withoutQuotes = blankQuotesOfEntries(blanked);
     const read = (from: number, to: number, lines?: ObjectTypeId, key?: SchemaKey) => {
         const listeners = lines ? ofLines(key) : ofValues;
-        const reader = new Reader(withoutQuotes, from, nodes, lines, listeners, false, text);
+        const reader = new Reader(withoutQuotes, from, to, nodes, lines, listeners, false, text);
         reader.readTo(to);
         reader.finish();
     };
@@ -646,25 +738,37 @@ function keyAbove(text: string, below: number): KeyOfRow | undefined {
     return undefined;
 }
 
-/** Ends a word, a name or a value: all but the spaces are taken by the reader. */
+/** Where the nearest key below the row of the offset has its row, or the end of the text. */
+function keyRowBelow(text: string, offset: number): number {
+    let start = rowEnd(text, offset) + 1;
+    while (start < text.length) {
+        const end = rowEnd(text, start);
+        if (keyOfLine(text.substring(start, end))) {
+            return start;
+        }
+        start = end + 1;
+    }
+    return text.length;
+}
+
+/**
+ * Ends a word, a name or a value: all but the spaces are taken by the reader. So does a `'`, but only
+ * one with a partner on its line.
+ */
 const STOPS = new Set('{}[]()|&;,="');
 const isSpace = (char: string) => char === ' ' || char === '\t' || char === '\r' || char === '\n';
 /** Any blank, as a space or a no-break space, which a word of a value ends at as well. */
 const isBlank = (char: string) => char.trim() === '';
 
-function endOfWord(text: string, offset: number): number {
-    let end = offset;
-    while (end < text.length && !isSpace(text[end]) && !STOPS.has(text[end])) {
-        end++;
-    }
-    return end;
-}
+/** What opens a skipped part, and the character that closes it. */
+const CLOSERS: ReadonlyMap<string, string> = new Map([
+    ['{', '}'],
+    ['[', ']'],
+    ['"', '"'],
+]);
 
 /** What comments out an entry of an inline skill, before its dash. */
 export const COMMENTS_OUT = '<#>';
-
-/** A text in `'` in one word, whose dashes MythicMobs does not see, as in `skill:'My-Skill'`. */
-const QUOTED_IN_WORD = /'[^'\s]*'/y;
 
 /** Whether a metaskill of any name is a value of the Enum: an inline skill goes there too. */
 export function takesAnyMetaskill(enumName: string | undefined): boolean {
@@ -765,10 +869,14 @@ interface ValueFrame {
     entryNext: boolean;
 }
 
-/** Text that is skipped up to its end: a quote, or braces that are not of an object. */
+/**
+ * Text that is skipped up to its end: one in quotes, or braces that are not of an object. A text in
+ * `'` in a word of a list is a part of the word, as in `skill:'My Skill'`.
+ */
 interface SkipFrame {
     kind: 'skip';
-    closer: string;
+    /** What closes it: a character, or the place of a quote (`textsByQuote`). */
+    closer: string | number;
     /** Where the word that is being skipped starts: after what opens it, a blank or a `,`. */
     wordStart: number;
     /** Where the braces start, if they are in no word of a list, as in `damage {a=1}`. */
@@ -809,10 +917,14 @@ class Reader {
     private dropped: DroppedText[] = [];
     /** The entry that a `<#>` comments out, while it is read: where it ends, and its list. */
     private commentedOut?: { end: number; list: ListFrame };
+    /** The texts in quotes of its lines, found before they are read. */
+    private readonly texts: TextsByQuote;
 
     constructor(
         private readonly text: string,
         start: number,
+        /** Where the last of its lines ends, also where it is read to a place before. */
+        end: number,
         /** The Nodes in use, whose Lambda Mechanics a line can name. */
         private readonly nodes: NodesInUse,
         private readonly lines?: ObjectTypeId,
@@ -828,6 +940,22 @@ class Reader {
     ) {
         this.stack = [this.rootFrame()];
         this.at = start;
+        this.texts = textsByQuote(text, written, start, end);
+    }
+
+    /** Where the word at the offset ends. */
+    endOfWord(offset: number): number {
+        const { text, texts } = this;
+        let end = offset;
+        while (
+            end < text.length &&
+            !isSpace(text[end]) &&
+            !STOPS.has(text[end]) &&
+            !texts.has(end)
+        ) {
+            end++;
+        }
+        return end;
     }
 
     private rootFrame(): ListFrame {
@@ -875,8 +1003,7 @@ class Reader {
 
     /** Whether a row starts an entry under the key, and not one of a list in a value. */
     private isNewEntry(row: string): boolean {
-        const content = row.trimStart();
-        return /^-(\s|$)/.test(content) && row.length - content.length <= this.entryIndent;
+        return startsEntryWithin(row, this.entryIndent);
     }
 
     /**
@@ -921,12 +1048,11 @@ class Reader {
             return undefined;
         }
         let braces = 0;
-        let isQuoted = false;
-        let next = dash + 1;
-        while (next < text.length) {
-            const at = next;
-            next = at + 1;
+        /** Where the last text in quotes ends: nowhere, after a `"` with no partner. */
+        let quotedTo = 0;
+        for (let at = dash + 1; at < text.length; at++) {
             const char = text[at];
+            const isQuoted = at < quotedTo;
             if (char === '\n') {
                 const rest = endOfSpaces(text, at);
                 if (text[rest] === '\r' || text[rest] === '\n') {
@@ -937,10 +1063,11 @@ class Reader {
                 if (this.isNewEntry(row) || keyOfLine(row)) {
                     return at;
                 }
-            } else if (char === '"') {
-                isQuoted = !isQuoted;
             } else if (isQuoted) {
                 continue;
+            } else if (char === '"' || this.texts.has(at)) {
+                const closing = this.texts.get(at)?.inner.end ?? text.indexOf('"', at + 1);
+                quotedTo = closing === -1 ? Infinity : closing + 1;
             } else if (char === '{') {
                 braces++;
             } else if (char === '}') {
@@ -948,10 +1075,6 @@ class Reader {
             } else if (braces === 0) {
                 if (char === '-' || char === ']' || text.startsWith(COMMENTS_OUT, at)) {
                     return at;
-                }
-                QUOTED_IN_WORD.lastIndex = at;
-                if (QUOTED_IN_WORD.test(text)) {
-                    next = QUOTED_IN_WORD.lastIndex;
                 }
             }
         }
@@ -965,18 +1088,16 @@ class Reader {
         }
         switch (frame.kind) {
             case 'skip':
-                if (char === frame.closer) {
+                if (char === frame.closer || this.at === frame.closer) {
                     this.stack.pop();
                     this.tellPart(char, 'text');
-                    if (frame.looseBraces !== undefined && this.top.kind === 'list') {
-                        this.top.words?.addLooseBraces(frame.looseBraces, this.at + 1);
-                    }
+                    this.endSkippedInList(frame);
                     return;
                 }
                 if (isSpace(char) || char === ',') {
                     frame.wordStart = this.at + 1;
                 }
-                if (frame.closer !== '"') {
+                if (frame.closer === '}' || frame.closer === ']') {
                     this.skipOpened(char);
                 }
                 return;
@@ -986,6 +1107,20 @@ class Reader {
                 return this.readArgs(frame, char);
             case 'value':
                 return this.readValue(frame, char);
+        }
+    }
+
+    /** After what was skipped, if it is in a list: loose braces, or a text in `'` in a word. */
+    private endSkippedInList({ looseBraces }: SkipFrame) {
+        const list = this.top;
+        if (list.kind !== 'list') {
+            return;
+        }
+        if (looseBraces !== undefined) {
+            list.words?.addLooseBraces(looseBraces, this.at + 1);
+        }
+        if (list.word) {
+            list.word.text = this.text.substring(list.word.start, this.at + 1);
         }
     }
 
@@ -1001,9 +1136,15 @@ class Reader {
         }
     }
 
-    /** Opens a skipped part, if the character opens one. */
+    /** Opens a skipped part, if the character opens one: a `'` with no partner is a letter. */
     private skipOpened(char: string, looseBraces?: number): boolean {
-        const closer = { '{': '}', '[': ']', '"': '"' }[char];
+        const quoted = char === '"' || char === "'" ? this.texts.get(this.at) : undefined;
+        if (quoted) {
+            const { end, inner } = quoted;
+            this.stack.push({ kind: 'skip', closer: end - 1, wordStart: inner.start });
+            return true;
+        }
+        const closer = CLOSERS.get(char);
         if (closer) {
             this.stack.push({ kind: 'skip', closer, wordStart: this.at + 1, looseBraces });
             this.tellPart(char, 'text');
@@ -1049,7 +1190,7 @@ class Reader {
                 frame.group = { sign, open: 0 };
             }
             this.readList(frame, char, end);
-        } else {
+        } else if (char !== "'" || !this.skipOpened(char)) {
             word.text += char;
         }
     }
@@ -1106,8 +1247,11 @@ class Reader {
                 isCast: true,
             });
             this.tellPart(char, 'cast');
-        } else if (!this.skipOpened(char) && !STOPS.has(char)) {
-            frame.word = { text: char, start: this.at };
+        } else {
+            if (!STOPS.has(char)) {
+                frame.word = { text: char, start: this.at };
+            }
+            this.skipOpened(char);
         }
     }
 
@@ -1123,7 +1267,7 @@ class Reader {
         if (!nested || type === undefined || !(isSpace(text[at - 1]) || STOPS.has(text[at - 1]))) {
             return false;
         }
-        const name = text.substring(at + 1, endOfWord(text, at + 1));
+        const name = text.substring(at + 1, this.endOfWord(at + 1));
         return (
             this.mechanicOf(name, type).mechanic !== undefined ||
             (type === 'mechanic' && metaskillOf(name) !== undefined) ||
@@ -1299,15 +1443,12 @@ class Reader {
 
     /** Reads a character of the value that neither ends it nor is a space or a `,`. */
     private readValueChar(frame: ValueFrame, char: string) {
-        if (!this.openInValue(frame, char) && !this.skipOpened(char)) {
-            if (frame.word) {
-                frame.word.text += char;
-            } else {
-                frame.word = { text: char, start: this.at, startsEntry: frame.entryNext };
-            }
-        }
-        if (char === '[' || char === '{' || char === '"') {
+        if (this.openInValue(frame, char) || this.skipOpened(char)) {
             this.endValueWord(frame);
+        } else if (frame.word) {
+            frame.word.text += char;
+        } else {
+            frame.word = { text: char, start: this.at, startsEntry: frame.entryNext };
         }
         frame.started = true;
         if (!isBlank(char)) {
@@ -1396,8 +1537,8 @@ class Reader {
             valueStart
         );
         const said = saidInEntry(this.written, start, written);
-        // MythicMobs reads a value in double quotes without them.
-        const value = said.startsWith('"') ? unquoted(said) : said;
+        // MythicMobs reads a value in quotes without them.
+        const value = said.replace(/^(["'])([^]*)\1$/, '$2');
         args.written.push({
             name: attribute.name,
             nameStart: attribute.start,

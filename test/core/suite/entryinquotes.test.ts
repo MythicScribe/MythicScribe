@@ -140,7 +140,7 @@ suite('An entry in quotes', () => {
         ]) {
             assert.deepStrictEqual(
                 found(...lines),
-                [`unknown-name on 'message`, `unknown-name on self'`],
+                [`unknown-name on 'message{m=Hi} @self'`],
                 lines.join('\n')
             );
         }
@@ -272,13 +272,33 @@ suite('An entry in quotes', () => {
             }
         });
 
-        test('in a value in `\\"`', () => {
-            assert.deepStrictEqual(
-                rowsAt('Skills', `"damage{cause=\\"FI|\\"}"`),
-                rowsAt('Skills', `damage{cause="FI|"}`).map(
-                    (left) => `"${left.replace(/"/g, '\\"')}"`
-                )
-            );
+        test("in a value in the `\\\"` or `''` of its quotes, or in the other kind", () => {
+            for (const [quote, inner, said] of [
+                [`"`, `\\"`, `"`],
+                [`"`, `'`, `'`],
+                [`'`, `''`, `'`],
+                [`'`, `"`, `"`],
+            ]) {
+                const plain = rowsAt('Skills', `damage{cause=${said}FI|${said}}`);
+                assert.ok(plain.length > 0, said);
+                assert.deepStrictEqual(
+                    rowsAt('Skills', `${quote}damage{cause=${inner}FI|${inner}}${quote}`),
+                    plain.map((left) => quote + left.replaceAll(said, inner) + quote),
+                    quote + inner
+                );
+            }
+        });
+
+        test("no value between the two `'` of a quote, or after a text with nothing in it", () => {
+            for (const row of [
+                `'damage{cause='|'FI''}'`,
+                `'damage{cause='|'}'`,
+                `damage{cause=''|}`,
+                `damage{cause=''FI|}`,
+                `damage{cause=""|}`,
+            ]) {
+                assert.deepStrictEqual(rowsAt('Skills', row), [], row);
+            }
         });
 
         test('nothing outside its quotes', () => {

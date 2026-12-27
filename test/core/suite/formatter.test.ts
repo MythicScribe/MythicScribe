@@ -157,6 +157,15 @@ suite('The formatter', () => {
             );
         });
 
+        test('a text in `"` after a `\'`, as MythicMobs pairs the `"` first', () => {
+            isFormatted([
+                'Zed:',
+                '  Skills:',
+                `  - message{m=don't;x="it's [a ; b"} @self`,
+                `  - message{m='a "b ; c" ; d'} @self`,
+            ]);
+        });
+
         test('an apostrophe, a dash or a `;` that no Mechanic line has', () => {
             isFormatted([
                 'Zed:',

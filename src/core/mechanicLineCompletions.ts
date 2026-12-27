@@ -51,6 +51,8 @@ class Request {
     readonly before: string;
     /** Whether the cursor is on no line: in a comment, or beside the quotes around an entry. */
     readonly isOutside: boolean;
+    /** Whether its entry is in the `'` of YAML, where a `'` is written `''`. */
+    readonly isInSingle: boolean;
     private read = false;
     private mechanicLine: MechanicLineHere | undefined;
 
@@ -75,6 +77,7 @@ class Request {
             this.row = rowAt(text, offset);
             this.before = text.substring(start, offset);
         }
+        this.isInSingle = quotes !== undefined && text[quotes.start] === "'";
         this.isOutside =
             isInComment(text, offset) ||
             (quotes !== undefined && (offset <= quotes.start || quotes.end <= offset));
@@ -564,11 +567,13 @@ const attributes: Part = {
 /**
  * Whether what is written from the start of a word to the offset can be of a value of an Enum: it
  * is after a `=`, a `,` or a quote just after one, and holds no character that ends a value. In an
- * entry in `"`, that quote is a `\"`.
+ * entry in quotes, one of the same kind is a `\"` or a `''`.
  */
-function isOfValue(text: string, start: number, offset: number): boolean {
+function isOfValue({ text, offset, isInSingle }: Request, start: number): boolean {
     const before = text.substring(rowStart(text, start), start);
-    return /[=,](?:\\?")?$/.test(before) && endOfValue(text, start) >= offset;
+    const opening = isInSingle ? /[=,](?:"|'')?$/ : /[=,](?:\\?"|')?$/;
+    // Between the two `'` of a quote, the word has yet to start.
+    return start <= offset && opening.test(before) && endOfValue(text, start) >= offset;
 }
 
 /**
@@ -581,7 +586,7 @@ const attributeValues: Part = {
         const { here, text, offset } = request;
         const values = here?.on === 'value' ? here.attribute?.attribute?.enum : undefined;
         const start = here?.valueWordStart ?? offset;
-        if (!values || !isOfValue(text, start, offset)) {
+        if (!values || !isOfValue(request, start)) {
             return undefined;
         }
         const items = [...values.getDataset(request.nodes)].map(([value, { description }]) => ({

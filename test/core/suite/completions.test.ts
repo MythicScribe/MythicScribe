@@ -1000,6 +1000,23 @@ suite('Completions', () => {
             assertOffered(skills('damage{type=R'), {}, COLORS);
         });
 
+        test('in quotes that hold a sign of the line, and after them, those of the place', () => {
+            for (const quote of ["'", '"']) {
+                for (const text of ['a;b=c', 'a} @b', 'a [b', 'a {b']) {
+                    const written = `${quote}${text}${quote}`;
+                    const row = `damage{amount=${written};type=`;
+                    assertOffered(skills(row), { trigger: '=' }, COLORS);
+                    assertOffered(skills(`damage{type=${written},`), { trigger: ',' }, COLORS);
+                    assert.deepStrictEqual(
+                        offered(skills(`damage{amount=${written}} @`), { trigger: '@' }),
+                        offered(skills('damage{amount=1} @'), { trigger: '@' }),
+                        written
+                    );
+                }
+                assertOffered(mob(`  Skills:\n  - damage{type=${quote}R|${quote}}`), {}, COLORS);
+            }
+        });
+
         test('after an attribute with no Enum, nothing', () => {
             assertOffered(skills('damage{amount='), { trigger: '=' }, []);
         });
