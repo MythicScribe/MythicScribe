@@ -1,6 +1,6 @@
 /**
- * The one search of the Schema. It reads plain text, and answers these questions with
- * the same walk from the top of the text down:
+ * The one search of the Schema. It reads plain text, and answers these questions with the same walk
+ * down the text, from its top or, for one row, from the last key in the first column above it:
  * - what is here: the Schema element of a key, or of the list a line is an element of
  *   (hover, values, Links, the formatter);
  * - what can go here: the options of a new line (completion);
@@ -104,6 +104,10 @@ interface YamlLine {
     key?: { name: string; start: number; end: number };
 }
 
+/**
+ * A key as {@link readLine} reads it. The search for quotes in `textPlaces.ts` has a rule of its own,
+ * with every key that YAML reads: here `m=Wave one: go}`, on a row of a Mechanic line, must be none.
+ */
 const KEY = /^(?:([^\s#:'"{}[\],]+)|"([^"]*)"|'([^']*)'):(?=\s|$)/;
 
 /**
