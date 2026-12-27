@@ -95,7 +95,7 @@ export function whatIsAt(
             : undefined;
     });
     const link = once(() => linkAt(text, offset, type, nodes));
-    const toolHooks = once(() => toolHookLinksAt(text, offset, type, nodes, uri));
+    const toolHooks = once(() => toolHookLinksAt(text, offset, type, nodes));
     return {
         get key() {
             return key();
