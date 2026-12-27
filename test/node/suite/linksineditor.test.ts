@@ -136,7 +136,7 @@ suite('Links in the editor', () => {
         test('a condition action is a whole word (B16)', async () => {
             const text =
                 'Tgt:\n  Skills:\n  - delay 1\nA:\n  Conditions:\n' +
-                '  - incombat true cast Tgt\n  - incombat true recast Tgt\n';
+                '  - incombat 5 cast Tgt\n  - incombat 5 recast Tgt\n';
             const document = await scanned(SKILL, text, 'Tgt', 1);
             assert.deepStrictEqual(await targets(document, find(document, 'Tgt', 2)), []);
         });

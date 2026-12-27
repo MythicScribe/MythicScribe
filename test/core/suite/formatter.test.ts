@@ -389,6 +389,16 @@ suite('The formatter', () => {
             ]);
         });
 
+        test('one with no blank after its `#`, above a value on its own row, joins no rows', () => {
+            isFormatted(['A:', '#c', '  x', 'b: 1']);
+            isFormatted(['A:', '#c', '  x', '? b', ': 1']);
+            isFormatted(['Zed:', '  A:', '#c', '#d', '    x', '  ? b', '  : 1']);
+            assert.deepStrictEqual(
+                format(['Zed:', '    A:', '    #c', '        x', '    ? b', '    : 1']),
+                ['Zed:', '  A:', '    #c', '    x', '  ? b', '  : 1']
+            );
+        });
+
         test('those of a file that holds nothing else', () => {
             assert.deepStrictEqual(format(['', '# one', '', '', '  # two']), [
                 '# one',
@@ -1000,6 +1010,13 @@ suite('The formatter', () => {
             } finally {
                 setLogger(logger);
             }
+        });
+
+        test('a value below a comment is not joined to an entry that the server cannot load', () => {
+            const text = 'A:\n#c\n  x\n- b';
+            const uri = 'file:///w/MythicMobs/Mobs/zed.yml';
+            const formatted = formattedText(text, { uri, indent: 2, nodes: noNodesInUse });
+            assert.strictEqual(formatted, text);
         });
 
         test('long runs of blanks, rows and letters are formatted at once', () => {
