@@ -15,11 +15,10 @@ import {
     opensCommentRow,
     rowStart,
     rowsOf,
-    type TextPlace,
     type Word,
 } from '@core/textPlaces';
 import { datasetsInUse } from '@core/datasets/datasetsInUse';
-import { composedEnumHoldsWord, drawsFromNodes, nodeSourcesOf } from '@core/datasets/composedEnums';
+import { composedEnumHoldsWord, nodeSourcesOf } from '@core/datasets/composedEnums';
 
 /** Where a Link is written. */
 type LinkKind =
@@ -34,7 +33,7 @@ type LinkKind =
     | 'attribute'
     /** `- skill:Name` on a mechanic line. */
     | 'skill'
-    /** What a condition action casts, such as `- incombat true cast Name`. */
+    /** What a condition action casts, such as `- incombat cast Name`. */
     | 'conditionAction'
     /** A segment of a placeholder, such as `<caster.stat.Name>`. */
     | 'placeholder'
@@ -187,7 +186,7 @@ export function findLinks(file: FileText<LinkFileType>): Link[] {
         ...findOptionLinks(file),
         ...findAttributeLinks(file),
         ...findSkillLinks(file.objects),
-        ...findConditionActionLinks(file),
+        ...findConditionActionLinks(file.actionArguments),
         ...findPlaceholderLinks(blanked, nodes),
         ...findCommentLinks(file.text),
     ];
@@ -220,7 +219,7 @@ export function findLinkAt(
     return link && { ...link, start: link.start + start, end: link.end + start };
 }
 
-/** A name of one word, where a blank ends it: in a placeholder. */
+/** A name of one word, where a blank ends it: in a placeholder, or after a condition action. */
 const ONE_WORD = /^[\w-]+$/;
 
 /** A Link of the kind to the name that starts at `start`. */
@@ -432,33 +431,10 @@ function findSkillLinks(objects: readonly LineObject[]): Link[] {
     });
 }
 
-/**
- * `- incombat true cast Name`, on the lines of a key of conditions. The action is a whole word, and
- * not in what MythicMobs drops, as after the `&&` of `day && night cast Name`.
- */
-function findConditionActionLinks(file: FileText): Link[] {
-    const { blanked: text, listsOfLines, droppedTexts } = file;
-    const { conditionActions, enums } = datasetsInUse();
-    const actions = conditionActions
-        .names()
-        .filter((action) => drawsFromNodes(enums, conditionActions.argumentEnum(action)));
-    if (actions.length === 0) {
-        return [];
-    }
-    const escaped = actions.map((action) => action.replace(/[^\w]/g, '\\$&'));
-    const regex = new RegExp(`(?<=\\s)(${escaped.join('|')})[ \\t]+([\\w-]+)`, 'gi');
-    const conditions = listsOfLines.filter(({ lines }) => lines === 'condition');
-    return [...text.matchAll(regex)].flatMap((match) => {
-        const holdsAction = ({ start, end }: TextPlace) =>
-            start <= match.index && match.index < end;
-        if (!conditions.some(holdsAction) || droppedTexts.some(holdsAction)) {
-            return [];
-        }
-        const start = match.index + match[0].length - match[2].length;
-        const named = nameInEnum(conditionActions.argumentEnum(match[1]), {
-            text: match[2],
-            start,
-        });
+/** `- incombat 5 cast Name`: the argument of a condition action whose Enum names Nodes. */
+function findConditionActionLinks(actionArguments: FileText['actionArguments']): Link[] {
+    return actionArguments.flatMap(({ text, start, argumentEnum }) => {
+        const named = ONE_WORD.test(text) && nameInEnum(argumentEnum, { text, start });
         return named ? [enumLink('conditionAction', named)] : [];
     });
 }

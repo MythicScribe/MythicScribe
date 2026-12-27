@@ -9,9 +9,8 @@ import { useDatasets } from '../useDatasets';
 
 const skillsFile = 'file:///w/MythicMobs/Skills/a.yml';
 
-// What a file says in the inline skill that a condition casts, as in `- day cast [ - skill:Foo ]`:
-// the shipped Datasets and a store of plain text.
-suite('The inline skill that a condition casts', () => {
+/** The shipped Datasets, and each Check as a warning, for the tests of the suite. */
+function useShipped() {
     suiteSetup(() => {
         setSettings(defaultSettings({ checkLevel: () => 'warning' }));
         useDatasets({}, { shipped: 'all' });
@@ -20,35 +19,42 @@ suite('The inline skill that a condition casts', () => {
         useDatasets();
         setSettings(defaultSettings());
     });
+}
 
-    /** The Findings, as `check on text`, and the Links of a metaskill with these rows under the key. */
-    function readUnder(key: string, ...lines: string[]) {
-        const rows = ['a:', `  ${key}:`, ...lines.map((line) => `  ${line}`)];
-        const store = new NodeStore();
-        const fileType = datasetsInUse().fileTypes.getNodeFileType(skillsFile)!;
-        store.replaceDocument(skillsFile, fileType, rows.join('\n'));
-        const findings = store.findingsOf(skillsFile).map(({ check, range: { start, end } }) => {
-            assert.strictEqual(start.line, end.line);
-            return `${check} on ${rows[start.line].substring(start.character, end.character)}`;
-        });
-        const links = store.getNode('metaskill', 'a')!.links.map(({ link }) => link.name);
-        return { findings, links };
-    }
-    const read = (...lines: string[]) => readUnder('Conditions', ...lines);
+/** The Findings, as `check on text`, and the Links of a metaskill with these rows under the key. */
+function readUnder(key: string, ...lines: string[]) {
+    const rows = ['a:', `  ${key}:`, ...lines.map((line) => `  ${line}`)];
+    const store = new NodeStore();
+    const fileType = datasetsInUse().fileTypes.getNodeFileType(skillsFile)!;
+    store.replaceDocument(skillsFile, fileType, rows.join('\n'));
+    const findings = store.findingsOf(skillsFile).map(({ check, range: { start, end } }) => {
+        assert.strictEqual(start.line, end.line);
+        return `${check} on ${rows[start.line].substring(start.character, end.character)}`;
+    });
+    const links = store.getNode('metaskill', 'a')!.links.map(({ link }) => link.name);
+    return { findings, links };
+}
+const read = (...lines: string[]) => readUnder('Conditions', ...lines);
 
-    /** The condition actions that cast any metaskill, as the Datasets have them, and the others. */
-    function actions(): { casting: string[]; others: string[] } {
-        const { conditionActions, enums } = datasetsInUse();
-        const names = conditionActions.names();
-        const casting = names.filter((name) => {
-            const argument = conditionActions.argumentEnum(name);
-            return argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
-        });
-        return { casting, others: names.filter((name) => !casting.includes(name)) };
-    }
+/** The condition actions that cast any metaskill, as the Datasets have them, and the others. */
+function actions(): { casting: string[]; others: string[] } {
+    const { conditionActions, enums } = datasetsInUse();
+    const names = conditionActions.names();
+    const casting = names.filter((name) => {
+        const argument = conditionActions.argumentEnum(name);
+        return argument && drawsFromEveryNodeOf(enums, argument, 'metaskill');
+    });
+    return { casting, others: names.filter((name) => !casting.includes(name)) };
+}
 
-    const NOTHING = { findings: [], links: [] };
-    const WRONG = { findings: ['unknown-name on zzzone', 'missing-node on Gone'], links: ['Gone'] };
+type Read = ReturnType<typeof read>;
+const NOTHING: Read = { findings: [], links: [] };
+const WRONG = { findings: ['unknown-name on zzzone', 'missing-node on Gone'], links: ['Gone'] };
+
+// What a file says in the inline skill that a condition casts, as in `- day cast [ - skill:Foo ]`:
+// the shipped Datasets and a store of plain text.
+suite('The inline skill that a condition casts', () => {
+    useShipped();
 
     test('is read after each action that casts, in any case, on one row and on several', () => {
         const { casting } = actions();
@@ -155,7 +161,7 @@ suite('The inline skill that a condition casts', () => {
             ],
         ];
         for (const [skill, findings, links] of skills) {
-            const sorted = (found: ReturnType<typeof read>) => ({
+            const sorted = (found: Read) => ({
                 findings: found.findings.sort(),
                 links: found.links,
             });
@@ -182,5 +188,84 @@ suite('The inline skill that a condition casts', () => {
             findings: [`dropped-text on ${dropped}`],
             links: [],
         });
+    });
+});
+
+// What a file says of a metaskill that a condition casts by its name, as in `- day cast Gone`.
+suite('The metaskill that a condition casts by its name', () => {
+    useShipped();
+
+    const GONE = { findings: ['missing-node on Gone'], links: ['Gone'] };
+
+    test('is no name in a text, nor after an action that casts nothing', () => {
+        assert.deepStrictEqual(read('- day cast [ - message{m=I cast Gone} ]'), NOTHING);
+        for (const line of ['- message{m=I cast Gone}', '- message{m=a} cast Gone']) {
+            assert.deepStrictEqual(readUnder('Skills', line), NOTHING, line);
+        }
+        for (const other of actions().others) {
+            assert.deepStrictEqual(read(`- day ${other} Gone`), NOTHING, other);
+            assert.deepStrictEqual(read(`- day ${other} cast Gone`), NOTHING, other);
+        }
+    });
+
+    /** What the condition says under a key, in a group and in an inline list, by those lines. */
+    function readEverywhere(condition: string): [line: string, found: Read][] {
+        const ofSkills = [
+            `- damage{a=1} ?(${condition})`,
+            `- damage{a=1} ?(${condition} && night) @self`,
+            `- damage{a=1} ?(night || (day && ${condition}))`,
+            `- rally{conditions=[ - ${condition} ]}`,
+            `- rally{conditions=[ - night - (day && ${condition})]} @self`,
+            `- damage{a=1} @PIR{conditions=[ - ${condition} - night ]}`,
+            `- skill{s=[ - damage{a=1} ?(${condition}) ]}`,
+        ];
+        const ofConditions = [`- ${condition}`, `- (${condition})`, `- (night && ${condition})`];
+        return [
+            ...ofConditions.map((line): [string, Read] => [line, read(line)]),
+            ...ofSkills.map((line): [string, Read] => [line, readUnder('Skills', line)]),
+        ];
+    }
+
+    test('is read under a key, in a group and in an inline list, with a value before the action', () => {
+        const conditions = actions().casting.flatMap((action) => [
+            `day ${action} Gone`,
+            `day ${action.toUpperCase()} Gone`,
+            `day 5 ${action} Gone`,
+            `day{x=1} >5 ${action} Gone`,
+        ]);
+        for (const [line, found] of conditions.flatMap(readEverywhere)) {
+            assert.deepStrictEqual(found, GONE, line);
+        }
+        for (const [line, found] of readEverywhere('day true cast Gone')) {
+            assert.deepStrictEqual(found, NOTHING, line);
+        }
+        assert.deepStrictEqual(read('- (day && night) cast Gone'), GONE);
+        assert.deepStrictEqual(read('- day cast', '    Gone', '- night'), GONE);
+    });
+
+    test('is one whole word, after one space', () => {
+        for (const line of [
+            '- day cast  Gone',
+            '- day 5  cast Gone',
+            '- day 1 2 cast Gone',
+            '- day cast true Gone',
+            '- day cast Gone{a=1}',
+            '- day cast Gone,Gone',
+            '- day cast Gone<caster.name>',
+            '- cast Gone',
+        ]) {
+            assert.deepStrictEqual(
+                read(line).links.filter((name) => name === 'Gone'),
+                [],
+                line
+            );
+        }
+        assert.deepStrictEqual(read('- day cast Gone night # cast Other'), GONE);
+    });
+
+    test('names a metaskill of the file with no Finding', () => {
+        const found = { findings: [], links: ['a'] };
+        assert.deepStrictEqual(read('- day cast a'), found);
+        assert.deepStrictEqual(readUnder('Skills', '- damage{a=1} ?(day cast a)'), found);
     });
 });
