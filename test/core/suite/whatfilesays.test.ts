@@ -124,6 +124,15 @@ suite('What a file says', () => {
         }
     });
 
+    // SnakeYAML 2.2 reads `one` in the first text, and `one` with a row break in the second one.
+    test('A row break after the `|` text that ends the file is a difference, but not after a `|-`', () => {
+        assert.strictEqual(differs(['A: |', '  one'], ['A: |', '  one', '']), 1);
+        assert.strictEqual(differs(['A: >+', '  one'], ['A: >+', '  one', '']), 1);
+        assert.strictEqual(differs(['A: |-', '  one'], ['A: |-', '  one', '']), undefined);
+        assert.strictEqual(differs(['A: |', '  one', '  '], ['A: |', '  one', '']), undefined);
+        assert.strictEqual(differs(['A: |'], ['A: |', '']), undefined);
+    });
+
     suite('What is no difference', () => {
         const same = (before: string[], after: string[]) => {
             assert.strictEqual(readYaml(before.join('\n')).fault, undefined);

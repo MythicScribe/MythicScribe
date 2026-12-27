@@ -20,7 +20,7 @@ import {
 
 import { getLogger } from './log';
 import { quotedTexts } from './mechanicLine';
-import { lineStarts, rangesOf, rowsOf } from './textPlaces';
+import { lineStarts, rangesOf, rowsOf, rowStart } from './textPlaces';
 
 /** One thing that a file says: a key, a value, or where a section or a list starts or ends. */
 interface Part {
@@ -239,7 +239,8 @@ function addParts(node: ParsedNode | null, found: Found, isKey = false): void {
         }
         parts.push({ said: ']', start: end });
     } else if (isScalar(node)) {
-        const { source = '', type } = node;
+        const { type } = node;
+        const source = isCutOff(node, found.text) ? node.source!.slice(0, -1) : (node.source ?? '');
         // In a key, a blank is part of the name.
         const value = isKey || type !== Scalar.PLAIN ? source : withoutLayout(source);
         // A plain `20` is a number, and one in quotes a text.
@@ -250,6 +251,19 @@ function addParts(node: ParsedNode | null, found: Found, isKey = false): void {
             faults.push({ start: start + tab, reason: TAB_REASON });
         }
     }
+}
+
+/**
+ * Whether the text is one after a `|` or a `>` that ends the file with no row break: the package
+ * reads one at its end, and SnakeYAML none.
+ */
+function isCutOff({ source, type, range }: Scalar.Parsed, text: string): boolean {
+    return (
+        (type === Scalar.BLOCK_LITERAL || type === Scalar.BLOCK_FOLDED) &&
+        range[1] === text.length &&
+        source!.endsWith('\n') &&
+        /[^ ]/.test(text.substring(rowStart(text, text.length)))
+    );
 }
 
 /** How a plain scalar starts in what a file says, and a value that is not written. */

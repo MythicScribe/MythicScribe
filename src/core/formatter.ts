@@ -85,6 +85,8 @@ class Layout {
     private hasText = false;
     /** Whether a blank row does not go after the last text: a key with no value, or a `|+`. */
     private keepsEnd = false;
+    /** Whether the last row ends with a row break. */
+    private endsLastRow = true;
     /** As after a row break: the file starts a row. */
     private readonly spacing = new Spacing(1);
 
@@ -106,7 +108,7 @@ class Layout {
             .map(({ text, column }) => (text === '' ? '' : blanks(column) + text))
             .join('\n');
         const eol = this.reading.text.includes('\r\n') ? '\r\n' : '\n';
-        return text === '' ? '' : rowsOf(`${text}\n`).join(eol);
+        return text === '' ? '' : rowsOf(this.endsLastRow ? `${text}\n` : text).join(eol);
     }
 
     /** Adds a token of the stream, outside of any section. */
@@ -352,6 +354,8 @@ class Layout {
         this.addText(header.source, place.column, offset);
         this.addTrivia(props.filter((token) => token !== header) as CST.SourceToken[]);
         const rows = rowsOf(source);
+        // A row break after a text that ends the file without one would be part of the text.
+        this.endsLastRow = header.source.includes('-') || columnsOf(rows.slice(-1)).length === 0;
         if (rows.at(-1) === '') {
             rows.pop();
         }

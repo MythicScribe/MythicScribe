@@ -158,7 +158,14 @@ suite('The formatter', () => {
                 format(['Zed:', '  Skills:', '  - message{m=one\u00a0', '      \u00a0two} @self']),
                 ['Zed:', '  Skills:', '  - message{m=one\u00a0 \u00a0two} @self']
             );
-            isFormatted(['Zed:', '  Lore: |', '    \u00a0', '    \u00a0 one', '     two']);
+            isFormatted([
+                'Zed:',
+                '  Lore: |',
+                '    \u00a0',
+                '    \u00a0 one',
+                '     two',
+                'Bob: 1',
+            ]);
         });
 
         test('the rows of a text after a `|`, moved together', () => {
@@ -777,6 +784,20 @@ suite('The formatter', () => {
                 'Zed:\r\n  Lore: "a\r\n      b"\r\n  Health: 20\r\n'
             );
             assert.strictEqual(formattedText('', options), '');
+        });
+
+        test('a `|` text that ends the file gets no row break, which the server would read', () => {
+            const once = (text: string) =>
+                formattedText(text, { uri: 'file:///w/any.yml', indent: 2, nodes: noNodesInUse });
+            for (const [written, formatted] of [
+                ['A:   |\n    one\n    two', 'A: |\n  one\n  two'],
+                ['A:   |+\r\n    one', 'A: |+\r\n  one'],
+                ['A:   |-\n    one', 'A: |-\n  one\n'],
+                ['A:   |\n    one\n', 'A: |\n  one\n'],
+            ]) {
+                assert.strictEqual(once(written), formatted);
+                assert.strictEqual(once(formatted), formatted);
+            }
         });
 
         test('a file that the server cannot load stays as it was, and the log says why', () => {
