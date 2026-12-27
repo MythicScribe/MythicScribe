@@ -243,6 +243,7 @@ ExampleMetaskill:
 - The metaskill after a `cast` that MythicMobs drops, as the `Foo` of `- day && night cast Foo`, being linked and reported as missing: `day` is the only condition there, as the `dropped-text` on the `&&` says
 - A `cast` that is no action being read as one under a key of conditions, as in the text of `- day cast [ - message{m=I cast Fire} ]` or in `- day true cast Fire`, where the action is `true`: `Fire` was linked, and reported as missing
 - The metaskill that a condition casts in a group or in an inline list, as the `Foo` of `?(day cast Foo)` or `conditions=[ - day cast Foo ]`, not being linked, nor reported when no file defines it
+- The CodeLens "Create Metaskill Documentation" writing its comment into another file, when the editor of that one was active, as in a split view. It now always writes into the file of the metaskill
 
 ## [1.7.8]
 
