@@ -158,7 +158,8 @@ suite('Variables of a mob', () => {
             return (items ?? []).map(({ label }) => label);
         }
 
-        const inherited = 'a:\n  Variables:\n    One: 1\nb:\n  Template: a\n  Variables:\n    |';
+        const above = 'a:\n  Variables:\n    One: 1\nb:\n  Template: a\n  Variables:\n    ';
+        const inherited = `${above}|`;
 
         test('when the template of the mob is in it too', () => {
             assert.deepStrictEqual(offered(inherited), ['One']);
@@ -197,7 +198,7 @@ suite('Variables of a mob', () => {
         });
 
         test('and a hover reads the document again for no mob but its own', () => {
-            const text = `${inherited.replace('|', 'Own: 1')}\n`;
+            const text = `${above}Own: 1\n`;
             const store = new AskedStore();
             const fileType = datasetsInUse().fileTypes.getNodeFileType(uri)!;
             store.replaceDocument(uri, fileType, text);
