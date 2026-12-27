@@ -511,12 +511,14 @@ function commentsOf(text: string, from = 0, to = text.length): TextPlace[] {
             !goesOn(start)
         );
     };
-    for (let at = text.indexOf('#', from); at !== -1 && at < to; at = text.indexOf('#', at + 1)) {
+    let at = text.indexOf('#', from);
+    while (at !== -1 && at < to) {
+        let end = at + 1;
         if (startsComment(text, at) && !isInQuotes(at)) {
-            const end = endOfComment(text, at);
+            end = endOfComment(text, at);
             comments.push({ start: at, end });
-            at = end;
         }
+        at = text.indexOf('#', end);
     }
     return comments;
 }
