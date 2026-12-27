@@ -9,6 +9,7 @@ import { type NodesInUse, noNodesInUse } from '@core/mythicnodes/nodesInUse';
 import { Schema, SchemaElement, SchemaElementTypes } from '@core/objectInfos';
 import { findKeys } from '@core/schemas/schemaElement';
 import {
+    isNodeName,
     lineStarts,
     nodeKeys,
     opensCommentRow,
@@ -218,7 +219,8 @@ export function findLinkAt(
     return link && { ...link, start: link.start + start, end: link.end + start };
 }
 
-const NAME = /^[\w-]+$/;
+/** A name of one word, where a blank ends it: in a placeholder. */
+const ONE_WORD = /^[\w-]+$/;
 
 /** A Link of the kind to the name that starts at `start`. */
 function newLink(kind: LinkKind, nodeKinds: NodeKind[], name: string, start: number): Link {
@@ -278,7 +280,7 @@ function findSchemaLinks(
         };
         const add = (found: EnumWord[], at: number) => {
             for (const named of found.map(nameOf)) {
-                if (named && NAME.test(named.word.text)) {
+                if (named && isNodeName(named.word.text)) {
                     links.push({ named, option, line: at, element });
                 }
             }
@@ -312,15 +314,13 @@ function findWords(line: string, from: number, word: RegExp): Word[] {
 }
 
 /**
- * The values between the commas of a line from a place on, without the blanks and quotes around
- * them. A blank in a value is a part of it: `Skeleton King` is one value, and no name of a Node.
+ * A value without the blanks and quotes around it. A blank in it is a part of it: `Skeleton King`
+ * is one name.
  */
-function findValuesOfCsv(line: string, from: number): Word[] {
-    return findWords(line, from, /[^,]+/g).map(({ text, start }) => {
-        const opening = /^[\s'"]*/.exec(text)![0].length;
-        const value = text.substring(opening).trimEnd().replace(/['"]$/, '');
-        return { text: value, start: start + opening };
-    });
+function valueOf({ text, start }: Word): Word {
+    const opening = /^[\s'"]*/.exec(text)![0].length;
+    const value = text.substring(opening).trimEnd().replace(/['"]$/, '');
+    return { text: value, start: start + opening };
 }
 
 /**
@@ -354,12 +354,16 @@ interface EnumWord {
     word: Word;
 }
 
+/**
+ * What the value after the key of an option names: an option that holds one name, or names split
+ * at commas, holds each whole, and one of several parts a word for each.
+ */
 function findInValue(element: SchemaElement, line: string, from: number): EnumWord[] {
     switch (element.type) {
         case SchemaElementTypes.ENUM:
-            return wordsOf(element.dataset, findWords(line, from, /[^\s'"]+/g).slice(0, 1));
+            return wordsOf(element.dataset, findWords(line, from, /.+/g).map(valueOf));
         case SchemaElementTypes.CSV:
-            return wordsOf(element.dataset, findValuesOfCsv(line, from));
+            return wordsOf(element.dataset, findWords(line, from, /[^,]+/g).map(valueOf));
         case SchemaElementTypes.ENTRY_LIST:
             return findInParts(element.entries, line, from);
         default:
@@ -367,6 +371,10 @@ function findInValue(element: SchemaElement, line: string, from: number): EnumWo
     }
 }
 
+/**
+ * What an entry of a list names: its first word, or the word of each part. The Schema does not
+ * say of every list whether a weight or an amount follows the name.
+ */
 function findInListLine(element: SchemaElement, line: string, from: number): EnumWord[] {
     if (element.type !== SchemaElementTypes.LIST) {
         return [];
@@ -463,7 +471,7 @@ function findConditionActionLinks({ blanked: text, listsOfLines }: FileText): Li
 function findPlaceholderLinks(text: string, nodes: NodesInUse): Link[] {
     return [...text.matchAll(/<([\w\-.]+)>/g)].flatMap((match) =>
         datasetsInUse()
-            .placeholders.nodeNamesIn(match[1], (name) => NAME.test(name), nodes)
+            .placeholders.nodeNamesIn(match[1], (name) => ONE_WORD.test(name), nodes)
             .flatMap(({ node, name, start }) => {
                 const word = { text: name, start: match.index + 1 + start };
                 const named = nameInEnum(node.caseName, word);

@@ -73,6 +73,8 @@ interface LineAttribute {
 /** An attribute written in the braces of an object, with its value. */
 interface WrittenAttribute {
     name: string;
+    /** Where the name starts in the text. */
+    nameStart: number;
     /** What the dataset says about it, if it knows the object and the name. */
     attribute?: MythicAttribute;
     /** As MythicMobs reads it: without the blanks around it, and the quotes if it has them. */
@@ -91,17 +93,52 @@ export interface ObjectAttributes {
 /**
  * The value of an attribute of the object, by any of its names: as written, or else its default
  * value in the Datasets. An object that no Dataset knows has the attributes written by the name,
- * whatever the capital letters.
+ * whatever the capital letters. Of a name written twice, the last value, as MythicMobs keeps one
+ * for each name; of two Aliases, that of the one written first, as no Dataset says which it takes.
  */
 export function attributeValueOf(
     { object, attributes }: ObjectAttributes,
     name: string
 ): string | undefined {
     const known = object.mechanic?.getAttributeByName(name);
-    const written = attributes.find((attribute) =>
-        known ? attribute.attribute === known : attribute.name.toLowerCase() === name.toLowerCase()
+    const first = attributes.find((attribute) =>
+        known ? attribute.attribute === known : isSameName(attribute.name, name)
     );
+    const written =
+        first && attributes.filter((attribute) => isSameName(attribute.name, first.name)).at(-1);
     return written?.value ?? known?.default_value ?? undefined;
+}
+
+/** An attribute that its object has more than once, by its name or by another Alias. */
+interface RepeatedAttribute extends WrittenAttribute {
+    /** The Alias before it that is the same attribute: none where its own name comes again later. */
+    aliasBefore?: string;
+}
+
+/**
+ * The attributes that the object has more than once, in its order. MythicMobs keeps one value for
+ * each name, in any case, the last: each before it is one of these. Of the names it keeps, it uses
+ * one Alias of an attribute alone: each after the first is one, if the Datasets know the attribute.
+ */
+export function repeatedAttributes({ attributes }: ObjectAttributes): RepeatedAttribute[] {
+    const last = new Map(attributes.map(({ name }, index) => [name.toLowerCase(), index]));
+    const aliases = new Map<MythicAttribute, string>();
+    return attributes.flatMap((written, index) => {
+        const { name, attribute } = written;
+        if (last.get(name.toLowerCase()) !== index) {
+            return [written];
+        }
+        const aliasBefore = attribute && aliases.get(attribute);
+        if (attribute && aliasBefore === undefined) {
+            aliases.set(attribute, name);
+        }
+        return aliasBefore === undefined ? [] : [{ ...written, aliasBefore }];
+    });
+}
+
+/** Whether two names of attributes are one to MythicMobs: whatever their capital letters. */
+function isSameName(name: string, other: string): boolean {
+    return name.toLowerCase() === other.toLowerCase();
 }
 
 /** What is at a place of a mechanic line. */
@@ -1035,6 +1072,7 @@ class Reader {
         const value = written.startsWith('"') ? unquoted(written) : written;
         args.written.push({
             name: attribute.name,
+            nameStart: attribute.start,
             attribute: attribute.attribute,
             value,
             start,

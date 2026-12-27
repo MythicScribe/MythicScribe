@@ -862,14 +862,36 @@ suite('The document store', () => {
             assert.deepStrictEqual(findings(a), []);
         });
 
-        // No Node has a name with a space in it, so whether a file defines one is not known.
-        test('a template with a space in its name is no missing Node', () => {
-            store.replaceDocument(b, mobType, 'Skeleton King:\n  Health: 1\n');
-            store.replaceDocument(a, mobType, 'Rider:\n  Template: Skeleton King, Nobody\n');
+        for (const key of ['Skeleton King', '"Skeleton King"']) {
+            test(`\`${key}:\` is a Node, which a template and an option find`, () => {
+                store.replaceDocument(b, mobType, `${key}:\n  Health: 1\n`);
+                store.replaceDocument(
+                    a,
+                    mobType,
+                    'Rider:\n  Template: Skeleton King, Nobody\n  Mount: Skeleton King\n'
+                );
 
-            assert.deepStrictEqual(findings(a), [
-                'missing-node: Unresolved mob template at Rider -> Nobody',
-            ]);
+                assert.strictEqual(store.getNode('mob', 'Skeleton King')?.uri, b);
+                assert.deepStrictEqual(findings(a), [
+                    'missing-node: Unresolved mob template at Rider -> Nobody',
+                ]);
+            });
+        }
+
+        test('a missing name with a blank has one Finding, with the whole name, on all of it', () => {
+            store.replaceDocument(b, mobType, 'Skeleton:\n  Health: 1\n');
+            const missing = (option: string, kind: string) => {
+                store.replaceDocument(a, mobType, `Old Rider:\n  ${option}: Skeleton King # a\n`);
+                assert.deepStrictEqual(findings(a), [
+                    `missing-node: Unresolved ${kind} at Old Rider -> Skeleton King`,
+                ]);
+                assert.deepStrictEqual(reported.get(a)?.[0].range, {
+                    start: { line: 1, character: `  ${option}: `.length },
+                    end: { line: 1, character: `  ${option}: Skeleton King`.length },
+                });
+            };
+            missing('Mount', 'mob');
+            missing('Template', 'mob template');
         });
 
         // MythicMobs looks a template up among the items of the files alone.

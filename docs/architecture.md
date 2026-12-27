@@ -7,6 +7,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Question                                                                                      | Home                                                      |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Where do rows start and end, which text is a comment, where does a Node start?                | `textPlaces.ts`                                           |
+| Can a text name a Node, blanks and all, and where a blank ends the name?                      | `isNodeName`, `hasNoBlank` in `textPlaces.ts`             |
 | Which rows does a line comment cover, and where does the quick fix write it?                  | `textPlaces.ts`                                           |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |
 | What does a scalar say without its quotes (`''` is `'`), or a stretch without its blanks?     | `unquoted`, `trimmedWord` in `textPlaces.ts`              |
@@ -29,6 +30,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | What does a file's text hold, read once? (blanked, its Nodes, its Mechanic lines' objects)    | `FileText`, made by `fileTextOf` in `mechanicLine.ts`     |
 | Which attributes, with which values, do the Mechanic lines of a text write?                   | `attributes` of `fileTextOf` in `mechanicLine.ts`         |
 | Which value has an attribute of an object, by any Alias, as written or by default?            | `attributeValueOf` in `mechanicLine.ts`                   |
+| Which attributes does an object have twice, by one name or by two Aliases?                    | `repeatedAttributes` in `mechanicLine.ts`                 |
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |

@@ -9,7 +9,13 @@ import { type Finding, silencedRows, type SilencedRows } from '@core/checks';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import type { Mechanic } from '@core/datasets/types/Mechanic';
 import { findLinks, kindsInWords, Link, LinkFileType } from '@core/links';
-import { type FileText, fileTextOf, type LineObject } from '@core/mechanicLine';
+import {
+    type FileText,
+    fileTextOf,
+    type LineObject,
+    type ObjectAttributes,
+    repeatedAttributes,
+} from '@core/mechanicLine';
 import type { NodeKind } from '@core/fileType';
 import type { DecorationKind } from '@core/packageData';
 import { findRepeatedKeys } from '@core/schemas/schemaElement';
@@ -158,6 +164,7 @@ export function readNodes(
     const range = rangesOf(text);
     const file = fileTextOf(text, fileType, nodes);
     readUnknownNames(file.objects, range, reading, nodes);
+    readRepeatedAttributes(file.attributes, range, reading);
     for (const { start, end, message } of file.droppedTexts) {
         reading.findings.push({ check: 'dropped-text', range: range(start, end), message });
     }
@@ -292,6 +299,28 @@ function readUnknownNames(
             range: range(start, end),
             message: unknownNameMessage(type, name, namesOf(type)),
         });
+    }
+}
+
+// --- Attributes that an object repeats ---
+
+/** Each attribute that its object has more than once is a Finding, but the one that counts. */
+function readRepeatedAttributes(
+    objects: readonly ObjectAttributes[],
+    range: (start: number, end: number) => Range,
+    reading: FileReading
+): void {
+    for (const object of objects) {
+        for (const { name, nameStart, aliasBefore } of repeatedAttributes(object)) {
+            reading.findings.push({
+                check: 'duplicate-attribute',
+                range: range(nameStart, nameStart + name.length),
+                message:
+                    aliasBefore === undefined
+                        ? `\`${name}\` is written again after this: MythicMobs uses the last one only`
+                        : `\`${name}\` is the same attribute as \`${aliasBefore}\`: MythicMobs uses only one of them`,
+            });
+        }
     }
 }
 
