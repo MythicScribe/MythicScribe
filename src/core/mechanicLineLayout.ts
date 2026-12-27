@@ -3,13 +3,8 @@
  * list, each entry of the list or of the inline skill that a condition casts, and each attribute
  * after a space gets its own row. A value that holds no brackets stays on one row, whatever it is.
  */
-import {
-    COMMENTS_OUT,
-    type LinePart,
-    partsOfLine,
-    quotedTexts,
-    textsHidden,
-} from '@core/mechanicLine';
+import { quotedTexts, textsHidden } from '@core/lineQuotes';
+import { COMMENTS_OUT, type LinePart, partsOfLine } from '@core/mechanicLine';
 import type { NodesInUse } from '@core/mythicnodes/nodesInUse';
 import type { ObjectTypeId } from '@core/datasets/objectTypes';
 import { rowsOf } from '@core/textPlaces';

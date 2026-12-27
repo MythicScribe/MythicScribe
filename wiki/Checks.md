@@ -25,8 +25,8 @@ MythicScribe can look for problems in your config files and show them in the Pro
 | `unknown-name` | A name on a mechanic line that no dataset knows: a mechanic, `@targeter`, `~trigger`, condition (also after a `?`, or in a group such as `?(day && night)`), AI goal, AI target, consume effect or aura component, also in lists such as `conditions=[ - ... ]` and an inline skill's `[ - ... ]`, in an attribute or after a condition that casts it, as in `- day castinstead [ - ... ]` |
 | `disabled-plugin-name` | A name on a mechanic line that only plugins turned off in `MythicScribe.enabledPlugins` know, such as `model` with ModelEngine off. It is never an `unknown-name` |
 | `duplicate-attribute` | An attribute written twice in the same braces on a mechanic line, by one name or by two of its aliases, such as `m` in `message{m=a;m=b}` |
-| `dropped-text` | A part of a mechanic line or a line of conditions that MythicMobs drops with no error, also in lists such as an inline skill's `[ - ... ]`: what comes after a parenthesis with no partner, a part with no space before it, braces after a blank, a name that a `-` cuts, and the conditions after a `&&` or `\|\|` in no parentheses |
-| `style` | A spelling that MythicMobs accepts but that is bad practice: a `-` with no space after it in an inline skill's `[ - ... ]` or another such list, a space before the braces of a condition, and the key of an option in other capital letters than documented, such as `skills` for `Skills` |
+| `dropped-text` | A part of a mechanic line or a line of conditions that MythicMobs drops with no error, also in lists such as an inline skill's `[ - ... ]`: what comes after a parenthesis or a quote with no partner (the quote on the line of an AI goal or an AI target too), a part with no space before it, braces after a blank, a name that a `-` cuts, and the conditions after a `&&` or `\|\|` in no parentheses |
+| `style` | A spelling that is bad practice, though MythicMobs reads nearly all of them: a `-` with no space after it in an inline skill's `[ - ... ]` or another such list, a space before the braces of a condition, and the key of an option in other capital letters than documented, such as `skills` for `Skills` |
 
 Set a Check to `off` to hide its problems; a Check that you do not name keeps its default level. Each entry of the Problems panel has its Check as its code. A change of the levels shows at once.
 
@@ -50,6 +50,18 @@ Skills:
 
 No special character stands for a parenthesis and quotes do not help, so write its partner in the same braces, as in the second line, or do without it. In a group, as in `(day{x=:(} && night{x=:)})`, the conditions between two such are lost. A parenthesis with nothing after it that the line would lose is fine, and so is a group of conditions such as `?(day && night)`.
 
+It also shows on a `'` or a `"` with no partner, when something follows it on the line: MythicMobs reads the rest of the line as a text. So the first line below has no attributes and no targeter, and in the second only the condition is lost.
+
+```yaml
+Skills:
+- message{m=don't} @self
+- message{m=a} @self ?day{x=it's}
+- message{m="don't"} @self
+- message{m=don<&sq>t} @self
+```
+
+Put a text with a `'` in `"`, as in the third line, or write `<&sq>`, and `<&dq>` for a `"`. MythicMobs pairs up the `"` of the whole line first, inline skills included, then each `'` that is in none of those texts. So `message{m=don't;x=it's}` has no entry, though its two `'` make one text of all that is between them. The quotes around a whole entry, as in `- 'message{m="Hi"} @self'`, do not count. This also goes for the lines of AI goals and AI targets, but not for consume effects, where a quote is a letter. In `- message{m="Wave #1 starts"} @self` the ` #` starts a comment, as in all of YAML, so the `"` before it has no partner: put the whole entry in quotes, as in `- 'message{m="Wave #1 starts"} @self'`, or write no space before the `#`.
+
 It shows on five more spellings:
 
 | Written | What MythicMobs does | Write |
@@ -64,7 +76,7 @@ The names after a `&&` or `||` in no parentheses are no conditions to MythicMobs
 
 In an inline skill, `<#>` before the `-` of an entry comments it out, as in `skill{s=[ - message{m=a} <#> - oldthing{a=1} ]}`: MythicMobs drops the entry up to the next `-` or `<#>` outside braces and quotes, so no Check reads it. It works with spaces or a row break between the two, not with a blank row between the entry and the next one, nor in a list of conditions such as `conditions=[ ... ]`: in both, MythicMobs uses the entry, and the Checks read it.
 
-`style` shows on three spellings that work, and says what to write. `information` is a good level for it, since an up-to-date MythicMobs loses nothing.
+`style` shows on three spellings, and says what to write. `information` is a good level for it, since an up-to-date MythicMobs loses nothing, but for a key in the few files named below.
 
 | Written | Write |
 | --- | --- |
@@ -76,7 +88,7 @@ The formatter writes these three right for you, whatever the level of `style`. T
 
 The `-` starts an entry here only before a name that the datasets know, a metaskill that is a mechanic of its own, `skill:Name` or `meta:Name`: `-5` or `-oldthing` is read as a word. Before the braces of a mechanic, a targeter or a condition after a `?`, a space is not just bad style: MythicMobs drops the braces, so that is a `dropped-text`.
 
-MythicMobs reads the keys of options in any capital letters since April 2026. An older one reads nothing under `skills:`, and some files are still read by the exact key alone, such as those of enchantments and waystones, so write each key as documented. MythicScribe reads such a key as the option in every file. An alias is right in its own spelling. When a section has both `skills:` and `Skills:`, MythicMobs reads the one written as documented, so the other has a `duplicate-key` and MythicScribe reads nothing under it. The names that you choose, such as those of mobs, metaskills and variables, are never a `style`: `Real` and `real` are two metaskills.
+MythicMobs reads the keys of options in any capital letters since April 2026. An older one reads nothing under `skills:`, and some files are still read by the exact key alone, such as those of spawners, enchantments and waystones, so write each key as documented. In such a file, the plugin starts to read the option once you, or the formatter, write its key right. MythicScribe reads such a key as the option in every file. An alias is right in its own spelling. When a section has both `skills:` and `Skills:`, MythicMobs reads the one written as documented, so the other has a `duplicate-key` and MythicScribe reads nothing under it. The names that you choose, such as those of mobs, metaskills and variables, are never a `style`: `Real` and `real` are two metaskills.
 
 A comment on its own row silences Checks on the line below it: on the next row that is not a comment, and on every row of a mechanic line that spans several. Name the Checks after it, separated by commas or blanks; with no name, it silences every Check.
 

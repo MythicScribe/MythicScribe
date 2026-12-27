@@ -12,6 +12,10 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which blanks beside a place are a space to MythicMobs, as YAML reads them?                    | `endOfSpaces`, `blanksReadBefore` in `textPlaces.ts`      |
 | Which symbol is the cursor after, and has the dash of an entry a value already?               | `textPlaces.ts`                                           |
 | What does a scalar say without its quotes (`''` is `'`), or a stretch without its blanks?     | `unquoted`, `trimmedWord` in `textPlaces.ts`              |
+| Is an entry in quotes, which YAML takes away, and what does a stretch of it say?              | `entryInQuotes`, `saidInEntry` in `textPlaces.ts`         |
+| How is a quote written in an entry in quotes, as `''` or `\"`?                                | `writtenQuote` in `textPlaces.ts`                         |
+| Does a row start an entry of its own, or go on with the one above it?                         | `startsEntryWithin` in `textPlaces.ts`                    |
+| What does YAML read of an entry: without its quotes, on one row or more, and its comments?    | `textOfEntry` in `textPlaces.ts`                          |
 | Which Schema rule applies here, and what can go on a new line?                                | `schemas/schemaElement.ts`                                |
 | Which values are written under the Options of a text, on the key's row or in its list?        | `findOptionValues` in `schemas/schemaElement.ts`          |
 | Which keys does a section of a file repeat, whatever the Schema?                              | `findRepeatedKeys` in `schemas/schemaElement.ts`          |
@@ -36,6 +40,7 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | Which names do the Mechanic lines of a text give an Object type?                              | `objects` of `fileTextOf` in `mechanicLine.ts`            |
 | Which entry of an inline skill does a `<#>` comment out, and where does it end?               | `Reader.startCommentedOut` in `mechanicLine.ts`           |
 | Where does a condition cast an inline skill, as in `- day cast [ - heal ]`?                   | `Reader.isCastBefore` in `mechanicLine.ts`                |
+| Which metaskill does a condition cast by its name, as in `- day 5 cast Foo`?                  | `actionArguments` of `fileTextOf` in `mechanicLine.ts`    |
 | Which Object types are there, what are they called, which signs start one, which follows?     | `datasets/objectTypes.ts`                                 |
 | What does this name point to? Is a name a Built-in name?                                      | `links.ts`                                                |
 | Which Enum names which kinds of Node, after which prefix? (its Composed Enum's `nodes` parts) | `nodeSourcesOf` in `datasets/composedEnums.ts`            |
@@ -83,7 +88,8 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 | How is a collection in `[ ]` or `{ }` laid out, comments included?                            | `FlowRows` in `flowRows.ts`                               |
 | Where does a Mechanic line break into rows, and how deep is each?                             | `rowsOfValue` in `mechanicLineLayout.ts`                  |
 | Where are the brackets, `=`, `;` and entries of a Mechanic line, but those in a text?         | `partsOfLine` in `mechanicLine.ts`                        |
-| Which stretches of a Mechanic line are texts in quotes, for its layout?                       | `quotedTexts` in `mechanicLine.ts`                        |
+| Which stretches of a Mechanic line are texts in quotes, and which quotes have no partner?     | `quotesOf`, `quotesOfList` in `lineQuotes.ts`             |
+| Which of its stretches does the layout keep as written, those in backticks included?          | `quotedTexts` in `lineQuotes.ts`                          |
 | Is this version a Release's, and not a Nightly's or a Dev build's?                            | `isReleaseVersion` in `releaseVersion.ts`                 |
 
 ## Enums that draw from Nodes: `nodeSourcesOf`
@@ -93,6 +99,12 @@ Paths start at `src/core/`, where the core is. Those of the extension are writte
 ## Comments and row breaks: `textPlaces.ts`
 
 ESLint rejects a regex that finds a comment (`#`) or a row break anywhere in `src/` but `textPlaces.ts`: such a lint error means "ask `textPlaces.ts`, or move the rule there".
+
+A ` #` in a scalar in quotes that opens and closes on one row starts no comment, as in YAML: in an entry, in the value of a key, and in a list or map in brackets that starts on that row. One after the closing quote does, and so does one in quotes that are a part of a plain text, as in `- message{m="Wave #1"} @self`. In a value over several rows (a text in quotes, after a `|` or a `>`, or a list in brackets), the module reads each row by itself and takes every ` #` for a comment, where YAML does not: `goesOnReader` tells those rows.
+
+The quotes around a whole entry, as in `- 'message{m="Hi"} @self'`, also on a row below its dash, are YAML's, so the Reader in `mechanicLine.ts` gets the text with them blanked (`blankQuotesOfEntries`), as the `asRead` of a `TextOfLines`, and places stay where they are. The `blanked` of `fileTextOf` keeps them, as without them `- 'a: b'` would hold a key. An entry of an inline list keeps its quotes, on a row of its own too: YAML does not see it, and MythicMobs takes them for a part of the name: one in `'` is one name to the Reader too, as `'message{m=Hi} @self'`. A `\"` in an entry in `"`, or a `''` in one in `'`, stays in the text that the Reader gets, which takes it for one quote. Only the value of an attribute is given without it (`saidInEntry`): a name in a list keeps its `''`, as places are counted by its letters.
+
+Two rules say what a key is. To find the quotes around a value, `textPlaces.ts` needs every key that YAML reads, with a blank or a `:` in it too, as in `a key: 'a #1'`. `keyOfLine` in `schemas/schemaElement.ts` says which keys MythicScribe reads, and takes none of those but the name of a Node: a row of a Mechanic line, such as `m=Wave one: go}`, is a key by YAML's rule for one row, and would end the line there.
 
 ## The core, its log and its settings: `src/core/`, `log.ts`, `settings.ts`
 
@@ -129,6 +141,16 @@ The definition provider, `providers/definitionProvider.ts` beside it, goes to ea
 
 `toolHookValues` in `toolHooks.ts` reads the values that a Tool hook can match, through `findOptionValues` and the `attributes` of the `FileText` it is given (`readNodes` hands on its own, `toolHookLinksAt` makes one at each hover): those of an Option or an attribute whose Enum is named, or that is a Text (the `text` of the Datasets), each with the Text kind of its Option or attribute (their `textKind`, which `convertOption` in `datasets/schemaConversion.ts` and `MythicAttribute` in `datasets/ScribeMechanic.ts` keep, and `readAttribute` and `checkOption` in `datasets/customDatasetParser.ts` check in a Custom dataset: text, a kind that the extension does not know kept as written), a list Option as one value of all its elements, one on each row or in brackets on the key's row (`[a, b]`, read by the `yaml` package); `matchingToolHooks` keeps those of each External tool in use whose `match` matches the value and that `isToolHookShown`, which asks `MythicScribe.toolHooks`, through `toolHookShown` in `settings.ts`, at each hover, by the key `<tool>.<hook>`, else the Tool hook's `shown`.
 
+## Texts in quotes on a Mechanic line: `lineQuotes.ts`
+
+A Mechanic line has two kinds of quotes, `"` and `'`, and `quotesOf` pairs them up as MythicMobs does, over the whole line: first each `"` with the next one, then each `'` that is in none of those texts. A line is an entry with all its rows, without its comments. In a text in quotes nothing starts or ends: no object, attribute, entry or value. The Reader has the quotes of all its lines found before it reads them (`quotesOfList`), as only its partner makes a `'` a quote.
+A `'` with no partner, as in `m=don't`, is a letter to the Reader, and a `"` with none hides the rest of the line, also while it is typed: a `'` after it is in its text, and is the partner of none before it. MythicMobs loses the rest of the line after either one, which [`dropped-text` reports](#what-mythicmobs-drops-of-a-line-droppedtextts). `quotesOf` gives them as `lone`.
+In an entry in YAML's `'`, a quote of that kind is `''`, and a single `'` is YAML's, also where the entry closes on another row.
+A text in `'` in a word outside braces is a part of the word, as in `skill:'My-Skill'`, where a `"` ends the word.
+One known difference: in a group under the `Conditions` of a metaskill, as `(day{x=it's} && night{y=it's})`, MythicMobs pairs up the `'` of each condition by itself, and MythicScribe those of the whole line, so it takes the two for one text. After a `?` on a Mechanic line, MythicMobs too pairs up those of the whole line.
+
+The formatter pairs the quotes up in the same way, with one kind more (`quotedTexts`): it keeps a text in backticks as written, which are letters to MythicMobs and to the Reader, and takes a `"` with no partner for a letter, so that it leaves a text in `'` around or after that one as written too.
+
 ## What MythicMobs drops of a line: `droppedText.ts`
 
 The Reader in `mechanicLine.ts` hands `WordsOfLine` where each word of an entry starts and where its parentheses are, those in braces and in quotes too, and `fileTextOf` gives what comes of it as its `droppedTexts`, each with its message, which `readNodes` makes the Findings of `dropped-text`.
@@ -137,13 +159,15 @@ Its partner is one in the same braces, in any order, or for a `(` outside braces
 Only the lines of mechanics and of conditions are read so (`countsParentheses`): MythicMobs splits any other at each space.
 `WordsOfLine` also gives what a line drops by itself, a Finding each: a word that says something and starts after a tab, a blank row, a `}` or a `)` (`dropUnsplit`), braces after a blank on a line of mechanics (`addLooseBraces`), a `-` in a word of an inline list (`addWordOfList`), and what follows a `&&` or `||` in no parentheses (`dropRest`): the rest of a line of conditions, and on a Mechanic line the conditions with no sign up to the next word that says something to it, as `&& night` in `?day && night @self`.
 A blank is a space only as `blanksReadBefore` in `textPlaces.ts` says: YAML reads a row break as one, but the break of a blank row stays. A tab or such a break before braces is in the name, so MythicMobs knows no such mechanic, and the Finding says that.
-Of what `dropRest` drops, `fileTextOf` gives no objects, attributes or `valueWords` (`isCut`), and `findConditionActionLinks` in `links.ts`, which finds the metaskill of a `cast` in the text, leaves out those in a `droppedTexts`; `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
+A quote with no partner is a Finding if something other than blanks follows it on the line (the `lone` of `quotesOfList`), one of each kind at most, and `droppedByQuote` says what it costs: where the partner is in a comment on its row, as in `- message{m="Wave #1 starts"} @self`, that the ` #` starts one. It counts the quotes of what YAML reads (`textOfEntry`), and not with the texts of the Reader, which keeps the quotes around an entry that closes on a later row. There it gives the same as on one row, and nothing for an entry that does not close, or for one after a `|` or a `>` with a ` #` in it. On the lines of mechanics, conditions, AI goals and AI targets (`pairsQuotes`): in a consume effect, a quote is a letter to MythicMobs.
+Of what `dropRest` drops, `fileTextOf` gives no objects, attributes, `valueWords` or `actionArguments` (`isCut`); `readMechanicLine` still reads it, so completions and hovers work while the user writes the line and has yet to put the parentheses.
 
-## The inline skill that a condition casts: `mechanicLine.ts`
+## What a condition casts: `mechanicLine.ts`
 
 After a condition action whose argument can be any metaskill (`argumentEnum` of `datasets/conditionActions.ts`, `takesAnyMetaskill`), a `[` after a space opens an inline skill, up to its `]`: a list of mechanics as in an attribute, in which `readMechanicLine` says `lines: 'mechanic'`, so every reader takes it for one.
 The action is the first word after the condition, or the second one, after a value, as to MythicMobs (`AfterCondition`): in `day true cast [ ... ]`, `true` is the action and `cast` its text. Each space starts a word, so there is an empty one between two spaces: `day cast  [ ... ]` casts nothing, nor does `day 5  cast [ ... ]`.
-A condition in a list in a value casts none (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
+A condition in a list in a value casts no inline skill (`isCastBefore`): MythicMobs cuts that list at the dashes of the skill.
+The word after an action is its argument, as `Foo` in `day cast Foo`: `fileTextOf` gives each in `actionArguments`, with the Enum that it is a value of, and `links.ts` makes the Links of those that name a Node.
 
 ## What MythicMobs takes but is bad practice: `badStyle.ts`
 
@@ -166,7 +190,7 @@ MythicMobs finds a key by the name it asks for: the key spelled so, else the fir
 - The top-level options of a Node that `readNodes` keeps, the variables of a mob and the `where` of a Composed Enum: it finds them in the `keys` of the `FileText`.
 
 A name that the user chooses is another name in another case: a Node, a key below `<name>`, a name that an Enum lists, and the variables of a mob, which are Options with `ofUser`.
-The Datasets do not say which files a plugin reads by the exact key alone, so every file is read in this way.
+The Datasets do not say which files a plugin reads by the exact key alone, so every file is read in this way, and the `style` on a key says what to write and not whether the plugin reads it.
 
 ## The store of Nodes and its Findings: `nodeStore.ts`, `checks.ts`, `heldFindings.ts`
 
@@ -345,12 +369,12 @@ Providers register once, in `src/common/providers/registerProviders.ts`, and ans
 
 ## The formatter: `formatter.ts`, `flowRows.ts`, `mechanicLineLayout.ts`, `whatFileSays.ts`
 
-`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment: that module takes the ` #` of `"Wave #1"` for one, as it reads a row and not the YAML around it, and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file or the formatted text would say something else: `formattedText` then gives the text as it was.
+`formattedText` lays out the YAML tokens of a file, blanks and comments included: what is a key, a comment or a value in quotes is what the YAML reader of `whatFileSays.ts` says, and the text is not searched for them again. So the formatter does not ask `textPlaces.ts` what is a comment. The two agree on a text in quotes on one row; in one over several rows, that module takes a ` #` for a comment ([why](#comments-and-row-breaks-textplacests)), and the formatter would cut the text there. `src/common/formatter/` only hands it the document, with the indent that VS Code gives for it. It works through `formattedSafely` in `whatFileSays.ts`, which gives nothing, and logs the row, when the server cannot load the file, when `readYaml` cannot read all of it, or when the formatted text would say something else: `formattedText` then gives the text as it was.
 
-`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` in `mechanicLine.ts` gives: from a `"`, a `'` or a backtick to the next one of its kind, where the other readings of a Mechanic line know `"` alone. The formatter keeps such a text as written, its rows too, and `whatFileSays.ts` compares it letter for letter. The brackets of the inline skill that a condition casts are parts of a `cast`, and the space before its `[` stays: without it MythicMobs reads no skill, which `differenceOf` does not see.
+`partsOfLine` is the reader of Mechanic lines, telling its brackets. It takes the braces after any word for those of an object, unlike the other readings, and a bracket with no partner for a part of a text. A text in quotes inside a plain value is what `quotedTexts` gives, those in backticks included ([why](#texts-in-quotes-on-a-mechanic-line-linequotests)). The formatter keeps such a text as written, its rows too, and `whatFileSays.ts` compares it letter for letter. The brackets of the inline skill that a condition casts are parts of a `cast`, and the space before its `[` stays: without it MythicMobs reads no skill, which `differenceOf` does not see.
 
 The formatter writes right what the Check `style` reports, at any level, by asking the `badStyles` of `fileTextOf`: not in a file with no file type, one that `isParsingOff` says not to read, or on a row where a line comment silences `style`. It does so in the text that it has laid out, where each key is as the reader of the rows finds it (`skills :` is `skills:` there), and lays that out again. `repaired` in `whatFileSays.ts` takes such a change only where its `isInPlace` says that the YAML has the same thing there as the rows, as a row of a text in quotes can look like a key: under the same keys (`under` of a `PlacedBadStyle`), a whole key, read for that name by `KeyNames` among all those of its section, or blanks in a value outside its texts in quotes. In a file with an alias it takes none, as the alias says a section again in another place. What it does not take stays as written, and the rest of the file is formatted. `differenceOf` lets each part of the formatted text be as in the file or as in what `repaired` gives.
 
 For `differenceOf`, a blank between two words is part of what a file says. Only a plain value may differ in its layout, outside its texts in quotes: in how many blanks there are, in those beside a bracket or a `;`, and in a `;` before a closing bracket (`withoutLayout`). That there is a blank between a word and a `{` is no layout: MythicMobs drops the braces of a mechanic after one. Nor is one after a `}`, but before an entry: without it MythicMobs drops what follows the braces. Nor is a tab, but one before an entry with no `<#>` before it: MythicMobs splits a line at spaces alone, and runs the entry after a `<#>` and a tab, so `mechanicLineLayout.ts` breaks no row there. A blank is a space, a tab or a row break, as in YAML: a no-break space is a letter. So a rule in `mechanicLineLayout.ts` may break a row only at such a blank, or beside a bracket or a `;`. The formatter adds no blank without a purpose: a collection in brackets that stays on one row keeps its own (`flowRows.ts`).
 
-`whatFileSays.ts` takes what SnakeYAML takes, not what the `yaml` package does by itself: a key written twice in a section, and the rows inside `[ ]`, `{ }` and quotes at any indent. For the second it sets fields of the package's `Lexer` that the package keeps private, so a new version of `yaml` can break it: the tests in `test/core/suite/whatfilesays.test.ts` tell.
+`whatFileSays.ts` takes what SnakeYAML takes, not what the `yaml` package does by itself: a key written twice in a section, the rows inside `[ ]`, `{ }` and quotes at any indent, and a value on its own row below a comment such as `#c`, whose column says nothing about the next row. For the last two it sets fields of the package's `Lexer` that the package keeps private, so a new version of `yaml` can break it: the tests in `test/core/suite/whatfilesays.test.ts` tell. What is below a `? ` key with no `:` the package drops with no error, where SnakeYAML takes a text there for the value of the key: `readYaml` does not read it, but gives a fault with `isDropped`, so that the formatter leaves the file alone and the log does not say that the server cannot load it.

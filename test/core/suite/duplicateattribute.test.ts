@@ -90,6 +90,12 @@ suite('duplicate-attribute', () => {
         assert.deepStrictEqual(findings('- zzzmessage{m=a;M=b}'), [`2:15 m: ${again('m')}`]);
     });
 
+    test('one in a text in quotes is no name', () => {
+        for (const line of [`{m='a;m=b'}`, `{m="a;m=b"}`, `{m=don't;m=it's}`, `{m='a "b' c;m=1}`]) {
+            assert.deepStrictEqual(findings(`- zzzmessage${line}`), [], line);
+        }
+    });
+
     test('a name written three times is a Finding on each but the last', () => {
         assert.deepStrictEqual(findings('- zzzmessage{m=a;M=b;m=c}'), [
             `2:15 m: ${again('m')}`,

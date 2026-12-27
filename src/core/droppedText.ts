@@ -8,10 +8,21 @@
  * splits at no space, so the words there go. So does a word with no space before it, and so do the
  * braces that a blank parts from their mechanic. It cuts an inline list at each `-` outside braces
  * and quotes, and reads `&&` and `||` in parentheses only: one with none ends a line of conditions,
- * and is a word that says nothing on a Mechanic line, as is a condition after it.
+ * and is a word that says nothing on a Mechanic line, as is a condition after it. Before all that it
+ * pairs up the quotes of the line, and takes all that is after one with no partner for a text.
  */
 import type { ObjectTypeId, Sign } from './datasets/objectTypes';
-import { blanksReadBefore, type TextPlace, type Word } from './textPlaces';
+import type { LoneQuote } from './lineQuotes';
+import {
+    blanksReadBefore,
+    commentAfter,
+    type Quote,
+    rowEnd,
+    type TextOfLines,
+    type TextPlace,
+    type Word,
+    writtenQuote,
+} from './textPlaces';
 
 /** A stretch of a line that MythicMobs drops, or that makes it drop others, and why. */
 export interface DroppedText extends TextPlace {
@@ -34,7 +45,7 @@ export function countsParentheses(type: ObjectTypeId | undefined): boolean {
 }
 
 /** The parentheses that make MythicMobs drop a word, in the order of the text. */
-export function droppedFor(parentheses: readonly Parenthesis[]): DroppedText[] {
+export function droppedByParentheses(parentheses: readonly Parenthesis[]): DroppedText[] {
     return parentheses
         .filter(({ lost }) => lost.length > 0)
         .map(({ char, at, lost }) => {
@@ -49,6 +60,64 @@ export function droppedFor(parentheses: readonly Parenthesis[]): DroppedText[] {
                     `${repair}, or remove it: quotes do not help.`,
             };
         });
+}
+
+/** The Object types whose lines MythicMobs pairs up the quotes of: to any other, one is a letter. */
+export function pairsQuotes(type: ObjectTypeId | undefined): boolean {
+    return countsParentheses(type) || type === 'aigoal' || type === 'aitarget';
+}
+
+/** What a quote with no partner makes MythicMobs drop, on a line of the text. */
+export function droppedByQuote(text: TextOfLines, lone: LoneQuote): DroppedText {
+    const { start, end, quote, around } = lone;
+    const cutEntry = entryCutAfter(text, lone);
+    const [why, repair] =
+        cutEntry === undefined
+            ? [
+                  '',
+                  quote === '"'
+                      ? 'Close it, or write `<&dq>`.'
+                      : `Put the text in \`${writtenQuote('"', around)}\`, or write \`<&sq>\`.`,
+              ]
+            : [
+                  'as the ` #` after it starts a comment, ',
+                  `Put the whole entry in ${otherQuotes(quote, cutEntry)}, or write no blank ` +
+                      'before the `#`.',
+              ];
+    return {
+        start,
+        end,
+        message:
+            `This \`${quote}\` has no partner, ${why}so MythicMobs reads the rest of the line as a ` +
+            `text. ${repair}`,
+    };
+}
+
+/**
+ * The entry of a quote with no partner up to the end of its row, if a comment on that row has the
+ * partner: the author takes the ` #` for a part of the text. Not after a `}`, where the text has ended,
+ * nor in an entry in the quotes of YAML, where the comment is after them.
+ */
+function entryCutAfter(
+    text: TextOfLines,
+    { end: from, quote, around, entryStart }: LoneQuote
+): string | undefined {
+    const comment = around ? undefined : commentAfter(text, from);
+    const end = rowEnd(text.written, from);
+    return comment !== undefined &&
+        !text.written.substring(from, comment).includes('}') &&
+        text.written.substring(comment, end).includes(quote)
+        ? text.written.substring(entryStart, end)
+        : undefined;
+}
+
+/** The quotes of YAML to put around an entry that has the quote, and how to write those it has. */
+function otherQuotes(quote: Quote, entry: string): string {
+    const other = quote === '"' ? "'" : '"';
+    const inside = entry.includes(other)
+        ? `, with \`${writtenQuote(other, other)}\` for each \`${other}\` in it`
+        : '';
+    return `\`${other}\`${inside}`;
 }
 
 /** A health, such as `>50%`, or a chance. A `<` with a `>` at its end is a placeholder. */
@@ -347,9 +416,9 @@ export class WordsOfLine {
         return this.signs.find(({ sign }) => word.startsWith(sign))?.sign;
     }
 
-    /** The word at the offset, up to a blank, a quote or a `]`. */
+    /** The word at the offset, up to a blank, a quote, also one written `\\"`, or a `]`. */
     private writtenAt(start: number): string {
-        return /^[^\s'"\]]*/.exec(this.text.substring(start))![0];
+        return /^(?:[^\s'"\]\\]|\\(?!"))*/.exec(this.text.substring(start))![0];
     }
 
     private saysToMechanic(word: string): boolean {

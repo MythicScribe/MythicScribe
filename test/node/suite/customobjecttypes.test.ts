@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import * as vscode from 'vscode';
 
-import { waitFor, waitForMythicScript } from '..';
+import { waitFor, waitForKeys, waitForMythicScript } from '..';
 import { checkoutRoot } from '../../core/shippedDatasets';
 import { removeTestFolder } from '../removeTestFolder';
 
@@ -49,6 +49,7 @@ suite('A Custom Object type in the editor', () => {
         const document = await vscode.workspace.openTextDocument(file);
         const editor = await vscode.window.showTextDocument(document);
         await waitForMythicScript(document);
+        await waitForKeys(document);
         await editor.edit((edit) =>
             edit.replace(new vscode.Range(0, 0, document.lineCount, 0), before + after)
         );

@@ -157,6 +157,15 @@ suite('The formatter', () => {
             );
         });
 
+        test('a text in `"` after a `\'`, as MythicMobs pairs the `"` first', () => {
+            isFormatted([
+                'Zed:',
+                '  Skills:',
+                `  - message{m=don't;x="it's [a ; b"} @self`,
+                `  - message{m='a "b ; c" ; d'} @self`,
+            ]);
+        });
+
         test('an apostrophe, a dash or a `;` that no Mechanic line has', () => {
             isFormatted([
                 'Zed:',
@@ -389,6 +398,16 @@ suite('The formatter', () => {
             ]);
         });
 
+        test('one with no blank after its `#`, above a value on its own row, joins no rows', () => {
+            isFormatted(['A:', '#c', '  x', 'b: 1']);
+            isFormatted(['A:', '#c', '  x', '? b', ': 1']);
+            isFormatted(['Zed:', '  A:', '#c', '#d', '    x', '  ? b', '  : 1']);
+            assert.deepStrictEqual(
+                format(['Zed:', '    A:', '    #c', '        x', '    ? b', '    : 1']),
+                ['Zed:', '  A:', '    #c', '    x', '  ? b', '  : 1']
+            );
+        });
+
         test('those of a file that holds nothing else', () => {
             assert.deepStrictEqual(format(['', '# one', '', '', '  # two']), [
                 '# one',
@@ -478,6 +497,43 @@ suite('The formatter', () => {
                     'Zed:',
                     '  Type: ZOMBIE',
                 ]
+            );
+        });
+
+        test('a plain key with braces stays as written, and its value is laid out', () => {
+            const keys = ['x{a=1;}', 'x{a=1; b=2}', 'x{a=[ - b ]}', 'x{a=1 }', 'x{a= B, C, D}'];
+            for (const key of keys) {
+                assert.deepStrictEqual(format(['Zed:', `    ${key}:   skill{s=[ - delay 5 ]}`]), [
+                    'Zed:',
+                    `  ${key}: skill{`,
+                    '      s=[',
+                    '        - delay 5',
+                    '      ]}',
+                ]);
+                assert.deepStrictEqual(
+                    format(['Zed:', `    ?   ${key}`, '    :   skill{s=[ - delay 5 ]}']),
+                    [
+                        'Zed:',
+                        `  ? ${key}`,
+                        '  : skill{',
+                        '      s=[',
+                        '        - delay 5',
+                        '      ]}',
+                    ]
+                );
+            }
+        });
+
+        test('a plain key over several rows keeps them, deeper than its `?`', () => {
+            assert.deepStrictEqual(format(['Zed:', '    ? x{a=1;', '      b=2;}', '    : 1']), [
+                'Zed:',
+                '  ? x{a=1;',
+                '      b=2;}',
+                '  : 1',
+            ]);
+            assert.deepStrictEqual(
+                format(['Zed:', ' Bob:', '  ? x{a=1;', '   b=2;}', '  : 1'], { indent: 4 }),
+                ['Zed:', '    Bob:', '        ? x{a=1;', '            b=2;}', '        : 1']
             );
         });
 
@@ -962,6 +1018,31 @@ suite('The formatter', () => {
                 assert.deepStrictEqual(warnings[0][1], { silent: true });
             } finally {
                 setLogger(logger);
+            }
+        });
+
+        test('a value below a comment is not joined to an entry that the server cannot load', () => {
+            const text = 'A:\n#c\n  x\n- b';
+            const uri = 'file:///w/MythicMobs/Mobs/zed.yml';
+            const formatted = formattedText(text, { uri, indent: 2, nodes: noNodesInUse });
+            assert.strictEqual(formatted, text);
+        });
+
+        test('a file with something below a `? ` key with no `:` stays as it was', () => {
+            for (const text of [
+                'A:\n? b\n #c\n  x\n',
+                'A:\n? b\n # c\n  x\n',
+                'A:\n? b\n#c\n  x\n',
+                'A:\n? b\n #c\n  x\nd: 1\n',
+                'A:\n? b #c\n  x\n',
+                'A:\n? b\n #c\n  x: 1\n',
+                'A:\n? b\n #c\n  - x\n',
+            ]) {
+                const uri = 'file:///w/MythicMobs/Mobs/zed.yml';
+                assert.strictEqual(
+                    formattedText(text, { uri, indent: 2, nodes: noNodesInUse }),
+                    text
+                );
             }
         });
 

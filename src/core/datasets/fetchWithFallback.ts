@@ -12,8 +12,11 @@ export interface FetchedFile {
     url: string;
 }
 
-/** The host itself failed: too many requests, a server error, or no answer at all. */
-function hostFailed(response: Response): boolean {
+/**
+ * Whether this answer says that the host itself failed: too many requests, or a server error. No
+ * answer at all says so too, which the caller catches.
+ */
+export function hostFailed(response: Response): boolean {
     return response.status === 429 || (response.status >= 500 && response.status <= 599);
 }
 

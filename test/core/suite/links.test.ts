@@ -411,6 +411,7 @@ suite('Links', () => {
                         values: {
                             cast: { description, argument: { type: 'enum', enum: 'metaskill' } },
                             power: { description, argument: { type: 'float' } },
+                            required: { name: ['true'], description },
                         } as unknown as EnumValues,
                     },
                 },
@@ -504,6 +505,8 @@ suite('Links', () => {
             assertAttributeLinks('  - rally{types="Foo"}');
             assertAttributeLinks('  - rally{types="A,B,C";types=«D»}');
             assertAttributeLinks('  - rally{types=«D»,"A, B ,C",«E»}');
+            assertAttributeLinks("  - rally{types='A,B,C';types=«D»}");
+            assertAttributeLinks("  - rally{types=«D»,'A; mob=B ,C',«E»}");
             assertAttributeLinks('  - dropitem{items=Sword{lore=a,b,c} 1,«E»}');
             assertAttributeLinks('  - dropitem{items=Sword[a,b,c] 1,«E»}');
         });
@@ -654,10 +657,12 @@ suite('Links', () => {
                     skills,
                     'a:',
                     '  Conditions:',
+                    '  - incombat cast Fire',
+                    '  - incombat >5 cast Ice',
                     '  - incombat true cast Fire',
-                    '  - incombat true power 2'
+                    '  - incombat power 2'
                 ),
-                ['conditionAction metaskill Fire']
+                ['conditionAction metaskill Fire', 'conditionAction metaskill Ice']
             );
         });
 
@@ -668,7 +673,7 @@ suite('Links', () => {
                     'a:',
                     '  Conditions:',
                     '  - incombat && night cast Fire',
-                    '  - incombat true || night CAST Fire',
+                    '  - incombat 5 || night CAST Fire',
                     '  - (incombat && night cast Ice)',
                     '  - incombat cast Fire'
                 ),
@@ -677,7 +682,7 @@ suite('Links', () => {
         });
 
         test('a list of thousands of conditions, each with an action, is read at once', () => {
-            const row = '  - incombat true cast Fire';
+            const row = '  - incombat 5 cast Fire';
             const text = ['a:', '  Conditions:', ...Array<string>(5000).fill(row)].join('\n');
             let found: Link[] = [];
             assertQuick(() => (found = findLinks(fileTextOf(text, skills, new NodeStore()))));
@@ -686,11 +691,11 @@ suite('Links', () => {
 
         test('a condition action is a whole word (B16)', () => {
             assert.deepStrictEqual(
-                links(skills, 'a:', '  Conditions:', '  - incombat true recast Fire'),
+                links(skills, 'a:', '  Conditions:', '  - incombat 5 recast Fire'),
                 []
             );
             assert.strictEqual(
-                linkAt(skills, 'a:\n  Conditions:\n  - incombat true recast Fi|re'),
+                linkAt(skills, 'a:\n  Conditions:\n  - incombat 5 recast Fi|re'),
                 undefined
             );
         });

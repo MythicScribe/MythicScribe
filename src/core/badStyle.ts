@@ -8,7 +8,10 @@ import type { TextPlace } from './textPlaces';
 /** A stretch of a text that is bad practice, for the Check `style` to report. */
 export interface BadStyle extends TextPlace {
     message: string;
-    /** What to write in its place: the file then says the same to MythicMobs. */
+    /**
+     * What to write in its place: the file then says the same to MythicMobs, but for a key in a
+     * file whose plugin reads the exact key alone, which it reads only then.
+     */
     right: string;
 }
 
@@ -38,6 +41,5 @@ export function keyInAnotherCase(
     name: string,
     quote: string
 ): BadStyle {
-    const message = `Write \`${name}\`: MythicMobs reads keys in any case only since April 2026.`;
-    return { start, end, message, right: quote + name + quote };
+    return { start, end, message: `Write \`${name}\``, right: quote + name + quote };
 }

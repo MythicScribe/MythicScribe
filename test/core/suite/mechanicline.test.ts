@@ -695,6 +695,221 @@ suite('An entry of an inline skill after `<#>`', () => {
     });
 });
 
+// MythicMobs pairs the `"` of a line first, then each `'` that is in none of those texts.
+suite('A text in quotes on a Mechanic line', () => {
+    suiteSetup(() => useObjects(shippedComposedEnums((name) => name === 'metaskill')));
+    suiteTeardown(() => useDatasets());
+
+    /**
+     * The objects of an entry and the attributes written in their braces, such as `m='a;b'` with
+     * the value `a;b`: both as the text at their places.
+     */
+    function said(entry: string) {
+        const text = `a:\n  Skills:\n  - ${entry}\n  - last`;
+        const lineKeys = (lines: ObjectTypeId) => (lines === 'mechanic' ? ['Skills'] : []);
+        const { attributes } = fileTextOf(text, { lineKeys }, new NodeStore());
+        const objects = objectsIn(text);
+        assert.strictEqual(objects.pop(), 'mechanic:last', entry);
+        return {
+            objects,
+            written: attributes.flatMap(({ attributes }) =>
+                attributes.map(({ nameStart, end }) => text.substring(nameStart, end))
+            ),
+            values: attributes.flatMap(({ attributes }) => attributes.map(({ value }) => value)),
+        };
+    }
+    const MESSAGE = ['mechanic:message', 'targeter:self'];
+
+    test('in `\'` or in `"` holds no object, attribute or end of a value', () => {
+        for (const quote of ["'", '"']) {
+            for (const [text, after = ''] of [
+                ['a} @b c'],
+                ['a;b=c', ';x=1'],
+                ['a;m=b'],
+                ['Hi [there'],
+                ['Hi {there'],
+                ['Hi ]} there'],
+            ]) {
+                const value = `${quote}${text}${quote}`;
+                assert.deepStrictEqual(
+                    said(`message{m=${value}${after}} @self`),
+                    {
+                        objects: MESSAGE,
+                        written: [`m=${value}`, ...(after ? ['x=1'] : [])],
+                        values: [text, ...(after ? ['1'] : [])],
+                    },
+                    value
+                );
+            }
+        }
+    });
+
+    test('is in `"` first: a `\'` in it is a letter, and a `"` in `\'` can be of one', () => {
+        assert.deepStrictEqual(said(`message{m="don't"} @self`), {
+            objects: MESSAGE,
+            written: [`m="don't"`],
+            values: ["don't"],
+        });
+        assert.deepStrictEqual(said(`message{m='a "b;c" d';x="it's"} @self`), {
+            objects: MESSAGE,
+            written: [`m='a "b;c" d'`, `x="it's"`],
+            values: ['a "b;c" d', "it's"],
+        });
+        // The `"` pair up, so the `'` before them has no partner.
+        assert.deepStrictEqual(said(`message{m='a "b';x="c;y=2} @self`), {
+            objects: MESSAGE,
+            written: [`m='a "b';x="c`, 'y=2'],
+            values: [`'a "b';x="c`, '2'],
+        });
+    });
+
+    test('is all that is after a `"` with no partner, where a `\'` has none either', () => {
+        for (const entry of [
+            `message{m=don't;x="it's; m=this} @self`,
+            `message{m='a "b' c;m=1} @nope`,
+            `message{m='a " b;c';x=1} @self`,
+            `'message{m=don''t;x="it''s; m=this} @self'`,
+            String.raw`"message{m=don't;x=\"it's; m=this} @self"`,
+        ]) {
+            const nothing = { objects: ['mechanic:message'], written: [], values: [] };
+            assert.deepStrictEqual(said(entry), nothing, entry);
+        }
+        assert.deepStrictEqual(said(`message{m='a';x=don't} @self "it's`), {
+            objects: MESSAGE,
+            written: [`m='a'`, `x=don't`],
+            values: ['a', "don't"],
+        });
+    });
+
+    test("starts at no `'` with no partner on its line, which is a letter", () => {
+        assert.deepStrictEqual(said("message{m=don't} @self"), {
+            objects: MESSAGE,
+            written: ["m=don't"],
+            values: ["don't"],
+        });
+        assert.deepStrictEqual(said("message{m='a;x=1} @self"), {
+            objects: MESSAGE,
+            written: ["m='a", 'x=1'],
+            values: ["'a", '1'],
+        });
+        // Neither the next entry nor a comment has the partner.
+        assert.deepStrictEqual(
+            said("message{m=don't;x=1} @self # it's\n  - message{m=don't} @self").objects,
+            [...MESSAGE, ...MESSAGE]
+        );
+    });
+
+    test('is taken without its quotes where it is a whole value, and only there', () => {
+        for (const [value, read] of [
+            [`'a'`, 'a'],
+            [`'a "b" c'`, 'a "b" c'],
+            [`"a 'b' c"`, "a 'b' c"],
+            [`'a' or 'b'`, `'a' or 'b'`],
+            [`"a" or "b"`, `"a" or "b"`],
+            [`'a' "b" 'c'`, `'a' "b" 'c'`],
+            [`'a "b' or 'c" d'`, `a "b' or 'c" d`],
+            [`''`, ''],
+        ]) {
+            assert.deepStrictEqual(said(`message{m=${value}} @self`).values, [read], value);
+        }
+        assert.deepStrictEqual(said(`'message{m=''a'' or ''b''} @self'`).values, [`'a' or 'b'`]);
+    });
+
+    test('goes on over attributes and rows', () => {
+        assert.deepStrictEqual(said("message{m=don't;x=it's} @self"), {
+            objects: MESSAGE,
+            written: ["m=don't;x=it's"],
+            values: ["don't;x=it's"],
+        });
+        const rows = "message{\n      m='a; # b\n      - x=1} @b';\n      x=2} @self";
+        assert.deepStrictEqual(said(rows).objects, MESSAGE);
+        assert.deepStrictEqual(said(rows).values[1], '2');
+    });
+
+    test("in an entry in YAML's quotes ends as it says there", () => {
+        for (const quote of ["''", '"']) {
+            assert.deepStrictEqual(said(`'message{m=${quote}a;b=c${quote};x=1} @self'`), {
+                objects: MESSAGE,
+                written: [`m=${quote}a;b=c${quote}`, 'x=1'],
+                values: ['a;b=c', '1'],
+            });
+        }
+        for (const quote of ["'", String.raw`\"`]) {
+            assert.deepStrictEqual(said(`"message{m=${quote}a;b=c${quote};x=1} @self"`), {
+                objects: MESSAGE,
+                written: [`m=${quote}a;b=c${quote}`, 'x=1'],
+                values: ['a;b=c', '1'],
+            });
+        }
+        assert.deepStrictEqual(said("'message{m=don''t;x=1} @self'"), {
+            objects: MESSAGE,
+            written: ["m=don''t", 'x=1'],
+            values: ["don't", '1'],
+        });
+        // Without the quotes of YAML, `''` is a text with nothing in it.
+        assert.deepStrictEqual(said("message{m='';x=it's} @self"), {
+            objects: MESSAGE,
+            written: ["m=''", "x=it's"],
+            values: ['', "it's"],
+        });
+    });
+
+    test('is in one entry of an inline list', () => {
+        assert.deepStrictEqual(said("aura{ontick=[ - message{m='x - y{a=1} z'} @self ]}"), {
+            objects: ['mechanic:aura', ...MESSAGE],
+            written: ["m='x - y{a=1} z'", "ontick=[ - message{m='x - y{a=1} z'} @self ]"],
+            values: ['x - y{a=1} z', "[ - message{m='x - y{a=1} z'} @self ]"],
+        });
+    });
+
+    test("in `'` in a name is a part of it", () => {
+        assert.deepStrictEqual(
+            said("aura{ontick=[ - 'message{m=Hi} @self' - skill:'A - B' ]}").objects,
+            ['mechanic:aura', "mechanic:'message{m=Hi} @self'", "mechanic:skill:'A - B'"]
+        );
+    });
+
+    test('hides a dash or a `]` from the entry that a `<#>` comments out', () => {
+        const entries = "- y <#> - x 'b - c ]' @Self - z";
+        assert.deepStrictEqual(said(`aura{ontick=[ ${entries} ]}`).objects, [
+            'mechanic:aura',
+            'mechanic:y',
+            'mechanic:z',
+        ]);
+    });
+
+    test('is read at the cursor as in the whole file', () => {
+        for (const quote of ["'", '"']) {
+            const at = (rest: string) => read(`Skills:\n- damage{m=${quote}a;b} @c d${rest}`);
+            assert.strictEqual(at(`${quote};a|=1} @self`), 'attribute mechanic:damage.a');
+            assert.strictEqual(at(`${quote};a=1} @se|lf`), 'object targeter:self');
+            assert.strictEqual(at(` e|f${quote};a=1} @self`), 'value mechanic:damage.m');
+            // The partner is on a row below.
+            assert.strictEqual(
+                at(` e|f # it's\n    g${quote};a=1} @self`),
+                'value mechanic:damage.m'
+            );
+        }
+        const words = "Skills:\n- damage{m='One, Tw|o';a=1}";
+        assert.strictEqual(hereAt(words)?.valueWordStart, words.indexOf('Tw|o'));
+        const first = "Skills:\n- 'damage{m=''O|ne'';a=1}'";
+        assert.strictEqual(hereAt(first)?.valueWordStart, first.indexOf('O|ne'));
+        // While it is typed, with no partner yet.
+        assert.strictEqual(
+            read("Skills:\n- damage{m='a;a|=1} @self"),
+            'attribute mechanic:damage.a'
+        );
+        assert.strictEqual(read("Skills:\n- damage{m='a} @se|lf\n- it's"), 'object targeter:self');
+    });
+
+    test('takes no longer when a line has many', () => {
+        const texts = " 'a; b'".repeat(15_000);
+        assertQuick(() => said(`message{m=${texts}} @self`));
+        assertQuick(() => said(`message ${texts} @self`));
+        assertQuick(() => said(`message{m=${"'".repeat(15_001)}} @self`));
+    });
+});
+
 suite('The keys that hold lines', () => {
     suiteSetup(() => useDatasets({}, { shipped: ['objectTypes'] }));
     suiteTeardown(() => useDatasets());

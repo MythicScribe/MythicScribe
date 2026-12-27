@@ -202,7 +202,9 @@ function keysOf(
     const keys = (context?: SchemaContext): Schema =>
         withAliases({
             ...withoutAliases(
-                extendedBy({ keys, path }, () => findExtended(schema, reference, sources, context))
+                reference === 'mobvariables'
+                    ? mobVariables(context)
+                    : extendedBy({ keys, path }, () => findExtended(schema, reference, sources))
             ),
             ...withoutAliases(own),
         });
@@ -265,7 +267,9 @@ function extendedBy(section: ExtendingSection, find: () => Schema): Schema {
 
 /**
  * The variables of the mob that the context names, as options: those that it takes from its
- * templates and does not set, in the document it is asked in, with the Nodes in use.
+ * templates and does not set, in the document it is asked in, with the Nodes in use. They are no
+ * section that can lead back to the one that extends them, so `extendedBy` does not find them: the
+ * document is read again for them, which asks for the variables of its other mobs.
  */
 function mobVariables(context: SchemaContext | undefined): Schema {
     const mob = context?.node;
@@ -284,15 +288,7 @@ function mobVariables(context: SchemaContext | undefined): Schema {
 }
 
 /** The options of the section that another one in `schema` extends. */
-function findExtended(
-    schema: string,
-    reference: string,
-    sources: SchemaSources,
-    context?: SchemaContext
-): Schema {
-    if (reference === 'mobvariables') {
-        return mobVariables(context);
-    }
+function findExtended(schema: string, reference: string, sources: SchemaSources): Schema {
     if (reference === 'self') {
         return sources.getSchema(schema);
     }

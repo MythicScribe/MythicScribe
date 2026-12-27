@@ -71,7 +71,56 @@ const CHANGED_VALUES: Record<string, [string[], string[]]> = {
     ],
 };
 
-/** The row, from 1, that keeps the server from loading the text, if one does. */
+/**
+ * Rows with a value on its own row below a comment, each with the same said without comments.
+ * SnakeYAML 2.2 reads the two alike.
+ */
+const VALUES_BELOW_A_COMMENT: Record<string, [string[], string[]]> = {
+    'below a comment level with the key, a key next': [
+        ['A:', '#c', '  x', 'b: 1'],
+        ['A: x', 'b: 1'],
+    ],
+    'below a comment level with the key, a `? ` key next': [
+        ['A:', '#c', '  x', '? b', ': 1'],
+        ['A: x', 'b: 1'],
+    ],
+    'in a nested section': [
+        ['Zed:', '  A:', '  #c', '    x', '  ? b', '  : 1', 'C: 2'],
+        ['Zed:', '  A: x', '  b: 1', 'C: 2'],
+    ],
+    'below two comments': [
+        ['Zed:', '  A:', '  #c', '', '  #d', '    x', '  ? b', '  : 1'],
+        ['Zed:', '  A: x', '  b: 1'],
+    ],
+    'below a comment left of the key': [
+        ['Zed:', '  A:', '#c', '    x', '  ? b', '  : 1'],
+        ['Zed:', '  A: x', '  b: 1'],
+    ],
+    'of an entry of a list': [
+        ['A:', '  -', '#c', '    x', '  - b'],
+        ['A:', '  - x', '  - b'],
+    ],
+};
+
+/**
+ * Rows with something below a `? ` key with no `:`, each with the row, from 1, of what the `yaml`
+ * package drops there. SnakeYAML 2.2 reads the `x` of the values as the value of `b`, and does not
+ * load the others.
+ */
+const DROPPED_BELOW_A_KEY: Record<string, [string[], number]> = {
+    'a value below a comment such as `#c`': [['A:', '? b', ' #c', '  x'], 4],
+    'a value below a comment such as `# c`': [['A:', '? b', ' # c', '  x'], 4],
+    'a value below a comment in the first column': [['A:', '? b', '#c', '  x'], 4],
+    'a value with another key next': [['A:', '? b', ' #c', '  x', 'd: 1'], 4],
+    'a value below a comment on the row of the key': [['A:', '? b #c', '  x'], 3],
+    'a value below a key in quotes': [['A:', '? "b"', '  x'], 3],
+    'a key': [['A:', '? b', ' #c', '  x: 1'], 4],
+    'an entry': [['A:', '? b', ' #c', '  - x'], 4],
+    'a tag': [['A:', '? b', ' #c', '  !!str'], 4],
+    'an anchor with its value on the next row': [['A:', '? b', ' #c', '  &a', '  x'], 4],
+};
+
+/** The row, from 1, of the fault that `readYaml` finds in the text, if it finds one. */
 function unloadable(...rows: string[]): number | undefined {
     const text = rows.join('\n');
     const { fault } = readYaml(text);
@@ -320,6 +369,19 @@ suite('What a file says', () => {
             );
         });
 
+        for (const [place, [rows, said]] of Object.entries(VALUES_BELOW_A_COMMENT)) {
+            test(`a value on its own row, ${place}`, () => {
+                assert.strictEqual(unloadable(...rows), undefined);
+                assert.strictEqual(differs(said, rows), undefined);
+            });
+        }
+
+        test('a `? ` key with a `:` row, with nothing below it, and over two rows', () => {
+            assert.strictEqual(unloadable('A:', '? b', ' #c', ': x', 'd: 1'), undefined);
+            assert.strictEqual(unloadable('A:', '? b', ' #c', 'd: 1'), undefined);
+            assert.strictEqual(unloadable('A:', '? b', '  x', 'd: 1'), undefined);
+        });
+
         test('an empty file, and one of comments', () => {
             assert.strictEqual(unloadable(''), undefined);
             assert.strictEqual(unloadable('# nothing yet'), undefined);
@@ -332,6 +394,10 @@ suite('What a file says', () => {
                 unloadable('Zed:', '  Skills:', "  - 'delay 5'", '      - delay 6', '  Health: 20'),
                 4
             );
+        });
+
+        test('an entry left of the value above it, which is on its own row below a comment', () => {
+            assert.strictEqual(unloadable('A:', '#c', '  x', '- b'), 4);
         });
 
         test('a bracket or a quote that is never closed', () => {
@@ -447,6 +513,23 @@ suite('What a file says', () => {
                 ],
             ]);
         });
+
+        for (const [what, [rows, row]] of Object.entries(DROPPED_BELOW_A_KEY)) {
+            test(`is not even made for ${what} under a \`? \` key with no \`:\`, and the log does not say that the server cannot load it`, () => {
+                assert.strictEqual(unloadable(...rows), row);
+                const text = rows.join('\n');
+                const formatted = formattedSafely(text, uri, () =>
+                    assert.fail('the formatter ran')
+                );
+                assert.strictEqual(formatted, undefined);
+                assert.deepStrictEqual(warnings, [
+                    [
+                        `Not formatted: ${uri}, row ${row}: the formatter cannot read what is below a \`? \` key with no \`:\``,
+                        { silent: true },
+                    ],
+                ]);
+            });
+        }
 
         test('is not even made for a file that the server cannot load, and the log names the row', () => {
             const broken = ['Zed:', '  Display: "a" b', '  Health: 20'];

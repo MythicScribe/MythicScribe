@@ -57,7 +57,7 @@ const placeholders: Family = {
     offer({ text, offset, trigger, nodes }) {
         const row = rowAt(text, offset);
         const column = offset - rowStart(text, offset);
-        if (isInComment(row, column)) {
+        if (isInComment(text, offset)) {
             return undefined;
         }
         const symbol = symbolBefore(text, offset, trigger);

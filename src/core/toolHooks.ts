@@ -53,16 +53,18 @@ type ValuesFileType = Pick<FileTypeInfo, 'schema' | 'lineKeys'>;
 /**
  * Each value of the text of a file that a Tool hook can match, in the order of the text: those of
  * the attributes on its Mechanic lines and of its Options that have an Enum or are a Text. A list
- * Option is one value, of all its elements.
+ * Option is one value, of all its elements. A variable of a mob is none, so the search is not told
+ * the document: it would read it again for them, and `readNodes`, which asks this, would not end.
  */
-function toolHookValues(
-    { text, fileType: type, nodes, attributes }: FileText<ValuesFileType>,
-    uri?: string
-): ToolHookValue[] {
+function toolHookValues({
+    text,
+    fileType: type,
+    nodes,
+    attributes,
+}: FileText<ValuesFileType>): ToolHookValue[] {
     const values: ToolHookValue[] = [];
     if (type.schema) {
         for (const { key, values: written } of findOptionValues(text, type.schema, {
-            uri,
             nodes,
         })) {
             const element = key.element;
@@ -212,10 +214,9 @@ export function toolHookLinksAt(
     text: string,
     offset: number,
     type: ValuesFileType,
-    nodes: NodesInUse,
-    uri?: string
+    nodes: NodesInUse
 ): ToolHookLinks | undefined {
-    for (const value of toolHookValues(fileTextOf(text, type, nodes), uri)) {
+    for (const value of toolHookValues(fileTextOf(text, type, nodes))) {
         const place = value.places.find(({ start, end }) => start <= offset && offset <= end);
         if (!place) {
             continue;
@@ -267,14 +268,13 @@ export interface ToolHookMark extends TextPlace {
  */
 export function toolHookMarks(
     file: FileText<ValuesFileType>,
-    nodes: readonly NodeOfMarks[],
-    uri?: string
+    nodes: readonly NodeOfMarks[]
 ): ToolHookMark[] {
     const toolHooks = toolHooksOfForm('mark');
     if (toolHooks.length === 0) {
         return [];
     }
-    const values = toolHookValues(file, uri);
+    const values = toolHookValues(file);
     const marks = toolHooks.flatMap(({ tool, toolHook }) => {
         const matched = values.filter((value) => matches(toolHook, value));
         if (toolHook.scope === 'line') {

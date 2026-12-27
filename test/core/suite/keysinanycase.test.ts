@@ -58,8 +58,7 @@ const mob: SchemaDataset = {
     },
 };
 
-const RIGHT = (key: string) =>
-    `Write \`${key}\`: MythicMobs reads keys in any case only since April 2026.`;
+const RIGHT = (key: string) => `Write \`${key}\``;
 
 // How a key is found when it is written with other capital letters than the Schema's.
 suite('Keys in any case', () => {

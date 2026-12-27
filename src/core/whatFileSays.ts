@@ -13,6 +13,7 @@ import {
     isScalar,
     isSeq,
     Lexer,
+    type Pair,
     type ParsedNode,
     Parser,
     Scalar,
@@ -20,7 +21,8 @@ import {
 
 import type { PlacedBadStyle } from './badStyle';
 import { getLogger } from './log';
-import { COMMENTS_OUT, quotedTexts } from './mechanicLine';
+import { quotedTexts } from './lineQuotes';
+import { COMMENTS_OUT } from './mechanicLine';
 import { KeyNames } from './schemas/keyNames';
 import { lineStarts, rangesOf, rowsOf, rowStart, unquoted } from './textPlaces';
 
@@ -53,6 +55,12 @@ interface Fault {
     reason: string;
 }
 
+/** What is wrong with a text as YAML, at its place. */
+interface YamlFault extends Fault {
+    /** Set when it is only that the `yaml` package drops what is there: the server may load it. */
+    isDropped?: boolean;
+}
+
 /** A text read as YAML. */
 export interface YamlReading {
     text: string;
@@ -60,8 +68,8 @@ export interface YamlReading {
     tokens: CST.Token[];
     /** What it says, in its order. With a `fault`, what could still be read of it. */
     parts: Part[];
-    /** The first thing that keeps the server from loading it. */
-    fault?: Fault;
+    /** The first thing that keeps the server from loading it, or `parts` from having all it says. */
+    fault?: YamlFault;
 }
 
 export function readYaml(text: string): YamlReading {
@@ -80,9 +88,9 @@ export function readYaml(text: string): YamlReading {
 
 /**
  * The first place of `before` that says something else in `after`: another key, value or list, or
- * the same ones in another order. When the server cannot load `after`, it is the first place that
- * it does not get to read. Nothing if the two say the same. Each part of `after` can also be as in
- * `right`, which is `before` with its bad styles {@link repaired}.
+ * the same ones in another order. When `after` has a fault, it is the first place that its reading
+ * does not get to. Nothing if the two say the same. Each part of `after` can also be as in `right`,
+ * which is `before` with its bad styles {@link repaired}.
  */
 export function differenceOf(
     before: YamlReading,
@@ -183,10 +191,10 @@ function isSameKey(key: string, name: string, section: readonly string[]): boole
 }
 
 /**
- * What `format` makes of a config file, from its reading, unless the server cannot load the file, or
- * the result does not say the same: then nothing, and the log says why. It shows no message, as
- * many people format on save. What `badStylesOf` finds in the result is made right in it, and that
- * is formatted again: only then is each key where the reader of the rows finds it.
+ * What `format` makes of a config file, from its reading, unless that has a fault, or the result
+ * does not say the same: then nothing, and the log says why. It shows no message, as many people
+ * format on save. What `badStylesOf` finds in the result is made right in it, and that is formatted
+ * again: only then is each key where the reader of the rows finds it.
  */
 export function formattedSafely(
     text: string,
@@ -196,8 +204,11 @@ export function formattedSafely(
 ): string | undefined {
     const before = readYaml(text);
     if (before.fault) {
-        const { start, reason } = before.fault;
-        logNotFormatted(uri, text, { start, reason: `the server cannot load it (${reason})` });
+        const { start, reason, isDropped } = before.fault;
+        logNotFormatted(uri, text, {
+            start,
+            reason: isDropped ? reason : `the server cannot load it (${reason})`,
+        });
         return undefined;
     }
     const saysTheSame = (after: YamlReading, right?: YamlReading) => {
@@ -236,15 +247,21 @@ const TAB_IN_INDENT = / *\t/y;
 
 const TAB_REASON = 'A tab where only spaces can be';
 
+const DROPPED_REASON = 'the formatter cannot read what is below a `? ` key with no `:`';
+
 /** The YAML of a text, as tokens and as documents, and what keeps SnakeYAML from loading it. */
 function yamlOf(text: string): {
     tokens: CST.Token[];
     documents: Document.Parsed[];
-    faults: Fault[];
+    faults: YamlFault[];
 } {
-    const faults: Fault[] = [];
-    // SnakeYAML takes a key written twice.
-    const composer = new Composer({ schema: 'failsafe', uniqueKeys: false });
+    const faults: YamlFault[] = [];
+    // SnakeYAML takes a key written twice. `droppedAt` reads the source tokens.
+    const composer = new Composer({
+        schema: 'failsafe',
+        uniqueKeys: false,
+        keepSourceTokens: true,
+    });
     const tokens = [...tokensOf(text, faults)];
     const documents = [...composer.compose(tokens)] as Document.Parsed[];
     for (const { errors, warnings } of documents) {
@@ -270,9 +287,11 @@ function yamlOf(text: string): {
 /**
  * The tokens of a text, for the composer. SnakeYAML takes the rows inside `[ ]`, `{ }` and quotes
  * at any indent, where the lexer of the package ends the list or the text at a row that is not
- * deeper than its key. `indentNext` is the indent that it asks of the next row: a field that the
- * package keeps to itself, as is `continueScalar`, which finds where a text over several rows goes
- * on. The tests of this module fail if a new version of the package reads them no more.
+ * deeper than its key. Nor does a comment on its own row say how deep the next row must be, where
+ * the lexer takes the column of one such as `#c`. `indentNext` is the indent that it asks of the
+ * next row: a field that the package keeps to itself, as is `continueScalar`, which finds where a
+ * text over several rows goes on. The tests of this module fail if a new version of the package
+ * reads them no more.
  */
 function* tokensOf(text: string, faults: Fault[]): Generator<CST.Token> {
     const lexer = new Lexer();
@@ -288,15 +307,23 @@ function* tokensOf(text: string, faults: Fault[]): Generator<CST.Token> {
     };
     const parser = new Parser();
     let last: CST.TokenType | null = 'newline';
+    let isRowStart = true;
+    /** The `indentNext` at the end of the row above. */
+    let asked = 0;
     for (const source of lexer.lex(text)) {
         // The lexer says `scalar` before the text of a plain or a block scalar, which has no type.
         const type: CST.TokenType | null = last === 'scalar' ? null : CST.tokenType(source);
         if (type === 'flow-seq-start' || type === 'flow-map-start') {
             lexer['indentNext'] = 0;
+        } else if (type === 'newline') {
+            asked = lexer['indentNext'];
+        } else if (type === 'comment' && isRowStart) {
+            lexer['indentNext'] = asked;
         } else if (type === 'space' && last !== null && source.includes('\t')) {
             // SnakeYAML skips a tab only after a plain scalar.
             faults.push({ start: parser.offset + source.indexOf('\t'), reason: TAB_REASON });
         }
+        isRowStart = type === 'newline' || (isRowStart && type === 'space');
         last = type;
         yield* parser.next(source);
     }
@@ -309,7 +336,7 @@ function* tokensOf(text: string, faults: Fault[]): Generator<CST.Token> {
 interface Found {
     text: string;
     parts: Part[];
-    faults: Fault[];
+    faults: YamlFault[];
     anchors: Set<string>;
 }
 
@@ -336,12 +363,17 @@ function addParts(node: ParsedNode | null, found: Found, place: YamlPlace): void
         parts.push({ said: `${properties}{`, start });
         const { under } = place;
         const section = node.items.map(({ key }) => (isScalar(key) ? (key.source ?? '') : ''));
-        for (const { key, value } of node.items) {
+        for (const pair of node.items) {
+            const { key, value } = pair;
             addParts(key, found, { under, section });
             if (value) {
                 addParts(value, found, { under: [...under, key.range[0]] });
             } else {
                 parts.push({ said: NOTHING, start: key.range[1] });
+                const dropped = droppedAt(pair);
+                if (dropped !== undefined) {
+                    faults.push({ start: dropped, reason: DROPPED_REASON, isDropped: true });
+                }
             }
         }
         parts.push({ said: '}', start: end });
@@ -365,6 +397,16 @@ function addParts(node: ParsedNode | null, found: Found, place: YamlPlace): void
             faults.push({ start: start + tab, reason: TAB_REASON });
         }
     }
+}
+
+/**
+ * Where the `yaml` package drops what is below a `? ` key with no `:`, with no error: a value, or
+ * the anchor or the tag of one. SnakeYAML takes a text there for the value of the key.
+ */
+function droppedAt({ srcToken }: Pair<ParsedNode, ParsedNode | null>): number | undefined {
+    const { sep = [], value } = srcToken ?? {};
+    const property = sep.find(({ type }) => type === 'anchor' || type === 'tag');
+    return (property ?? value)?.offset;
 }
 
 /**

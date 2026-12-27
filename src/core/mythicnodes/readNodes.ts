@@ -199,7 +199,7 @@ export function readNodes(
     const links = findLinks(file);
     const options = topLevelOptions(file);
     const askedOptions = optionsAskedOf(datasetsInUse().enums, fileType.kind);
-    readToolHookMarks(file, uri, range, reading);
+    readToolHookMarks(file, range, reading);
     for (const [index, { start, keyRow, key, end }] of file.nodePlaces.entries()) {
         const keyEnd = key.start + key.text.length;
         const bodyStart = text.indexOf(':', keyEnd) + 1;
@@ -235,7 +235,6 @@ export function readNodes(
 /** The Marks of the Tool hooks of form `mark`, shown or not: the settings choose when drawn. */
 function readToolHookMarks(
     file: FileText<NodeFileType>,
-    uri: string,
     range: NodeReader['range'],
     reading: FileReading
 ): void {
@@ -244,7 +243,7 @@ function readToolHookMarks(
         end,
         name: { start: key.start, end: key.start + key.text.length },
     }));
-    for (const mark of toolHookMarks(file, nodes, uri)) {
+    for (const mark of toolHookMarks(file, nodes)) {
         reading.marks.push({
             kind: 'toolHook',
             range: range(mark.start, mark.end),
@@ -518,7 +517,7 @@ function readSkillParameters({ node, body, reading }: NodeReader): void {
         command: {
             title: `🛈 Create Metaskill Documentation`,
             command: 'MythicScribe.createMetaskillDocumentation',
-            arguments: [params, node.description.range.start],
+            arguments: [node.uri, params, node.description.range.start],
         },
     });
 }

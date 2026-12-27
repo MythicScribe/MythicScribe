@@ -10,7 +10,7 @@ PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile
 
 Without the variable, the install also downloads Chromium, which only `pnpm run openweb` and the web tests need. To get it later, run `pnpm rebuild @playwright/browser-chromium` without the variable.
 
-The extension loads its built-in Datasets from `datasets-v4.json` at the root of the checkout, which git ignores. Get it once with `pnpm run data`, which always downloads the newest one; `pnpm run scripts` downloads it only when it is missing.
+The extension loads its built-in Datasets from `datasets-v4.json` at the root of the checkout, which git ignores. Get it once with `pnpm run data`, which always downloads the newest one; `pnpm run scripts` downloads it only when it is missing. When GitHub's host fails, both try again, 3 times in all; if a CI run still fails on it, re-run the job.
 
 To try Datasets that you made yourself, run MythicChecker's `pixi run start` next to this checkout: it writes over the file, with build number 0. A development window loads them when `MythicScribe.datasetSource` is `Local` there. `pnpm run data` brings back the published one.
 
@@ -45,6 +45,8 @@ pnpm test
 This builds, then downloads about 1 GB of VS Code into `.vscode-test/` the first time. To share one copy between several checkouts, set `VSCODE_TEST_CACHE` to a shared folder. VS Code prints many unrelated errors during the run: search the output for `passing|failing`.
 
 While you work on one suite, set `TEST_GREP` to run only the tests whose full title, with those of the suites around it, matches that regular expression: `TEST_GREP='The graph view' pnpm test`, or in PowerShell `$env:TEST_GREP = 'The graph view'; pnpm test`, which keeps it set until `Remove-Item Env:TEST_GREP`.
+
+Run one VS Code test window at a time: when several run at once, the editor of some takes no keys, and the tests that type in it fail there on sound code.
 
 To time the extension's start and each step of its scan on a folder of config files, in that VS Code, run `pnpm run bench:scan -- <folder> [--runs N]` ([scripts/bench/scan.ts](scripts/bench/scan.ts)).
 

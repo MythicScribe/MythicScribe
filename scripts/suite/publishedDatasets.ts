@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { setTimeout } from 'timers/promises';
 
+import { hostFailed } from '../../src/core/datasets/fetchWithFallback';
 import {
     type BuiltInDatasets,
     parsePublishedDatasets,
@@ -33,22 +35,57 @@ export function readBundledCopyFile(): unknown {
     return fromBundledCopy((text): unknown => JSON.parse(text));
 }
 
+async function pauseFor(milliseconds: number): Promise<void> {
+    await setTimeout(milliseconds);
+}
+
+/** The pause before each new try: there is one try more than pauses. */
+const SECONDS_BETWEEN_TRIES = [5, 15];
+
 /**
- * Downloads the newest Published datasets in place of the Bundled copy. It fails, saying why, when
- * the download fails or `parsePublishedDatasets` refuses it: the earlier file then stays.
+ * The text that raw answers with. When the host fails (`hostFailed`, or no whole answer), it says
+ * why and asks again after a pause. It throws at any other answer, and when the last try fails.
  */
-export async function downloadPublishedDatasets(): Promise<void> {
-    console.log(`Downloading ${PUBLISHED_DATASETS_URL}`);
-    let text: string;
-    try {
-        const response = await fetch(PUBLISHED_DATASETS_URL);
-        if (!response.ok) {
-            throw new Error(`the server answered ${response.status} ${response.statusText}`);
+async function downloadedText(
+    fetchAnswer: typeof fetch,
+    pause: (milliseconds: number) => Promise<void>,
+    print: (line: string) => void
+): Promise<string> {
+    for (let failed = 0; ; failed++) {
+        let why: string;
+        let mayRecover = true;
+        try {
+            const response = await fetchAnswer(PUBLISHED_DATASETS_URL);
+            if (response.ok) {
+                return await response.text();
+            }
+            why = `the server answered ${response.status} ${response.statusText}`;
+            mayRecover = hostFailed(response);
+        } catch (error) {
+            why = messageOf(error);
         }
-        text = await response.text();
-    } catch (error) {
-        throw new Error(`Cannot download ${PUBLISHED_DATASETS_URL}: ${messageOf(error)}`);
+        const seconds = SECONDS_BETWEEN_TRIES.at(failed);
+        if (!mayRecover || seconds === undefined) {
+            throw new Error(`Cannot download ${PUBLISHED_DATASETS_URL}: ${why}`);
+        }
+        print(`The download failed: ${why}. Asking again in ${seconds} seconds`);
+        await pause(seconds * 1000);
     }
+}
+
+/**
+ * Downloads the newest Published datasets in place of the Bundled copy, asking again when the host
+ * fails. It fails, saying why, when the last try fails too, at any other answer, or when
+ * `parsePublishedDatasets` refuses the download: the earlier file then stays.
+ */
+export async function downloadPublishedDatasets({
+    fetchAnswer = fetch,
+    pause = pauseFor,
+    print = (line: string): void => console.log(line),
+    file = bundledCopy,
+} = {}): Promise<void> {
+    print(`Downloading ${PUBLISHED_DATASETS_URL}`);
+    const text = await downloadedText(fetchAnswer, pause, print);
     let build: number;
     try {
         build = parsePublishedDatasets(text).build;
@@ -58,10 +95,10 @@ export async function downloadPublishedDatasets(): Promise<void> {
         );
     }
     // Written whole under another name first, so that a failed write leaves the earlier file.
-    const part = `${bundledCopy}.part`;
+    const part = `${file}.part`;
     fs.writeFileSync(part, text);
-    fs.renameSync(part, bundledCopy);
-    console.log(`Wrote build ${build} of the Published datasets to ${bundledCopy}`);
+    fs.renameSync(part, file);
+    print(`Wrote build ${build} of the Published datasets to ${file}`);
 }
 
 /** Downloads the Published datasets when the checkout has none. */

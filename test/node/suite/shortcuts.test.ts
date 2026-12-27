@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import * as vscode from 'vscode';
 
-import { waitFor, waitForMythicScript } from '..';
+import { waitFor, waitForKeys, waitForMythicScript } from '..';
 import { removeTestFolder } from '../removeTestFolder';
 
 // The extension itself runs here: a shortcut reacts to the `=` typed in the active editor.
@@ -39,6 +39,7 @@ suite('Shortcuts', () => {
             (active) => active === document.uri.toString()
         );
         await waitForMythicScript(document);
+        await waitForKeys(document);
         const end = document.positionAt(text.length);
         editor.selection = new vscode.Selection(end, end);
         return document;

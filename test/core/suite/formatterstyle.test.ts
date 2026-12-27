@@ -247,6 +247,18 @@ suite('The formatter and `style`', () => {
             assert.deepStrictEqual(stylesOf(rows), []);
             stays(rows);
         });
+
+        test('nor is a dash or a blank in a text in quotes of a line', () => {
+            for (const line of [
+                `message{m='a;c=[ -heal ];y=b'}`,
+                `'message{m=''a;c=[ -heal ];y=b''}'`,
+                `"message{m='a;c=[ -heal ];y=b'}"`,
+            ]) {
+                const rows = ['Zed:', '  Skills:', `  - ${line}`];
+                assert.deepStrictEqual(stylesOf(rows), [], line);
+                stays(rows);
+            }
+        });
     });
 
     // The reader of the rows takes each of these for one, and the YAML of the file says that it is none.
@@ -292,14 +304,8 @@ suite('The formatter and `style`', () => {
             }
         });
 
-        test('a dash or a blank in a text in quotes of a line', () => {
-            for (const [key, line] of [
-                ['Skills', `message{m='a;c=[ -heal ];y=b'}`],
-                ['Skills', `'message{m=''a;c=[ -heal ];y=b''}'`],
-                ['Conditions', `"day{a=\\"night {b=1}\\"}"`],
-            ]) {
-                isNoStyle(['Zed:', `  ${key}:`, `  - ${line}`]);
-            }
+        test('a dash or a blank in a text in backticks of a line', () => {
+            isNoStyle(['Zed:', '  Skills:', '  - message{m=`a;c=[ -heal ];y=b`}']);
         });
 
         test('a row break in a text after a `|` or a `>`, which can keep it', () => {
