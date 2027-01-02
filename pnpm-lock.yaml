@@ -263,8 +263,8 @@ importers:
         specifier: ^3.3.3
         version: 3.3.3(eslint@10.17.0(jiti@2.7.0)(supports-color@5.5.0))
       glob:
-        specifier: ^15.0.12
-        version: 15.0.12
+        specifier: ^15.0.14
+        version: 15.0.14
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -620,8 +620,8 @@ packages:
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
-  '@isaacs/nonrecursive-glob-match@1.1.11':
-    resolution: {integrity: sha512-sOusAQgGncjOTVw+B4F9fZOiyW4Azu+iMCg7zGOSCCUE6G3NgYL7FITkl2vb1sKbSTbZq+7vbd9OYqcGi4ls2g==}
+  '@isaacs/nonrecursive-glob-match@1.1.15':
+    resolution: {integrity: sha512-k5L4bTNYePBv0vodIwXOLYyhJRHKI+V0imNgqVNZSAPf7m7Lsrt+4LwmiPAUAkFeNl/d5/V9c59S/IPSreedNg==}
 
   '@isaacs/nonrecursive-glob-match@1.1.9':
     resolution: {integrity: sha512-uXuV6TxU6czn7KUFnzIMwFCv4WJjOQWFViuBHIagewb5IVG4wvziEE6PIecZ68onEFrvfIRFoI1CqsQrKnC3tA==}
@@ -2212,8 +2212,8 @@ packages:
     resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
     engines: {node: 18 || 20 || >=22}
 
-  glob@15.0.12:
-    resolution: {integrity: sha512-Ahx4V6mD0SUirAdkdd/PyxUIsoO0GOJH2gdqqkd6/X/6dGVay2G64j9V3hcFMRFEhCPLdXE3UXjV6dmDaWfi6w==}
+  glob@15.0.14:
+    resolution: {integrity: sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==}
     engines: {node: 20 || >=22}
 
   globalthis@1.0.4:
@@ -2780,8 +2780,8 @@ packages:
     resolution: {integrity: sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q==}
     engines: {node: 20 || >=22}
 
-  minimatch@11.0.23:
-    resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
+  minimatch@11.0.33:
+    resolution: {integrity: sha512-c3tJtUdqWVMukGJK5Zuw5Ch4dWm3iUYV6+dnHEiAoXedMbXpXBJiP21ZOiUOlYQmsgvORlVZih5gVlDqGQ0ddw==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -4034,7 +4034,7 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
-  '@isaacs/nonrecursive-glob-match@1.1.11': {}
+  '@isaacs/nonrecursive-glob-match@1.1.15': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.9': {}
 
@@ -5645,9 +5645,9 @@ snapshots:
       minipass: 7.1.3
       path-scurry: 3.0.3
 
-  glob@15.0.12:
+  glob@15.0.14:
     dependencies:
-      minimatch: 11.0.23
+      minimatch: 11.0.33
       path-scurry: 4.1.5
 
   globalthis@1.0.4:
@@ -6240,9 +6240,9 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.9
       brace-expansion: 5.1.2
 
-  minimatch@11.0.23:
+  minimatch@11.0.33:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.11
+      '@isaacs/nonrecursive-glob-match': 1.1.15
       brace-expansion: 5.1.6
 
   minimatch@3.1.5:
