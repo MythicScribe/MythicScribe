@@ -921,12 +921,58 @@ suite('The formatter', () => {
             ]);
         });
 
-        test('a list later in a value breaks before its entries', () => {
+        test('each case of a switch has its own row, and so does the end of its list', () => {
+            const formatted = [
+                'Combo:',
+                '  Skills:',
+                '  - switch{condition=stance{s=<case>};cases=',
+                '      case A=[',
+                '        - skill{',
+                '            s=[',
+                '              - delay 5',
+                '            ]} @self',
+                '      ]',
+                '      case B C=[',
+                '        - remove',
+                '        - delay 5',
+                '      ]',
+                '      case DEFAULT=[',
+                '        - message{m="a case of it"} @self',
+                '      ]} @self ~onSwing',
+            ];
+            isFormatted(formatted);
+            const oneRow = formatted.slice(2).map((row) => row.trim());
+            assert.deepStrictEqual(
+                format(['Combo:', '  Skills:', `  ${oneRow.join(' ')}`]),
+                formatted
+            );
+        });
+
+        test('a case of a switch that names a skill has its own row', () => {
+            const formatted = [
+                'Combo:',
+                '  Skills:',
+                '  - switch{condition=day;cases=',
+                '      case A=One',
+                '      case B=[',
+                '        - remove',
+                '      ]',
+                '      case C=Two',
+                '      case D=Three} @self',
+            ];
+            isFormatted(formatted);
+        });
+
+        test('the word `case` in another attribute breaks nothing', () => {
+            isFormatted(['Combo:', '  Skills:', '  - message{m=in case A=b case C=d} @self']);
+        });
+
+        test('a list later in another value breaks before its entries', () => {
             isFormatted([
                 'Combo:',
                 '  Skills:',
-                '  - switch{condition=stance{s=<case>};cases= case A=[',
-                '        - delay 5 ] case B=[',
+                '  - any{of= one A=[',
+                '        - delay 5 ] one B=[',
                 '        - remove',
                 '        - delay 5',
                 '      ]}',

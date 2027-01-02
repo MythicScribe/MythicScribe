@@ -1,7 +1,8 @@
 /**
  * Where a Mechanic line breaks into rows, and how deep each row is: each attribute that holds a
- * list, each entry of the list or of the inline skill that a condition casts, and each attribute
- * after a space gets its own row. A value that holds no brackets stays on one row, whatever it is.
+ * list, each entry of the list or of the inline skill that a condition casts, each case of a
+ * `switch`, and each attribute after a space gets its own row. A value that holds no brackets stays
+ * on one row, whatever it is.
  */
 import { quotedTexts, textsHidden } from '@core/lineQuotes';
 import { COMMENTS_OUT, type LinePart, partsOfLine } from '@core/mechanicLine';
@@ -31,6 +32,11 @@ const SPACED_NAME = /^ [\w-]+$/;
 /** How a value such as ` One, Two, Three` starts and ends. */
 const FIRST_OF_NAMES = /^ [\w-]+,/;
 const LAST_OF_NAMES = / [\w-]+ *$/;
+
+/** The attribute of a `switch` that holds its cases, and how each starts: `case A=[ ... ]`. */
+const CASES = 'cases';
+const CASE = 'case ';
+const EACH_CASE = new RegExp(CASE, 'g');
 
 /** What can be next to a blank that is only layout: a row break there adds no blank to a text. */
 const BESIDE_LAYOUT = /[{}[\];]/;
@@ -93,7 +99,7 @@ class LineCuts {
         private readonly line: string,
         private readonly parts: LinePart[]
     ) {
-        parts.forEach(({ char, of }, index) => {
+        parts.forEach(({ char, at, of }, index) => {
             if (of === 'text') {
                 return;
             }
@@ -105,8 +111,12 @@ class LineCuts {
                 this.cutListStart(index);
             } else if (char === ']') {
                 this.cutListEnd(index);
+                this.cutCases(index);
             } else if (char === '=') {
                 this.cutNames(index);
+                if (line.substring(this.nameStart(index), at).trim() === CASES) {
+                    this.cutCases(index);
+                }
             } else {
                 this.cutAttribute(index);
             }
@@ -168,6 +178,21 @@ class LineCuts {
         if (line[after] === ';' || line[after] === '}') {
             this.cut(blanksBefore(line, at), at);
             this.cut(at + 1, after, false);
+        } else if (after > at + 1 && line.startsWith(CASE, after)) {
+            this.cut(blanksBefore(line, at), at);
+        }
+    }
+
+    /** Each case after the `=` of the cases, or after the list of another case, gets its own row. */
+    private cutCases(index: number): void {
+        const { line, parts } = this;
+        const from = parts[index].at + 1;
+        const text = line.substring(from, parts[index + 1]?.at);
+        for (const { index: start } of text.matchAll(EACH_CASE)) {
+            const at = from + start;
+            if (isBlank(line[at - 1])) {
+                this.cut(blanksBefore(line, at), at);
+            }
         }
     }
 
