@@ -236,6 +236,7 @@ ExampleMetaskill:
 - The formatter dropping the `;` before a closing bracket only on the first mechanic line that had one, each time it ran
 - The formatter using the indent of the active editor, not the one of the file that it formats
 - The formatter joining an entry of an inline list to the row above it when the entry starts with `(`, as `- ( day || night )` in `conditions=[ ... ]`, or comes after a name alone, as the `- delay 5` after a `- remove`. Each entry now has its own row
+- The formatter joining the cases of a `switch` mechanic to the row above them, as in `] case 2=[`. Each `case` now has its own row, and so does the `]` that ends its list
 - The formatter adding blanks that nobody wrote to a list or a section in brackets on one row: `[a,b]` became `[ a, b ]`, and `{a: 1}` became `{ a: 1 }`. Both now stay as written
 - The formatter ending the last row of a file inside a `|` or `>` text, which added a row break to the text
 - The `setvariable` shortcut with no type letter, as in `c.foo=`, writing `type=integer`. It now writes `type=INTEGER`, as `c.i.foo=` does
